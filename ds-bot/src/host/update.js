@@ -26,7 +26,12 @@ const ATOMIC_WRITE = '@deepseek-ai/dsh-atomic-write'
 const VERSION = /^v?(\d+\.\d+\.\d+(?:-[\w.]+)?)(?:\+[\w.]+)?$/
 
 /** A release version without its `v` and build metadata, or null. */
-export const cleanVersion = value => VERSION.exec(String(value ?? '').trim())?.[1] ?? null
+export function cleanVersion(value) {
+  const text = String(value ?? '').trim()
+  const tag = /^ds-v(4)\.(0|[1-9]\d*)(?:\.(0|[1-9]\d*))?$/.exec(text)
+  if (tag) return tag[1] + '.' + tag[2] + '.' + (tag[3] ?? '0')
+  return VERSION.exec(text)?.[1] ?? null
+}
 
 /** Normalize an update channel preference (`'stable' | 'alpha'`), or return `null`. */
 export function normalizeUpdateChannel(value) {
@@ -37,7 +42,7 @@ export function normalizeUpdateChannel(value) {
 
 // The fork publishes numbered releases and optional candidate suffixes on GitHub.
 const forkRelease = /-fork\.\d+$/
-const forkBuild = /-fork\.\d+(?:\.|$)/
+const forkBuild = /(?:^4\.\d+\.\d+(?:-|$)|-fork\.\d+(?:\.|$))/
 
 /** Derive the default update channel from a package version (`-alpha.` -> `'alpha'`, else `'stable'`). */
 export function defaultUpdateChannel(version) {

@@ -636,3 +636,22 @@ test('a merge whose cache entry is replaced by a read-only flap re-read fails in
   assert.deepEqual(rt.ledger.records('pair-a-b').map(record => [record.id, record.text]), expected)
   assert.deepEqual(parseBook(readFileSync(file('pair-a-b'), 'utf8')).map(record => [record.id, record.text]), expected)
 })
+
+test('room visibility follows append and prepend and retains legacy candidates for a fresh durability check', async t => {
+  const { rt } = host(t)
+  const book = 'group-r1'
+  rt.ledger.append(book, { seq: 2, text: 'second' })
+  assert.equal(rt.ledger.roomVisibility(book).superseded, undefined)
+  rt.ledger.append(book, { event: 'supersede', targetSeq: 2 })
+  rt.ledger.append(book, { event: 'dispatched', all: true, targetSeq: 3, skipped: 'legacy-round-completed' })
+  rt.ledger.append(book, { seq: 4, who: 'User', eventSession: 's', eventSeq: 4, originTime: 123 })
+  assert.equal(rt.ledger.roomVisibility(book).superseded.has(2), true)
+  assert.equal(rt.ledger.roomVisibility(book).legacySkippedAll.has(3), true)
+  assert.deepEqual(rt.ledger.roomVisibility(book).legacyCandidates, [])
+  await rt.ledger.flush(book)
+  rt.ledger.prepend(book, [{ seq: 1, who: 'User', eventSession: 's', eventSeq: 1 }])
+  const index = rt.ledger.roomVisibility(book)
+  assert.deepEqual(index.legacyCandidates.map(row => row.seq), [1])
+  assert.equal(index.superseded.has(2), true)
+  await rt.ledger.flush(book)
+})

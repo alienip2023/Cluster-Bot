@@ -1,5 +1,9 @@
 # Cluster-Bot
 
+[ds-v4.14 · 更新说明与已知问题](docs/ds-v4.14.md)
+
+Use the local archive for the first upgrade from `fork.190`. Package version `4.14.0` corresponds to release `ds-v4.14`. Some recovery tests still fail. Check outstanding tasks before restarting a busy node.
+
 **让一组长期协作的 Bot 在 DSH Desktop 和 Web 中工作。** 在同一个群聊里分派任务，让有权限的节点就地调用工具，最后把结果交回主控。
 
 [中文使用指南](README.zh.md) · [Download plugin](https://github.com/alienip2023/Cluster-Bot/releases/latest) · [AC companion](https://github.com/alienip2023/dsh-ai-cluster) · [Report a bug](https://github.com/alienip2023/Cluster-Bot/issues/new/choose)
@@ -19,8 +23,8 @@ Suppose a build runs on Linux and the release notes live on a workstation. A coo
 
 ## Install
 
-1. Download `cluster-bot-0.4.13-fork.190.tgz` and `SHA256SUMS.txt` from the [first release](https://github.com/alienip2023/Cluster-Bot/releases/tag/v0.4.13-fork.190). For newer builds, use [Latest](https://github.com/alienip2023/Cluster-Bot/releases/latest).
-2. Compare the archive checksum with the corresponding entry. On Windows, run `Get-FileHash .\cluster-bot-0.4.13-fork.190.tgz -Algorithm SHA256`.
+1. Download `cluster-bot-ds-v4.14.tgz` and `SHA256SUMS.txt` from the [ds-v4.14 release](https://github.com/alienip2023/Cluster-Bot/releases/tag/ds-v4.14). For newer builds, use [Latest](https://github.com/alienip2023/Cluster-Bot/releases/latest).
+2. Compare the archive checksum with the corresponding entry. On Windows, run `Get-FileHash .\cluster-bot-ds-v4.14.tgz -Algorithm SHA256`.
 3. In DSH Desktop, open **Settings → Plugins** in the active profile and choose the local archive. If `ds-bot` already exists, update that entry. Restart the host after active work finishes.
 4. Open **About** and check the version, team and workspace. For multi-machine use, see [AC pairing](ds-bot/docs/ac-pairing.md). The reference pairing for this release is AC `0.4.41-rc.22`.
 

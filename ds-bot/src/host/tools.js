@@ -37,7 +37,7 @@ import { absoluteLinks } from './links.js'
 import { splitProfileRoute } from './local-agents/engines.js'
 import { NAME_MAX } from './requests.js'
 import { roomNote, roomRequest, waitsOnMember } from './room-message.js'
-import { splitRef, unquote } from './text.js'
+import { normalize, splitRef, unquote } from './text.js'
 import { joinedShadow } from './roster-join.js'
 import { foregroundAddress, legacyReturnAddress, ownChatSessions, threadCurrentOfPart } from './threads.js'
 import { captureMentionRefs, mentionSpans } from '../shared/mentions.js'
@@ -47,8 +47,15 @@ import { resolveViewInput, showViewDescription, showViewParameters, viewCardText
 import { viewCardImText } from '../deep-view/im-format.js'
 import { BUILTIN_PACKS, install as installBuiltinPacks } from './builtin-packs.js'
 
-const networkDirectoryOf = rt =>
-  typeof rt.botNetwork?.directory === 'function' ? rt.botNetwork.directory() : []
+// Match store.findBot (exact id, then normalized name) once per directory snapshot.
+// Never persist the index across renames, node departures or permission changes.
+export function networkDirectoryOf(rt) {
+  const directory = rt.botNetwork?.directory?.() ?? []
+  if (directory.length === 0) return []
+  const bots = rt.state.bots
+  const localNames = new Set(Object.values(bots).map(bot => normalize(bot.name)))
+  return directory.filter(({ name }) => !Object.hasOwn(bots, name) && !localNames.has(normalize(unquote(name)).replace(/^@/, '')))
+}
 
 export { output }
 export const GROUP_REF = { type: 'string', required: true, description: 'Exact group chat name from list_bots' }
@@ -454,7 +461,7 @@ export function install(rt) {
   rt.teamTools.push(defineTool({
     name: 'list_bots',
     description: 'List every Bot on the user\'s team with its role, what it does and what it is doing right now, and the group chats you can see. Give bot or group to list only that Bot or that group\'s members; with both, the Bot must be in the group.',
-    isConcurrencySafe: true,
+    isConcurrencySafe: () => true,
     parameters: {
       bot: { type: 'string', description: 'Exact name of one Bot to list, with the group chats you can see that it is in' },
       group: { type: 'string', description: 'Exact group chat name: list only its members and that group' },
@@ -463,7 +470,7 @@ export function install(rt) {
     async execute(args, exec) {
       await rt.load()
       const self = rt.selfOf(exec.agent?.id)
-      const network = !args.bot && !args.group ? networkDirectoryOf(rt).filter(bot => rt.findBot(bot.name) === undefined) : []
+      const network = !args.bot && !args.group ? networkDirectoryOf(rt) : []
       if (Object.keys(state.bots).length === 0 && network.length === 0) return 'No Bots yet.'
       const { bots, rooms, none, error } = listScope(args, self)
       if (error !== undefined) return error
@@ -489,7 +496,7 @@ export function install(rt) {
   rt.teamTools.push(defineTool({
     name: 'list_remote_tasks',
     description: 'List remote tasks with their node, goal, elapsed time, status and result line count.',
-    isConcurrencySafe: true,
+    isConcurrencySafe: () => true,
     parameters: {
       limit: { type: 'integer', description: 'Maximum number of tasks to list (default 20)' },
     },
@@ -1263,7 +1270,7 @@ export function install(rt) {
       await rt.notifyParentCancelled?.(snapshot, { reason, byLabel: 'the user' })
       return true
     }
-    await rt.abortWorkExecution?.(resolved.id, { reason, by: 'user', cascadeChildren: true }).catch(() => {})
+    await rt.abortWorkExecution?.(snapshot, { reason, by: 'user', cascadeChildren: true }).catch(() => {})
     if (snapshot.to && rt.botOf(snapshot.to) !== undefined && snapshot.state !== 'paused') {
       await sendSilentNote({
         senderName: 'The user',
@@ -4704,7 +4711,7 @@ export function install(rt) {
   rt.teamTools.push(defineTool({
     name: 'team_health',
     description: 'Run a health check across the entire team: for every Worker Bot, probe its node readiness, queue depth, model availability, and online status. Returns a compact dashboard. Main Bot only.',
-    isConcurrencySafe: true,
+    isConcurrencySafe: () => true,
     parameters: {
       node: { type: 'string', description: 'Check only one node (by name or id). Omit to check all.' },
     },
@@ -4752,26 +4759,28 @@ export function install(rt) {
         return 'No Worker Bots have a configured node. Use create_bot or hire_talent with a node parameter.'
       }
 
-      // For each node, check health.
-      const nodeResults = []
-      for (const [nodeId, { bots }] of nodeMap) {
+      // One consistent registry snapshot per dashboard. Bound RPC fan-out and
+      // retain directory order even if individual nodes respond out of order.
+      const onlineById = new Map()
+      try {
+        for (const rec of registry?.onlineNodes?.() ?? []) onlineById.set(rec.nodeId, rec)
+      } catch { /* probe without the registry snapshot */ }
+      const targets = [...nodeMap]
+      const nodeResults = new Array(targets.length)
+      const probe = async (index) => {
+        const [nodeId, { bots }] = targets[index]
         let online = false
         let queue = null
         let model = null
         let os = null
         let checkError = null
 
-        // Try registry first (instant, no RPC).
-        if (registry && typeof registry.onlineNodes === 'function') {
-          try {
-            const rec = registry.onlineNodes().find(n => n.nodeId === nodeId)
-            if (rec) {
-              online = rec.online !== false
-              queue = rec.queue ?? null
-              model = rec.defaultModel?.model ?? null
-              os = `${rec.os ?? '?'}/${rec.arch ?? '?'}`
-            }
-          } catch { /* fall through to selfcheck */ }
+        const rec = onlineById.get(nodeId)
+        if (rec) {
+          online = rec.online !== false
+          queue = rec.queue ?? null
+          model = rec.defaultModel?.model ?? null
+          os = `${rec.os ?? '?'}/${rec.arch ?? '?'}`
         }
 
         // Deep probe via selfcheck tool if available.
@@ -4779,7 +4788,8 @@ export function install(rt) {
           try {
             const scArgs = selfcheckTool.name === 'cluster_selfcheck' ? { node: nodeId, purpose: 'agent' } : { nodeId }
             const sc = await selfcheckTool.execute(scArgs, exec)
-            if (!sc?.isError) {
+            if (sc?.isError) checkError = 'selfcheck failed'
+            else {
               const v = sc?.value ?? sc
               if (v?.verdict) checkError = v.verdict === 'blocked' ? `selfcheck blocked: ${(v.blockingFailures ?? []).map(f => f.id).join(', ')}` : null
               if (v?.runnerKind) model = model ?? v.runnerKind
@@ -4789,8 +4799,12 @@ export function install(rt) {
           }
         }
 
-        nodeResults.push({ nodeId, online, os, queue, model, checkError, bots: bots.map(b => b.name) })
+        nodeResults[index] = { nodeId, online, os, queue, model, checkError, bots: bots.map(b => b.name) }
       }
+      let next = 0
+      await Promise.all(Array.from({ length: Math.min(4, targets.length) }, async () => {
+        while (next < targets.length) await probe(next++)
+      }))
 
       // Format report.
       const lines = ['Team Health Dashboard', '═'.repeat(40)]
@@ -4815,7 +4829,7 @@ export function install(rt) {
   rt.teamTools.push(defineTool({
     name: 'node_network',
     description: 'Show the mesh network topology: which machines are online, their LAN discovery status, peer-link RTTs, pairing state, and machine IDs. Useful for diagnosing connectivity before dispatching tasks.',
-    isConcurrencySafe: true,
+    isConcurrencySafe: () => true,
     parameters: {
       node: { type: 'string', description: 'Show details for one node only (by name or machine ID). Omit for all.' },
     },
@@ -4848,7 +4862,7 @@ export function install(rt) {
   rt.teamTools.push(defineTool({
     name: 'locate_bot',
     description: 'Find which machine a Bot is running on right now. Every node that can answer is asked; a location is reported only when the Bot proves it with its own key. Use it before sending work to a Bot that may have moved between machines.',
-    isConcurrencySafe: true,
+    isConcurrencySafe: () => true,
     parameters: {
       bot: { type: 'string', required: true, description: 'Bot name, or a 16-character Bot identity id.' },
     },
@@ -4885,7 +4899,7 @@ export function install(rt) {
   rt.teamTools.push(defineTool({
     name: 'list_machines',
     description: 'List every machine in the team (the hub and every node, online or not) with its OS, AC version, online state and the Bots on it. Works on the hub and on nodes. Use this to pick a machine for create_bot or burst_task.',
-    isConcurrencySafe: true,
+    isConcurrencySafe: () => true,
     parameters: {
       node: { type: 'string', description: 'Show details for one machine only (by name or nodeId). Omit for all.' },
     },
@@ -4993,7 +5007,7 @@ export function install(rt) {
   rt.teamTools.push(defineTool({
     name: 'pair_node',
     description: 'Explain how a new machine joins the team: the addresses where machines can reach this hub, whether the hub is ready to accept them, and the firewall rule to open. The pairing code itself contains the hub\'s node token, so it is shown only in the hub panel, never in a chat.',
-    isConcurrencySafe: true,
+    isConcurrencySafe: () => true,
     parameters: {},
     output,
     async execute() {
@@ -5064,7 +5078,7 @@ export function install(rt) {
   rt.teamTools.push(defineTool({
     name: 'bot_journal',
     description: 'Show the recent journal entries and crash-recovery state for a Bot. Useful for diagnosing why a turn failed or confirming that a resumed turn completed.',
-    isConcurrencySafe: true,
+    isConcurrencySafe: () => true,
     parameters: {
       bot: { type: 'string', description: 'Bot name. Omit for the caller.' },
       lines: { type: 'integer', description: 'How many recent journal entries to show (default 20)' },

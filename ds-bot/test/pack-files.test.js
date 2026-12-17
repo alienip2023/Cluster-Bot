@@ -23,14 +23,15 @@ const packedJson = npmCli
 const pack = JSON.parse(packedJson)[0]
 const packed = new Set(pack.files.map(file => file.path))
 
-test('M-pack-identity: the package is still this fork\'s — name ds-bot, repository/homepage/bugs under alienip2023, a -fork. version', () => {
+test('M-pack-identity: the package is still this fork\'s — name ds-bot, repository/homepage/bugs under alienip2023, a matching Cluster-Bot tag', () => {
   assert.equal(pkg.name, 'ds-bot')
   assert.equal(pack.name, 'ds-bot')
   assert.match(pkg.repository.url, /github\.com\/alienip2023\/Cluster-Bot(\.git)?$/)
   assert.equal(pkg.repository.directory, 'ds-bot')
   assert.match(pkg.homepage, /github\.com\/alienip2023\/Cluster-Bot/)
   assert.match(pkg.bugs.url, /github\.com\/alienip2023\/Cluster-Bot/)
-  assert.match(pkg.version, /^\d+\.\d+\.\d+-fork\.\d+(?:\.rc\.\d+)?$/)
+  assert.match(pkg.version, /^4\.\d+\.\d+$/)
+  assert.equal(pkg.clusterBotRelease, 'ds-v' + pkg.version.replace(/\.0$/, ''))
   assert.equal(pack.version, pkg.version)
 })
 

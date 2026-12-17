@@ -1,5 +1,27 @@
 [
   {
+    "version": "4.14.0",
+    "date": "2026-12-18",
+    "notes": {
+      "zh": {
+        "intro": "Cluster-Bot ds-v4.14",
+        "items": [
+          "加快跨节点团队目录查询和群聊历史检查。",
+          "修复暂停恢复后遇到临时错误时的重试。",
+          "只读工具可并行查询，插件可识别群聊当前会话。"
+        ]
+      },
+      "en": {
+        "intro": "Cluster-Bot ds-v4.14",
+        "items": [
+          "Reduce repeated work when listing remote Bots and checking room history.",
+          "Retry transient failures safely after queue recovery.",
+          "Allow parallel read-only tools and resolve room sessions for plugins."
+        ]
+      }
+    }
+  },
+  {
     "version": "0.4.13-fork.190",
     "date": "2026-12-18",
     "notes": {

@@ -1,6 +1,28 @@
 // Generated from src/shared/release-notes.json and ../CHANGELOG.md by `npm run build` (scripts/build-client.mjs). Do not edit by hand.
 export const RELEASE_NOTES = [
   {
+    "version": "4.14.0",
+    "date": "2026-12-18",
+    "notes": {
+      "zh": {
+        "items": [
+          "加快跨节点团队目录查询和群聊历史检查。",
+          "修复暂停恢复后遇到临时错误时的重试。",
+          "只读工具可并行查询，插件可识别群聊当前会话。"
+        ],
+        "intro": "Cluster-Bot ds-v4.14"
+      },
+      "en": {
+        "items": [
+          "Reduce repeated work when listing remote Bots and checking room history.",
+          "Retry transient failures safely after queue recovery.",
+          "Allow parallel read-only tools and resolve room sessions for plugins."
+        ],
+        "intro": "Cluster-Bot ds-v4.14"
+      }
+    }
+  },
+  {
     "version": "0.4.13",
     "date": "2026-12-15",
     "notes": {

@@ -1624,20 +1624,6 @@ export function install(rt) {
     let yielded
     const ackThroughSeq = deliveryAckThroughSeq(active)
     coordDb.transaction(() => {
-      if (hadUserMessage === true) {
-        coordDb.receiveMessage({
-          workId: work.workId,
-          kind: 'request',
-          dedupKey: `transient-retry:${retryId}`,
-          senderAddress: 'system:transient_retry',
-          bodyPreview: 'Continue after the transient model failure',
-          payload: {
-            role: 'resume',
-            text: 'The last model response failed after its input was committed. Check the existing session history and continue from the last completed step without repeating completed actions.',
-            source: { resumed: true },
-          },
-        })
-      }
       yielded = coordDb.yieldWork({
         workId: work.workId,
         ...auth,
@@ -1651,6 +1637,23 @@ export function install(rt) {
           ? { ...pauseDetail, message: `Provider asked to wait ${Math.ceil(delay.providerDelayMs)}ms, above the automatic retry wait cap` }
           : pauseDetail,
       })
+      // The retry row is our own input. Insert it only after the claim and inbox
+      // checks succeed, in the same transaction as the pause.
+      if (yielded.yielded === true && hadUserMessage === true) {
+        coordDb.receiveMessage({
+          workId: work.workId,
+          kind: 'request',
+          wake: false,
+          dedupKey: `transient-retry:${retryId}`,
+          senderAddress: 'system:transient_retry',
+          bodyPreview: 'Continue after the transient model failure',
+          payload: {
+            role: 'resume',
+            text: 'The last model response failed after its input was committed. Check the existing session history and continue from the last completed step without repeating completed actions.',
+            source: { resumed: true },
+          },
+        })
+      }
       if (yielded.yielded === true) {
         coordDb.updateApiMeta?.(work.workId, current => ({ ...current, transientRetryCount: retryCount }))
       }
@@ -2446,7 +2449,9 @@ export function install(rt) {
     }
 
     const sessionId = work.sessionId
-    if (typeof sessionId === 'string' && sessionId !== '' && !jobSessions.has(sessionId)) {
+    // A session can outlive many delegated jobs. With work-scoped tracking,
+    // a leftover job on that session is not evidence this work owns it.
+    if (typeof rt.subagentsForWork !== 'function' && typeof sessionId === 'string' && sessionId !== '' && !jobSessions.has(sessionId)) {
       let running
       let sessionWorks
       try {
@@ -2641,7 +2646,7 @@ export function install(rt) {
         const sid = work.sessionId
         if (!sid || busySessionIds.has(sid)) continue
         if (isSessionTurnLive(sid) || liveInboxHasPendingMessages(sid) || isSessionPartTransitioning(sid)
-          || rt.waitsForApproval?.(sid) === true || rt.hasPendingApproval?.(sid) === true) busySessionIds.add(sid)
+          || rt.hasPendingApproval?.(sid) === true) busySessionIds.add(sid)
         if (activeWorkExternalWaitReasons(coordDb, work).length > 0 || hasUnownedOrOwnSessionCard(coordDb, work, [sid])
           || pendingContinuationsOf(work).some(item => item?.source?.coordDiscardContinuation !== true)) busyWorkIds.add(work.workId)
       }

@@ -606,23 +606,7 @@ export function install(rt) {
         return botId ? join(rt.home, 'plugin-data', safePlugin, String(botId)) : join(rt.home, 'plugin-data', safePlugin)
       },
       resolveSessionContext(execOrSessionId) {
-        const sid = typeof execOrSessionId === 'string'
-          ? execOrSessionId
-          : (execOrSessionId?.agent?.session?.id ?? execOrSessionId?.session?.id ?? execOrSessionId?.agent?.id ?? null)
-        if (!sid) return { sessionId: null, botId: null, botName: null, roomId: null, roomName: null }
-        const taskOwner = rt.taskOwners?.get?.(sid)
-        const groupOwner = rt.groupOwners?.get?.(sid)
-        const rawRoomId = typeof groupOwner === 'string' ? groupOwner : (groupOwner?.roomId ?? taskOwner?.roomId ?? null)
-        const botId = rt.chatOwners?.get?.(sid) ?? rt.selfOf?.(sid) ?? taskOwner?.botId ?? null
-        const bot = botId ? rt.botOf?.(botId) : null
-        const room = rawRoomId ? rt.roomOf?.(rawRoomId) : null
-        return {
-          sessionId: sid,
-          botId: bot?.id ?? botId,
-          botName: bot?.name ?? null,
-          roomId: room?.id ?? rawRoomId,
-          roomName: room?.name ?? null,
-        }
+        return resolveSessionContext(rt, execOrSessionId)
       },
       async deliver(options = {}) {
         if (stopped || pluginDisposed) {
@@ -4117,4 +4101,20 @@ function oversizedConsentMessage(hashError) {
   rt.isPluginToolBlockedForBot = isPluginToolBlockedForBot
   rt.reconcilePlugins = reconcileAll
   rt.onPluginsStoreSync = onPluginsStoreSync
+}
+
+
+// Room sessions and each member's private group session have distinct owners.
+export function resolveSessionContext(rt, exec) {
+  const sessionId = (typeof exec === 'string' ? exec : exec?.agent?.session?.id ?? exec?.session?.id ?? exec?.agent?.id) || null
+  if (!sessionId) return { sessionId, botId: null, botName: null, roomId: null, roomName: null }
+  const task = rt.taskOwners?.get(sessionId)
+  const member = rt.groupOwners?.get(sessionId)
+  const past = rt.pastOwners?.get(sessionId)
+  const roomId = (typeof member === 'string' ? member : member?.roomId) ?? task?.roomId
+    ?? rt.roomOwners?.get(sessionId) ?? past?.roomId ?? rt.roomOf?.(sessionId)?.id ?? null
+  const botId = rt.chatOwners?.get(sessionId) ?? member?.botId ?? task?.botId ?? rt.selfOf?.(sessionId) ?? null
+  const bot = botId ? rt.botOf?.(botId) : null
+  const room = roomId ? rt.roomOf?.(roomId) : null
+  return { sessionId, botId: bot?.id ?? botId, botName: bot?.name ?? null, roomId: room?.id ?? roomId, roomName: room?.name ?? null }
 }

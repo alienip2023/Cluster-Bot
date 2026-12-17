@@ -436,3 +436,55 @@ test('a failed second page retries a fresh snapshot only for the affected node',
   assert.deepEqual(w.frames.slice(4).map(f => [f.nodeId, f.payload.page.index]), [['a', 0], ['a', 1]])
   assert.notEqual(w.frames[0].payload.page.batch, w.frames[4].payload.page.batch)
 })
+
+test('DSH can schedule read-only directory lookups in parallel and validates arguments first', t => {
+  const w = nodeWorld(t)
+  const tool = name => w.rt.teamTools.find(entry => entry.name === name)
+  for (const name of ['list_bots', 'list_remote_tasks', 'team_health', 'node_network', 'list_machines', 'pair_node', 'bot_journal']) {
+    assert.equal(tool(name).isConcurrencySafe({}), true, name)
+  }
+  assert.equal(tool('locate_bot').isConcurrencySafe({ bot: 'Local' }), true)
+  assert.equal(tool('locate_bot').isConcurrencySafe({}), false)
+  assert.notEqual(tool('message_bot').isConcurrencySafe?.({ to: 'Scout', message: 'test' }), true)
+})
+
+test('large directories respect local names, IDs and renames without a local scan per peer', async t => {
+  const w = nodeWorld(t)
+  const directory = Array.from({ length: 512 }, (_, i) => ({ name: `Peer-${i}`, nodeId: `n${i % 32}` }))
+  directory.push({ name: '「@LOCAL」', nodeId: 'shadow' }, { name: 'local', nodeId: 'collision' })
+  w.network.directory = () => directory
+  const list = w.rt.teamTools.find(entry => entry.name === 'list_bots')
+  const original = w.rt.findBot
+  let lookups = 0
+  w.rt.findBot = ref => { lookups++; return original(ref) }
+  const first = await list.execute({}, w.exec)
+  assert.match(first, /Peer-511 \(on n31\)/)
+  assert.doesNotMatch(first, /on (shadow|collision)/)
+  assert.ok(lookups < 5)
+  w.local.name = 'Renamed'
+  const second = await list.execute({}, w.exec)
+  assert.match(second, /on shadow/)
+  assert.doesNotMatch(second, /on collision/)
+})
+
+test('team_health takes one registry snapshot and probes four nodes at a time in stable order', async t => {
+  const w = nodeWorld(t)
+  w.rt.isMain = () => true
+  await new Promise(resolve => setImmediate(resolve)) // finish initial directory publication
+  const ids = Array.from({ length: 12 }, (_, index) => `worker-${index}`)
+  w.rt.state.bots = Object.fromEntries(ids.map(nodeId => [nodeId, { id: nodeId, name: nodeId, origin: 'joined', worker: { nodeId } }]))
+  let scans = 0, active = 0, peak = 0
+  w.registry.onlineNodes = () => { scans++; return ids.map(nodeId => ({ nodeId })) }
+  w.services.tools = new Map([['cluster_selfcheck', { name: 'cluster_selfcheck', async execute({ node }) {
+    peak = Math.max(peak, ++active)
+    await new Promise(resolve => setTimeout(resolve, node === ids[0] ? 12 : 1))
+    active--
+    if (node === ids[4]) return { isError: true }
+    return { value: { verdict: 'ready' } }
+  } }]])
+  const report = await w.rt.teamTools.find(tool => tool.name === 'team_health').execute({}, w.exec)
+  assert.equal(scans, 1)
+  assert.equal(peak, 4)
+  assert.deepEqual([...report.matchAll(/^Node (\S+)/gm)].map(match => match[1]), ids)
+  assert.match(report, /11\/12 nodes ready/)
+})

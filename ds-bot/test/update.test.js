@@ -7,7 +7,7 @@ import { cleanVersion, defaultUpdateChannel, IN_PLACE_IDLE_TIMEOUT_MS, install, 
 
 const manifest = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'))
 // Run registry rollback contracts against a registry build, independently of the checkout's release channel.
-const PKG = { ...manifest, version: manifest.version.split('-')[0] }
+const PKG = { ...manifest, version: '0.4.13' }
 const flush = async () => { for (let index = 0; index < 14; index += 1) await Promise.resolve() }
 // Longer chains than `flush` covers: wait until the update leaves 'installing', yielding
 // to I/O callbacks so async atomic rollback writes and repairs always settle.
@@ -1531,5 +1531,26 @@ test('numbered fork upgrades stay on the fork and promote a candidate to its num
       assert.deepEqual(installs, [['github:alienip2023/Cluster-Bot#v0.4.13-fork.189&path:/ds-bot', {}]])
     }
     await dispose()
+  }
+})
+
+
+test('Cluster-Bot keeps the release tag for installation and compares package versions', async () => {
+  assert.equal(cleanVersion('ds-v4.14'), '4.14.0')
+  assert.equal(cleanVersion('ds-v4.14.1'), '4.14.1')
+  assert.equal(cleanVersion('ds-v4.14/other'), null)
+  assert.equal(isEligiblePluginUpdate('ds-v4.14', '0.4.13-fork.190', 'stable'), true)
+  assert.equal(isEligiblePluginUpdate('ds-v4.14', '4.14.0', 'stable'), false)
+  assert.equal(isEligiblePluginUpdate('9.0.0', '4.14.0', 'stable'), false)
+  const url = 'https://api.github.com/repos/alienip2023/Cluster-Bot/releases/latest'
+  for (const source of ['github:alienip2023/Cluster-Bot#ds-v4.14&path:/ds-bot', 'ds-bot@4.14.0']) {
+    const {rt, fetched, installs, dispose} = start({version:'4.14.0', source, answers:{[url]:{ tag_name:'ds-v4.15' }}})
+    try {
+      assert.equal((await rt.updateCheck({fresh:true})).available, true)
+      assert.deepEqual(fetched, [url])
+      rt.updateStart()
+      await settle(rt)
+      assert.deepEqual(installs, [['github:alienip2023/Cluster-Bot#ds-v4.15&path:/ds-bot', {}]])
+    } finally { dispose() }
   }
 })

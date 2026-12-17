@@ -1,6 +1,7 @@
 {
   "name": "ds-bot",
-  "version": "0.4.13-fork.190",
+  "version": "4.14.0",
+  "clusterBotRelease": "ds-v4.14",
   "description": "Cluster-Bot for DeepSeek Harness: persistent Bot teams, group chats, task delegation and node-local tools with DSH AI Cluster",
   "keywords": [
     "dsh-plugin",

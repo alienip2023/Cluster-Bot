@@ -120,7 +120,7 @@ export function AboutPage({ useUpdate, actions, run, Section, Row, Switch = null
       h('span', { className: 'bt-about-mark bt-pet-zone' }, h(BotMark, { look: MAIN_LOOK, bot: { id: 'about' }, size: 52, state: markState, live: true, gaze: true, pokeable: true })),
       h('div', { className: 'bt-about-copy' },
         h('span', { className: 'bt-about-name' }, 'Cluster-Bot'),
-        update.current ? h('span', { className: 'bt-about-version' }, t('Version {version}', { version: update.current })) : null),
+        update.current ? h('span', { className: 'bt-about-version' }, t('Version {version}', { version: update.current.startsWith('4.') ? 'ds-v' + update.current.replace(/\.0$/, '') : update.current })) : null),
       repo ? h('a', {
         className: 'bt-star', href: repo, target: '_blank', rel: 'noopener noreferrer', title: t('Star Cluster-Bot on GitHub'),
         'aria-label': stars === null ? t('Star Cluster-Bot on GitHub') : `${t('Star Cluster-Bot on GitHub')} · ${t('{count} stars', { count: stars })}`,

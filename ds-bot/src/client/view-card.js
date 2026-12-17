@@ -1,5 +1,5 @@
 import { createElement as h, Fragment, useEffect, useRef, useState } from 'react'
-import { ViewMenuList as CoreViewMenuList, WidgetView as CoreWidgetView, ViewUi } from 'deep-view/react'
+import { ViewMenuList as CoreViewMenuList, WidgetView as CoreWidgetView, ViewUi } from '../deep-view/react.js'
 import { MarkdownText } from './dsh-primitives.js'
 import { DotsIcon } from './icons.js'
 import { t } from './i18n.js'

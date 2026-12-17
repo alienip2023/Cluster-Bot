@@ -337,7 +337,7 @@ export function install(rt) {
   rt.teamTools.push(defineTool({
     name: 'list_talents',
     description: 'Browse the talent catalog (dsh-ai-team format) to find specialists you can hire as new Bots. Returns name, role, duty (lead/qa/executor), description, and category for each talent. Filter with a keyword to narrow results.',
-    isConcurrencySafe: true,
+    isConcurrencySafe: () => true,
     parameters: {
       query: { type: 'string', description: 'Optional keyword to filter by name, role, category, or tags. Leave out to list all.' },
     },
@@ -862,7 +862,7 @@ export function installTemplateTools(rt) {
   rt.teamTools.push(defineTool({
     name: 'list_templates',
     description: 'Browse the bot template library — 30+ ready-made roles inspired by dsh-ai-team, oh-my-dsh-slim and openmausbot (planner, implementer, reviewer triangle, orchestrator+specialists, engineers, QA, ops, data, etc.). Filter by keyword.',
-    isConcurrencySafe: true,
+    isConcurrencySafe: () => true,
     parameters: {
       query: { type: 'string', description: 'Optional keyword to filter by name, role, category, tags, or description.' },
       category: { type: 'string', description: 'Filter by category: 工程, 运维, 数据, 产品, 写作, 管理, 研究' },

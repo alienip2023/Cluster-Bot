@@ -850,6 +850,16 @@ export function install(rt) {
   // What range and anchorAt look up, built on first use. An append adds to it; anything
   // else that changes the records drops it.
   const note = (view, record, at) => {
+    // Share the range index's append and invalidation lifecycle. Index candidates,
+    // never the persistence verdict: a pending write may still succeed or fail.
+    if (record.event === 'supersede' && Number.isInteger(record.targetSeq)) {
+      ;(view.superseded ??= new Set()).add(record.targetSeq)
+    } else if (record.event === 'dispatched' && record.all === true
+        && record.skipped === 'legacy-round-completed' && Number.isInteger(record.targetSeq)) {
+      ;(view.legacySkippedAll ??= new Set()).add(record.targetSeq)
+    } else if (record.who === 'User' && Number.isInteger(record.eventSeq) && !Number.isFinite(record.originTime)) {
+      ;(view.legacyCandidates ??= []).push(record)
+    }
     if (Number.isInteger(record.seq)) {
       if (record.seq <= view.last) view.ascending = false
       view.first = Math.min(view.first, record.seq)
@@ -2342,6 +2352,10 @@ export function install(rt) {
         if (entry.from > from && (min === undefined || entry.from < min)) min = entry.from
       }
       return min
+    },
+    roomVisibility: book => {
+      const { superseded, legacySkippedAll, legacyCandidates = [] } = viewOf(open(book))
+      return { superseded, legacySkippedAll, legacyCandidates }
     },
     firstSeq: (book) => {
       const first = viewOf(open(book)).first

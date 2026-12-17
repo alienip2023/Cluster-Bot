@@ -654,11 +654,7 @@ export function install(rt) {
       if (room === undefined) return
       ensureRoomLog(room)
       const book = bookOf(roomId)
-      const records = rt.ledger.records(book)
-      let oldestSeq
-      for (const record of records) {
-        if (Number.isInteger(record.seq) && (oldestSeq === undefined || record.seq < oldestSeq)) oldestSeq = record.seq
-      }
+      const oldestSeq = rt.ledger.firstSeq(book)
       if (oldestSeq !== undefined && oldestSeq <= since + 1) return
       if (oldestSeq === undefined && room.seq <= since) return
       if (typeof ctx.sessionController?.page !== 'function') return
@@ -680,7 +676,7 @@ export function install(rt) {
         }
       }
       const sessionLines = partLines.flat()
-      const kept = records.filter(record => Number.isInteger(record.seq))
+      const kept = rt.ledger.records(book).filter(record => Number.isInteger(record.seq))
       const recovered = alignGroupSessionLines(sessionLines, kept)
       // The room counts as backfilled only once the recovered lines are on disk. A failed
       // write takes them out of the book again, so the caller hears of it, and the room
@@ -697,10 +693,7 @@ export function install(rt) {
         await rt.ledger.written(book).catch((error) => { unsaved = { error } })
         if (unsaved !== undefined) throw new Error(`the lines recovered from its Session could not be saved: ${unsaved.error?.message ?? unsaved.error}`)
       }
-      let earliestSeq = oldestSeq
-      for (const record of rt.ledger.records(book)) {
-        if (Number.isInteger(record.seq) && (earliestSeq === undefined || record.seq < earliestSeq)) earliestSeq = record.seq
-      }
+      const earliestSeq = rt.ledger.firstSeq(book)
       const missing = (earliestSeq ?? (room.seq + 1)) - since - 1
       if (missing > 0) {
         if (lostError !== undefined) {
@@ -2376,10 +2369,11 @@ export function install(rt) {
       const nextFrom = rt.ledger.nextAnchor(book, from, anchor)
       if (nextFrom !== undefined) end = nextFrom - 1
     }
-    const ledgerRecords = rt.ledger?.records?.(book) ?? []
-    const superseded = supersededSeqsOf(ledgerRecords)
-    const { legacySkippedAll } = dispatchedStateOf(ledgerRecords)
-    const legacyUserEvents = collectLegacyUserEventSeqs(book, ledgerRecords)
+    const index = rt.ledger.roomVisibility?.(book)
+    const records = index ? index.legacyCandidates : rt.ledger.records?.(book) ?? []
+    const superseded = index ? index.superseded : supersededSeqsOf(records)
+    const { legacySkippedAll } = index ?? dispatchedStateOf(records)
+    const legacyUserEvents = collectLegacyUserEventSeqs(book, records)
     const booked = rt.ledger.range(book, from, end)
       .filter(record => (
         record.session !== true

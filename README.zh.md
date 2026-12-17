@@ -1,5 +1,9 @@
 # Cluster-Bot 中文使用指南
 
+[ds-v4.14 · 更新说明与已知问题](docs/ds-v4.14.md)
+
+从 `fork.190` 首次升级请手动选择新包。安装包版本 `4.14.0` 对应 `ds-v4.14`。部分恢复测试尚未通过，重启前请核对未完成任务。
+
 [项目首页](README.md) · [下载插件](https://github.com/alienip2023/Cluster-Bot/releases/latest) · [AC 节点插件](https://github.com/alienip2023/dsh-ai-cluster/releases) · [提交问题](https://github.com/alienip2023/Cluster-Bot/issues/new/choose)
 
 Cluster-Bot 是运行在 DeepSeek Harness（DSH）Desktop 和 Web 中的多 Bot 协作插件。单机可以用它管理角色、群聊和任务。接入 AC 后，还可以把工作分配给不同机器上的 Bot，让工具在具备运行环境的节点执行。
@@ -20,7 +24,7 @@ Cluster-Bot 是运行在 DeepSeek Harness（DSH）Desktop 和 Web 中的多 Bot 
 4. 等待当前任务结束后重启宿主，在「关于」中确认 Cluster-Bot 和版本号。检查原团队、群聊、工作目录是否正确，再启用自动化。
 
 ```powershell
-Get-FileHash .\cluster-bot-0.4.13-fork.190.tgz -Algorithm SHA256
+Get-FileHash .\cluster-bot-ds-v4.14.tgz -Algorithm SHA256
 ```
 
 ## 从 DS-Bot 升级

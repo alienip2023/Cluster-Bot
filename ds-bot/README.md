@@ -1,5 +1,7 @@
 # Cluster-Bot
 
+Release `ds-v4.14` uses package version `4.14.0`. [Upgrade and known issues](https://github.com/alienip2023/Cluster-Bot/blob/ds-v4.14/docs/ds-v4.14.md).
+
 [Cluster-Bot](https://github.com/alienip2023/Cluster-Bot) is a team of persistent Bots for DeepSeek Harness. The DSH package and CLI retain the name `ds-bot` for compatibility.
 
 Tested with dsh `0.2.2-rc.5` (Web and Desktop).
