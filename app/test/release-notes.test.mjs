@@ -389,7 +389,7 @@ test('release.yml hotfix detection scopes to current release commits and never i
 test('both READMEs link the latest release and do not hard-code release version numbers', () => {
   for (const file of ['../../README.md', '../../README.zh.md']) {
     const text = read(file)
-    assert.match(text, /\(https:\/\/github\.com\/Fei-Craft\/DS-Bot\/releases\/latest\)/u, file)
+    assert.match(text, /\(https:\/\/github\.com\/alienip2023\/Cluster-Bot\/releases\/latest\)/u, file)
     assert.doesNotMatch(text, /ds-bot-\d+\.\d+\.\d+\.tgz|DS-Bot#v\d/u, file)
   }
 })
