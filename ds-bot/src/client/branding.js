@@ -1,6 +1,6 @@
 export function installTitle(document, Observer = globalThis.MutationObserver) {
   const update = () => {
-    if (document.title !== 'DS Bot') document.title = 'DS Bot'
+    if (document.title !== 'Cluster-Bot') document.title = 'Cluster-Bot'
   }
   update()
   const title = document.head?.querySelector('title') ?? null

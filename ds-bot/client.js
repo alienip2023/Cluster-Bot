@@ -552,7 +552,7 @@ var init_zh = __esm({
       "Switch to classic Agent mode": "切换到经典 Agent 模式",
       "Bot mode": "Bot 模式",
       "Switch": "切换",
-      "Back to DS Bot": "返回 DS Bot",
+      "Back to Cluster-Bot": "返回 Cluster-Bot",
       "{model} is not available anymore. Pick another model for me.": "{model} 已经不可用了。给我换一个模型吧。",
       "Hi, I'm {name}. I don't have a model yet. How do you want to set one up?": "你好，我是 {name}。我还没有可用的模型。你想怎么配置？",
       "Hi, I'm {name}. Pick a model for me first. You can change it later in my details.": "你好，我是 {name}。先给我选一个模型吧，以后可以在我的详情里换。",
@@ -717,7 +717,7 @@ var init_zh = __esm({
       "HTTP status": "HTTP 状态码",
       "Request ID": "请求 ID",
       "Provider message": "原文",
-      "DS Bot": "DS Bot",
+      "Cluster-Bot": "Cluster-Bot",
       // Header
       "Message {name}": "给 {name} 发消息",
       Message: "发消息",
@@ -1383,14 +1383,14 @@ var init_zh = __esm({
       "{n} h": "{n} 小时",
       "{n} d": "{n} 天",
       // Plugin updates
-      "DS Bot {version} is available": "DS Bot {version} 可以更新",
-      "Updating DS Bot…": "正在更新 DS Bot…",
-      "DS Bot {version} is installed. Restart DSH to use it.": "DS Bot {version} 已安装，重启 DSH 后生效",
-      "DS Bot {version} is installed.": "DS Bot {version} 已安装。",
-      "DS Bot update": "DS Bot 更新",
-      "DS Bot {version}": "DS Bot {version}",
+      "Cluster-Bot {version} is available": "Cluster-Bot {version} 可以更新",
+      "Updating Cluster-Bot…": "正在更新 Cluster-Bot…",
+      "Cluster-Bot {version} is installed. Restart DSH to use it.": "Cluster-Bot {version} 已安装，重启 DSH 后生效",
+      "Cluster-Bot {version} is installed.": "Cluster-Bot {version} 已安装。",
+      "Cluster-Bot update": "Cluster-Bot 更新",
+      "Cluster-Bot {version}": "Cluster-Bot {version}",
       "Update installed": "更新已安装",
-      "Restart DSH to start using DS Bot {version}.": "重启 DSH 后开始使用 DS Bot {version}。",
+      "Restart DSH to start using Cluster-Bot {version}.": "重启 DSH 后开始使用 Cluster-Bot {version}。",
       "You have {version}.": "当前版本 {version}。",
       "The update did not finish: {reason}": "更新没有完成：{reason}",
       "What's new": "更新说明",
@@ -1400,7 +1400,7 @@ var init_zh = __esm({
       "DSH update": "DSH 更新",
       "DSH {version}": "DSH {version}",
       "Restart DSH to start using DSH {version}.": "重启 DSH 后开始使用 DSH {version}。",
-      "Update DS Bot {version} first.": "先更新 DS Bot {version}。",
+      "Update Cluster-Bot {version} first.": "先更新 Cluster-Bot {version}。",
       "Open updates": "打开更新",
       // Command palette
       Messages: "消息",
@@ -1959,9 +1959,9 @@ var init_zh = __esm({
       // About
       "About DS Bot": "关于 DS Bot",
       "Version {version}": "版本 {version}",
-      "Star DS Bot on GitHub": "在 GitHub 上给 DS Bot 点 Star",
+      "Star Cluster-Bot on GitHub": "在 GitHub 上给 Cluster-Bot 点 Star",
       "{count} stars": "{count} 个 Star",
-      "If DS Bot helps you, a star on GitHub helps more people find it.": "如果 DS Bot 对你有用，欢迎在 GitHub 上点个 Star，让更多人看到它。",
+      "If Cluster-Bot helps you, a star on GitHub helps more people find it.": "如果 Cluster-Bot 对你有用，欢迎在 GitHub 上点个 Star，让更多人看到它。",
       Updates: "更新",
       "Check for updates": "检查更新",
       "Checking…": "正在检查…",
@@ -1998,7 +1998,7 @@ var init_zh = __esm({
       Show: "查看",
       Hide: "收起",
       "GitHub issue": "GitHub issue",
-      "Opens a new issue in the DS Bot repository with all of this filled in. Nothing is sent until you submit it there.": "在 DS Bot 仓库新建一个 issue，并填好以上内容。你在 GitHub 上提交之前，什么都不会发出。",
+      "Opens a new issue in the Cluster-Bot repository with all of this filled in. Nothing is sent until you submit it there.": "在 Cluster-Bot 仓库新建一个 issue，并填好以上内容。你在 GitHub 上提交之前，什么都不会发出。",
       "Report on GitHub": "在 GitHub 上报告",
       "Copied the diagnostics.": "已复制诊断信息。",
       "Could not copy. Select the text below and copy it.": "无法复制。请选中下面的文字手动复制。",
@@ -2035,7 +2035,7 @@ var init_zh = __esm({
       "Recent errors": "最近的错误",
       "Recent errors · {count}": "最近的错误 · {count}",
       "No errors recorded.": "没有错误记录。",
-      "Failed model calls and DS Bot problems show here, newest first.": "模型调用失败和 DS Bot 的问题会显示在这里，最新的在前。",
+      "Failed model calls and Cluster-Bot problems show here, newest first.": "模型调用失败和 Cluster-Bot 的问题会显示在这里，最新的在前。",
       "Model call": "模型调用",
       "This window": "这个窗口",
       "Error log": "错误日志",
@@ -4739,7 +4739,7 @@ var init_ja = __esm({
       "Switch to classic Agent mode": "クラシック Agent モードに切り替え",
       "Bot mode": "Bot モード",
       "Switch": "切り替え",
-      "Back to DS Bot": "DS Bot に戻る",
+      "Back to Cluster-Bot": "Cluster-Bot に戻る",
       "{model} is not available anymore. Pick another model for me.": "{model} は現在利用できません。別のモデルを選んでください。",
       "{model} is not available anymore. Change it on the main.": "{model} は現在利用できません。メイン側でモデルを変更してください。",
       "Hi, I'm {name}. I don't have a model yet. How do you want to set one up?": "こんにちは、{name} です。まだモデルが設定されていません。どのように設定しますか？",
@@ -4901,7 +4901,7 @@ var init_ja = __esm({
       "HTTP status": "HTTP ステータス",
       "Request ID": "リクエスト ID",
       "Provider message": "プロバイダーのメッセージ",
-      "DS Bot": "DS Bot",
+      "Cluster-Bot": "Cluster-Bot",
       "Message {name}": "{name} にメッセージを送信",
       "Message": "メッセージ",
       "Press Enter to steer queued messages": "Enter キーで待機中のメッセージを割り込み送信",
@@ -5346,14 +5346,14 @@ var init_ja = __esm({
       "{n} min": "{n} 分",
       "{n} h": "{n} 時間",
       "{n} d": "{n} 日",
-      "DS Bot {version} is available": "DS Bot {version} が利用可能です",
-      "Updating DS Bot…": "DS Bot を更新中…",
-      "DS Bot {version} is installed. Restart DSH to use it.": "DS Bot {version} をインストールしました。DSH を再起動すると反映されます。",
-      "DS Bot {version} is installed.": "DS Bot {version} がインストールされています。",
-      "DS Bot update": "DS Bot のアップデート",
-      "DS Bot {version}": "DS Bot {version}",
+      "Cluster-Bot {version} is available": "Cluster-Bot {version} が利用可能です",
+      "Updating Cluster-Bot…": "Cluster-Bot を更新中…",
+      "Cluster-Bot {version} is installed. Restart DSH to use it.": "Cluster-Bot {version} をインストールしました。DSH を再起動すると反映されます。",
+      "Cluster-Bot {version} is installed.": "Cluster-Bot {version} がインストールされています。",
+      "Cluster-Bot update": "Cluster-Bot のアップデート",
+      "Cluster-Bot {version}": "Cluster-Bot {version}",
       "Update installed": "アップデート完了",
-      "Restart DSH to start using DS Bot {version}.": "DSH を再起動して DS Bot {version} の使用を開始してください。",
+      "Restart DSH to start using Cluster-Bot {version}.": "DSH を再起動して Cluster-Bot {version} の使用を開始してください。",
       "You have {version}.": "現在のバージョンは {version} です。",
       "The update did not finish: {reason}": "アップデートが完了しませんでした: {reason}",
       "What's new": "新機能・更新内容",
@@ -5363,7 +5363,7 @@ var init_ja = __esm({
       "DSH update": "DSH のアップデート",
       "DSH {version}": "DSH {version}",
       "Restart DSH to start using DSH {version}.": "DSH を再起動して DSH {version} の使用を開始してください。",
-      "Update DS Bot {version} first.": "先に DS Bot {version} を更新してください。",
+      "Update Cluster-Bot {version} first.": "先に Cluster-Bot {version} を更新してください。",
       "Open updates": "アップデートを開く",
       "Messages": "メッセージ",
       "Commands": "コマンド",
@@ -5897,9 +5897,9 @@ var init_ja = __esm({
       "{share}% of all usage from {span}": "{span} の全使用量の {share}%",
       "About DS Bot": "DS Bot について",
       "Version {version}": "バージョン {version}",
-      "Star DS Bot on GitHub": "GitHub で DS Bot に Star を付ける",
+      "Star Cluster-Bot on GitHub": "GitHub で Cluster-Bot に Star を付ける",
       "{count} stars": "{count} Star",
-      "If DS Bot helps you, a star on GitHub helps more people find it.": "DS Bot が役に立ったら、ぜひ GitHub で Star を付けてより多くの人に広めてください。",
+      "If Cluster-Bot helps you, a star on GitHub helps more people find it.": "Cluster-Bot が役に立ったら、ぜひ GitHub で Star を付けてより多くの人に広めてください。",
       "Updates": "アップデート",
       "Check for updates": "アップデートを確認",
       "Checking…": "確認中…",
@@ -5935,7 +5935,7 @@ var init_ja = __esm({
       "Show": "表示",
       "Hide": "隠す",
       "GitHub issue": "GitHub Issue",
-      "Opens a new issue in the DS Bot repository with all of this filled in. Nothing is sent until you submit it there.": "これらの内容が入力された状態で DS Bot リポジトリの新規 Issue 作成ページを開きます。GitHub 上で送信するまで何も送信されません。",
+      "Opens a new issue in the Cluster-Bot repository with all of this filled in. Nothing is sent until you submit it there.": "これらの内容が入力された状態で Cluster-Bot リポジトリの新規 Issue 作成ページを開きます。GitHub 上で送信するまで何も送信されません。",
       "Report on GitHub": "GitHub で報告",
       "Copied the diagnostics.": "診断情報をコピーしました。",
       "Could not copy. Select the text below and copy it.": "コピーできませんでした。下のテキストを選択してコピーしてください。",
@@ -5972,7 +5972,7 @@ var init_ja = __esm({
       "Recent errors": "最近のエラー",
       "Recent errors · {count}": "最近のエラー · {count}",
       "No errors recorded.": "記録されたエラーはありません。",
-      "Failed model calls and DS Bot problems show here, newest first.": "失敗したモデル呼び出しや DS Bot の問題が新しい順に表示されます。",
+      "Failed model calls and Cluster-Bot problems show here, newest first.": "失敗したモデル呼び出しや Cluster-Bot の問題が新しい順に表示されます。",
       "Model call": "モデル呼び出し",
       "This window": "このウィンドウ",
       "Error log": "エラーログ",
@@ -9341,7 +9341,7 @@ var init_ko = __esm({
       "Switch to classic Agent mode": "클래식 Agent 모드로 전환",
       "Bot mode": "Bot 모드",
       "Switch": "전환",
-      "Back to DS Bot": "DS Bot로 돌아가기",
+      "Back to Cluster-Bot": "Cluster-Bot로 돌아가기",
       "{model} is not available anymore. Pick another model for me.": "{model} 모델을 더 이상 사용할 수 없습니다. 다른 모델을 선택해 주세요.",
       "{model} is not available anymore. Change it on the main.": "{model} 모델을 더 이상 사용할 수 없습니다. 메인에서 모델을 변경해 주세요.",
       "Hi, I'm {name}. I don't have a model yet. How do you want to set one up?": "안녕하세요, {name}입니다. 아직 사용할 모델이 없습니다. 어떻게 설정할까요?",
@@ -9507,7 +9507,7 @@ var init_ko = __esm({
       "HTTP status": "HTTP 상태 코드",
       "Request ID": "요청 ID",
       "Provider message": "원본 메시지",
-      "DS Bot": "DS Bot",
+      "Cluster-Bot": "Cluster-Bot",
       // Header
       "Message {name}": "{name}에게 메시지 보내기",
       Message: "메시지 보내기",
@@ -9973,14 +9973,14 @@ var init_ko = __esm({
       "{n} h": "{n}시간",
       "{n} d": "{n}일",
       // Plugin updates
-      "DS Bot {version} is available": "DS Bot {version} 업데이트 가능",
-      "Updating DS Bot…": "DS Bot 업데이트 중…",
-      "DS Bot {version} is installed. Restart DSH to use it.": "DS Bot {version}이(가) 설치되었습니다. 적용하려면 DSH를 재시작하세요.",
-      "DS Bot {version} is installed.": "DS Bot {version}이(가) 설치되었습니다.",
-      "DS Bot update": "DS Bot 업데이트",
-      "DS Bot {version}": "DS Bot {version}",
+      "Cluster-Bot {version} is available": "Cluster-Bot {version} 업데이트 가능",
+      "Updating Cluster-Bot…": "Cluster-Bot 업데이트 중…",
+      "Cluster-Bot {version} is installed. Restart DSH to use it.": "Cluster-Bot {version}이(가) 설치되었습니다. 적용하려면 DSH를 재시작하세요.",
+      "Cluster-Bot {version} is installed.": "Cluster-Bot {version}이(가) 설치되었습니다.",
+      "Cluster-Bot update": "Cluster-Bot 업데이트",
+      "Cluster-Bot {version}": "Cluster-Bot {version}",
       "Update installed": "업데이트 설치됨",
-      "Restart DSH to start using DS Bot {version}.": "DS Bot {version} 사용을 시작하려면 DSH를 재시작하세요.",
+      "Restart DSH to start using Cluster-Bot {version}.": "Cluster-Bot {version} 사용을 시작하려면 DSH를 재시작하세요.",
       "You have {version}.": "현재 버전: {version}",
       "The update did not finish: {reason}": "업데이트를 완료하지 못했습니다: {reason}",
       "What's new": "새로운 기능",
@@ -9990,7 +9990,7 @@ var init_ko = __esm({
       "DSH update": "DSH 업데이트",
       "DSH {version}": "DSH {version}",
       "Restart DSH to start using DSH {version}.": "DSH {version} 사용을 시작하려면 DSH를 재시작하세요.",
-      "Update DS Bot {version} first.": "먼저 DS Bot {version}을(를) 업데이트하세요.",
+      "Update Cluster-Bot {version} first.": "먼저 Cluster-Bot {version}을(를) 업데이트하세요.",
       "Open updates": "업데이트 열기",
       // Command palette
       Messages: "메시지",
@@ -10537,9 +10537,9 @@ var init_ko = __esm({
       // About
       "About DS Bot": "DS Bot 정보",
       "Version {version}": "버전 {version}",
-      "Star DS Bot on GitHub": "GitHub에서 DS Bot에 Star 누르기",
+      "Star Cluster-Bot on GitHub": "GitHub에서 Cluster-Bot에 Star 누르기",
       "{count} stars": "Star {count}개",
-      "If DS Bot helps you, a star on GitHub helps more people find it.": "DS Bot이 도움이 되었다면 더 많은 사람이 찾을 수 있도록 GitHub에서 Star를 눌러 주세요.",
+      "If Cluster-Bot helps you, a star on GitHub helps more people find it.": "Cluster-Bot이 도움이 되었다면 더 많은 사람이 찾을 수 있도록 GitHub에서 Star를 눌러 주세요.",
       Updates: "업데이트",
       "Check for updates": "업데이트 확인",
       "Checking…": "확인 중…",
@@ -10576,7 +10576,7 @@ var init_ko = __esm({
       Show: "보기",
       Hide: "숨기기",
       "GitHub issue": "GitHub 이슈",
-      "Opens a new issue in the DS Bot repository with all of this filled in. Nothing is sent until you submit it there.": "위 내용이 채워진 상태로 DS Bot 저장소의 새 이슈 페이지를 엽니다. GitHub에서 직접 제출하기 전에는 아무것도 전송되지 않습니다.",
+      "Opens a new issue in the Cluster-Bot repository with all of this filled in. Nothing is sent until you submit it there.": "위 내용이 채워진 상태로 Cluster-Bot 저장소의 새 이슈 페이지를 엽니다. GitHub에서 직접 제출하기 전에는 아무것도 전송되지 않습니다.",
       "Report on GitHub": "GitHub에 신고",
       "Copied the diagnostics.": "진단 정보를 복사했습니다.",
       "Could not copy. Select the text below and copy it.": "복사하지 못했습니다. 아래 텍스트를 선택해 직접 복사하세요.",
@@ -10613,7 +10613,7 @@ var init_ko = __esm({
       "Recent errors": "최근 오류",
       "Recent errors · {count}": "최근 오류 · {count}",
       "No errors recorded.": "기록된 오류가 없습니다.",
-      "Failed model calls and DS Bot problems show here, newest first.": "모델 호출 실패와 DS Bot 문제가 최신순으로 여기에 표시됩니다.",
+      "Failed model calls and Cluster-Bot problems show here, newest first.": "모델 호출 실패와 Cluster-Bot 문제가 최신순으로 여기에 표시됩니다.",
       "Model call": "모델 호출",
       "This window": "이 창",
       "Error log": "오류 로그",
@@ -13988,7 +13988,7 @@ var init_es = __esm({
       "Switch to classic Agent mode": "Cambiar al modo Agente clásico",
       "Bot mode": "Modo Bot",
       "Switch": "Cambiar",
-      "Back to DS Bot": "Volver a DS Bot",
+      "Back to Cluster-Bot": "Volver a Cluster-Bot",
       "{model} is not available anymore. Pick another model for me.": "{model} ya no está disponible. Elige otro modelo para mí.",
       "{model} is not available anymore. Change it on the main.": "{model} ya no está disponible. Cámbialo en el principal.",
       "Hi, I'm {name}. I don't have a model yet. How do you want to set one up?": "Hola, soy {name}. Aún no tengo un modelo. ¿Cómo quieres configurarlo?",
@@ -14154,7 +14154,7 @@ var init_es = __esm({
       "HTTP status": "Estado HTTP",
       "Request ID": "ID de solicitud",
       "Provider message": "Mensaje del proveedor",
-      "DS Bot": "DS Bot",
+      "Cluster-Bot": "Cluster-Bot",
       // Header
       "Message {name}": "Enviar mensaje a {name}",
       Message: "Mensaje",
@@ -14620,14 +14620,14 @@ var init_es = __esm({
       "{n} h": "{n} h",
       "{n} d": "{n} d",
       // Plugin updates
-      "DS Bot {version} is available": "DS Bot {version} está disponible",
-      "Updating DS Bot…": "Actualizando DS Bot…",
-      "DS Bot {version} is installed. Restart DSH to use it.": "DS Bot {version} está instalado. Reinicia DSH para usarlo.",
-      "DS Bot {version} is installed.": "DS Bot {version} está instalado.",
-      "DS Bot update": "Actualización de DS Bot",
-      "DS Bot {version}": "DS Bot {version}",
+      "Cluster-Bot {version} is available": "Cluster-Bot {version} está disponible",
+      "Updating Cluster-Bot…": "Actualizando Cluster-Bot…",
+      "Cluster-Bot {version} is installed. Restart DSH to use it.": "Cluster-Bot {version} está instalado. Reinicia DSH para usarlo.",
+      "Cluster-Bot {version} is installed.": "Cluster-Bot {version} está instalado.",
+      "Cluster-Bot update": "Actualización de Cluster-Bot",
+      "Cluster-Bot {version}": "Cluster-Bot {version}",
       "Update installed": "Actualización instalada",
-      "Restart DSH to start using DS Bot {version}.": "Reinicia DSH para empezar a usar DS Bot {version}.",
+      "Restart DSH to start using Cluster-Bot {version}.": "Reinicia DSH para empezar a usar Cluster-Bot {version}.",
       "You have {version}.": "Tienes la versión {version}.",
       "The update did not finish: {reason}": "La actualización no terminó: {reason}",
       "What's new": "Novedades",
@@ -14637,7 +14637,7 @@ var init_es = __esm({
       "DSH update": "Actualización de DSH",
       "DSH {version}": "DSH {version}",
       "Restart DSH to start using DSH {version}.": "Reinicia DSH para empezar a usar DSH {version}.",
-      "Update DS Bot {version} first.": "Actualiza primero DS Bot {version}.",
+      "Update Cluster-Bot {version} first.": "Actualiza primero Cluster-Bot {version}.",
       "Open updates": "Abrir actualizaciones",
       // Command palette
       Messages: "Mensajes",
@@ -15184,9 +15184,9 @@ var init_es = __esm({
       // About
       "About DS Bot": "Acerca de DS Bot",
       "Version {version}": "Versión {version}",
-      "Star DS Bot on GitHub": "Dar una estrella a DS Bot en GitHub",
+      "Star Cluster-Bot on GitHub": "Dar una estrella a Cluster-Bot en GitHub",
       "{count} stars": "{count} estrellas",
-      "If DS Bot helps you, a star on GitHub helps more people find it.": "Si DS Bot te resulta útil, una estrella en GitHub ayuda a que más personas lo descubran.",
+      "If Cluster-Bot helps you, a star on GitHub helps more people find it.": "Si Cluster-Bot te resulta útil, una estrella en GitHub ayuda a que más personas lo descubran.",
       Updates: "Actualizaciones",
       "Check for updates": "Buscar actualizaciones",
       "Checking…": "Comprobando…",
@@ -15223,7 +15223,7 @@ var init_es = __esm({
       Show: "Mostrar",
       Hide: "Ocultar",
       "GitHub issue": "Issue de GitHub",
-      "Opens a new issue in the DS Bot repository with all of this filled in. Nothing is sent until you submit it there.": "Abre un nuevo issue en el repositorio de DS Bot con todo esto rellenado. No se envía nada hasta que lo publiques allí.",
+      "Opens a new issue in the Cluster-Bot repository with all of this filled in. Nothing is sent until you submit it there.": "Abre un nuevo issue en el repositorio de Cluster-Bot con todo esto rellenado. No se envía nada hasta que lo publiques allí.",
       "Report on GitHub": "Informar en GitHub",
       "Copied the diagnostics.": "Diagnóstico copiado.",
       "Could not copy. Select the text below and copy it.": "No se pudo copiar. Selecciona el texto de abajo y cópialo.",
@@ -15260,7 +15260,7 @@ var init_es = __esm({
       "Recent errors": "Errores recientes",
       "Recent errors · {count}": "Errores recientes · {count}",
       "No errors recorded.": "No hay errores registrados.",
-      "Failed model calls and DS Bot problems show here, newest first.": "Las llamadas a modelos fallidas y los problemas de DS Bot se muestran aquí, los más recientes primero.",
+      "Failed model calls and Cluster-Bot problems show here, newest first.": "Las llamadas a modelos fallidas y los problemas de Cluster-Bot se muestran aquí, los más recientes primero.",
       "Model call": "Llamada al modelo",
       "This window": "Esta ventana",
       "Error log": "Registro de errores",
@@ -18635,7 +18635,7 @@ var init_fr = __esm({
       "Switch to classic Agent mode": "Passer au mode Agent classique",
       "Bot mode": "Mode Bot",
       "Switch": "Basculer",
-      "Back to DS Bot": "Retour à DS Bot",
+      "Back to Cluster-Bot": "Retour à Cluster-Bot",
       "{model} is not available anymore. Pick another model for me.": "{model} n’est plus disponible. Choisissez-moi un autre modèle.",
       "{model} is not available anymore. Change it on the main.": "{model} n’est plus disponible. Changez-le sur le principal.",
       "Hi, I'm {name}. I don't have a model yet. How do you want to set one up?": "Bonjour, je suis {name}. Je n’ai pas encore de modèle. Comment souhaitez-vous en configurer un ?",
@@ -18797,7 +18797,7 @@ var init_fr = __esm({
       "HTTP status": "Statut HTTP",
       "Request ID": "ID de requête",
       "Provider message": "Message du fournisseur",
-      "DS Bot": "DS Bot",
+      "Cluster-Bot": "Cluster-Bot",
       "Message {name}": "Message à {name}",
       "Message": "Message",
       "Press Enter to steer queued messages": "Appuyez sur Entrée pour envoyer immédiatement les messages en file d’attente",
@@ -19242,14 +19242,14 @@ var init_fr = __esm({
       "{n} min": "{n} min",
       "{n} h": "{n} h",
       "{n} d": "{n} j",
-      "DS Bot {version} is available": "DS Bot {version} est disponible",
-      "Updating DS Bot…": "Mise à jour de DS Bot…",
-      "DS Bot {version} is installed. Restart DSH to use it.": "DS Bot {version} est installé. Redémarrez DSH pour l’utiliser.",
-      "DS Bot {version} is installed.": "DS Bot {version} est installé.",
-      "DS Bot update": "Mise à jour de DS Bot",
-      "DS Bot {version}": "DS Bot {version}",
+      "Cluster-Bot {version} is available": "Cluster-Bot {version} est disponible",
+      "Updating Cluster-Bot…": "Mise à jour de Cluster-Bot…",
+      "Cluster-Bot {version} is installed. Restart DSH to use it.": "Cluster-Bot {version} est installé. Redémarrez DSH pour l’utiliser.",
+      "Cluster-Bot {version} is installed.": "Cluster-Bot {version} est installé.",
+      "Cluster-Bot update": "Mise à jour de Cluster-Bot",
+      "Cluster-Bot {version}": "Cluster-Bot {version}",
       "Update installed": "Mise à jour installée",
-      "Restart DSH to start using DS Bot {version}.": "Redémarrez DSH pour commencer à utiliser DS Bot {version}.",
+      "Restart DSH to start using Cluster-Bot {version}.": "Redémarrez DSH pour commencer à utiliser Cluster-Bot {version}.",
       "You have {version}.": "Version actuelle : {version}.",
       "The update did not finish: {reason}": "La mise à jour n’a pas abouti : {reason}",
       "What's new": "Nouveautés",
@@ -19259,7 +19259,7 @@ var init_fr = __esm({
       "DSH update": "Mise à jour de DSH",
       "DSH {version}": "DSH {version}",
       "Restart DSH to start using DSH {version}.": "Redémarrez DSH pour commencer à utiliser DSH {version}.",
-      "Update DS Bot {version} first.": "Mettez d’abord à jour DS Bot {version}.",
+      "Update Cluster-Bot {version} first.": "Mettez d’abord à jour Cluster-Bot {version}.",
       "Open updates": "Ouvrir les mises à jour",
       "Messages": "Messages",
       "Commands": "Commandes",
@@ -19793,9 +19793,9 @@ var init_fr = __esm({
       "{share}% of all usage from {span}": "{share} % de l’utilisation totale sur {span}",
       "About DS Bot": "À propos de DS Bot",
       "Version {version}": "Version {version}",
-      "Star DS Bot on GitHub": "Mettre une étoile à DS Bot sur GitHub",
+      "Star Cluster-Bot on GitHub": "Mettre une étoile à Cluster-Bot sur GitHub",
       "{count} stars": "{count} étoiles",
-      "If DS Bot helps you, a star on GitHub helps more people find it.": "Si DS Bot vous est utile, une étoile sur GitHub aide davantage de personnes à le découvrir.",
+      "If Cluster-Bot helps you, a star on GitHub helps more people find it.": "Si Cluster-Bot vous est utile, une étoile sur GitHub aide davantage de personnes à le découvrir.",
       "Updates": "Mises à jour",
       "Check for updates": "Vérifier les mises à jour",
       "Checking…": "Vérification…",
@@ -19831,7 +19831,7 @@ var init_fr = __esm({
       "Show": "Afficher",
       "Hide": "Masquer",
       "GitHub issue": "Ticket GitHub",
-      "Opens a new issue in the DS Bot repository with all of this filled in. Nothing is sent until you submit it there.": "Ouvre un nouveau ticket dans le dépôt DS Bot avec ces informations préremplies. Rien n’est envoyé tant que vous ne le soumettez pas sur GitHub.",
+      "Opens a new issue in the Cluster-Bot repository with all of this filled in. Nothing is sent until you submit it there.": "Ouvre un nouveau ticket dans le dépôt Cluster-Bot avec ces informations préremplies. Rien n’est envoyé tant que vous ne le soumettez pas sur GitHub.",
       "Report on GitHub": "Signaler sur GitHub",
       "Copied the diagnostics.": "Diagnostics copiés.",
       "Could not copy. Select the text below and copy it.": "Impossible de copier. Sélectionnez le texte ci-dessous et copiez-le.",
@@ -19868,7 +19868,7 @@ var init_fr = __esm({
       "Recent errors": "Erreurs récentes",
       "Recent errors · {count}": "Erreurs récentes · {count}",
       "No errors recorded.": "Aucune erreur enregistrée.",
-      "Failed model calls and DS Bot problems show here, newest first.": "Les appels de modèle échoués et les problèmes de DS Bot s’affichent ici, du plus récent au plus ancien.",
+      "Failed model calls and Cluster-Bot problems show here, newest first.": "Les appels de modèle échoués et les problèmes de Cluster-Bot s’affichent ici, du plus récent au plus ancien.",
       "Model call": "Appel de modèle",
       "This window": "Cette fenêtre",
       "Error log": "Journal d’erreurs",
@@ -23237,7 +23237,7 @@ var init_de = __esm({
       "Switch to classic Agent mode": "Zum klassischen Agent-Modus wechseln",
       "Bot mode": "Bot-Modus",
       "Switch": "Wechseln",
-      "Back to DS Bot": "Zurück zu DS Bot",
+      "Back to Cluster-Bot": "Zurück zu Cluster-Bot",
       "{model} is not available anymore. Pick another model for me.": "{model} ist nicht mehr verfügbar. Wähle bitte ein anderes Modell für mich aus.",
       "{model} is not available anymore. Change it on the main.": "{model} ist nicht mehr verfügbar. Ändere es auf der Hauptinstanz.",
       "Hi, I'm {name}. I don't have a model yet. How do you want to set one up?": "Hallo, ich bin {name}. Ich habe noch kein Modell. Wie möchtest du eines einrichten?",
@@ -23403,7 +23403,7 @@ var init_de = __esm({
       "HTTP status": "HTTP-Status",
       "Request ID": "Anfrage-ID",
       "Provider message": "Anbietermeldung",
-      "DS Bot": "DS Bot",
+      "Cluster-Bot": "Cluster-Bot",
       // Header
       "Message {name}": "Nachricht an {name}",
       Message: "Nachricht senden",
@@ -23869,14 +23869,14 @@ var init_de = __esm({
       "{n} h": "{n} Std.",
       "{n} d": "{n} T.",
       // Plugin updates
-      "DS Bot {version} is available": "DS Bot {version} ist verfügbar",
-      "Updating DS Bot…": "DS Bot wird aktualisiert…",
-      "DS Bot {version} is installed. Restart DSH to use it.": "DS Bot {version} wurde installiert. Starte DSH neu, um es zu nutzen.",
-      "DS Bot {version} is installed.": "DS Bot {version} ist installiert.",
-      "DS Bot update": "DS Bot-Update",
-      "DS Bot {version}": "DS Bot {version}",
+      "Cluster-Bot {version} is available": "Cluster-Bot {version} ist verfügbar",
+      "Updating Cluster-Bot…": "Cluster-Bot wird aktualisiert…",
+      "Cluster-Bot {version} is installed. Restart DSH to use it.": "Cluster-Bot {version} wurde installiert. Starte DSH neu, um es zu nutzen.",
+      "Cluster-Bot {version} is installed.": "Cluster-Bot {version} ist installiert.",
+      "Cluster-Bot update": "Cluster-Bot-Update",
+      "Cluster-Bot {version}": "Cluster-Bot {version}",
       "Update installed": "Update installiert",
-      "Restart DSH to start using DS Bot {version}.": "Starte DSH neu, um DS Bot {version} zu verwenden.",
+      "Restart DSH to start using Cluster-Bot {version}.": "Starte DSH neu, um Cluster-Bot {version} zu verwenden.",
       "You have {version}.": "Installierte Version: {version}.",
       "The update did not finish: {reason}": "Das Update wurde nicht abgeschlossen: {reason}",
       "What's new": "Neuerungen",
@@ -23886,7 +23886,7 @@ var init_de = __esm({
       "DSH update": "DSH-Update",
       "DSH {version}": "DSH {version}",
       "Restart DSH to start using DSH {version}.": "Starte DSH neu, um DSH {version} zu verwenden.",
-      "Update DS Bot {version} first.": "Aktualisiere zuerst DS Bot {version}.",
+      "Update Cluster-Bot {version} first.": "Aktualisiere zuerst Cluster-Bot {version}.",
       "Open updates": "Updates öffnen",
       // Command palette
       Messages: "Nachrichten",
@@ -24433,9 +24433,9 @@ var init_de = __esm({
       // About
       "About DS Bot": "Über DS Bot",
       "Version {version}": "Version {version}",
-      "Star DS Bot on GitHub": "DS Bot auf GitHub mit einem Stern markieren",
+      "Star Cluster-Bot on GitHub": "Cluster-Bot auf GitHub mit einem Stern markieren",
       "{count} stars": "{count} Sterne",
-      "If DS Bot helps you, a star on GitHub helps more people find it.": "Wenn dir DS Bot weiterhilft, hilft ein Stern auf GitHub dabei, dass noch mehr Menschen es entdecken.",
+      "If Cluster-Bot helps you, a star on GitHub helps more people find it.": "Wenn dir Cluster-Bot weiterhilft, hilft ein Stern auf GitHub dabei, dass noch mehr Menschen es entdecken.",
       Updates: "Updates",
       "Check for updates": "Nach Updates suchen",
       "Checking…": "Wird geprüft…",
@@ -24472,7 +24472,7 @@ var init_de = __esm({
       Show: "Anzeigen",
       Hide: "Ausblenden",
       "GitHub issue": "GitHub-Issue",
-      "Opens a new issue in the DS Bot repository with all of this filled in. Nothing is sent until you submit it there.": "Öffnet ein neues Issue im DS Bot-Repository mit diesen vorausgefüllten Angaben. Es wird nichts gesendet, bis du es dort absendest.",
+      "Opens a new issue in the Cluster-Bot repository with all of this filled in. Nothing is sent until you submit it there.": "Öffnet ein neues Issue im Cluster-Bot-Repository mit diesen vorausgefüllten Angaben. Es wird nichts gesendet, bis du es dort absendest.",
       "Report on GitHub": "Auf GitHub melden",
       "Copied the diagnostics.": "Diagnosedaten kopiert.",
       "Could not copy. Select the text below and copy it.": "Kopieren fehlgeschlagen. Markiere den Text unten und kopiere ihn manuell.",
@@ -24509,7 +24509,7 @@ var init_de = __esm({
       "Recent errors": "Letzte Fehler",
       "Recent errors · {count}": "Letzte Fehler · {count}",
       "No errors recorded.": "Keine Fehler protokolliert.",
-      "Failed model calls and DS Bot problems show here, newest first.": "Fehlgeschlagene Modellaufrufe und Probleme mit DS Bot werden hier angezeigt, die neuesten zuerst.",
+      "Failed model calls and Cluster-Bot problems show here, newest first.": "Fehlgeschlagene Modellaufrufe und Probleme mit Cluster-Bot werden hier angezeigt, die neuesten zuerst.",
       "Model call": "Modellaufruf",
       "This window": "Dieses Fenster",
       "Error log": "Fehlerprotokoll",
@@ -84164,10 +84164,10 @@ function UpdateButton({ useUpdate, actions }) {
     setDshError("");
     void actions.installDshUpdate().catch((failure) => setDshError(hostText(failure?.message ?? String(failure))));
   };
-  const label = phase === "installing" ? t("Updating DS Bot…") : dshPhase === "installing" ? t("Updating DSH…") : phase === "installed" ? t("DS Bot {version} is installed. Restart DSH to use it.", { version: update.installed ?? update.latest }) : phase === "updated" ? t("DS Bot {version} is installed.", { version: update.installed ?? update.latest }) : dshPhase === "installed" ? t("Restart DSH to start using DSH {version}.", { version: dsh.installed ?? dsh.verified }) : update?.available ? t("DS Bot {version} is available", { version: update.latest }) : t("DSH {version} is available", { version: dsh?.verified });
+  const label = phase === "installing" ? t("Updating Cluster-Bot…") : dshPhase === "installing" ? t("Updating DSH…") : phase === "installed" ? t("Cluster-Bot {version} is installed. Restart DSH to use it.", { version: update.installed ?? update.latest }) : phase === "updated" ? t("Cluster-Bot {version} is installed.", { version: update.installed ?? update.latest }) : dshPhase === "installed" ? t("Restart DSH to start using DSH {version}.", { version: dsh.installed ?? dsh.verified }) : update?.available ? t("Cluster-Bot {version} is available", { version: update.latest }) : t("DSH {version} is available", { version: dsh?.verified });
   const message = error || (phase === "failed" ? update.error : "");
   const dshMessage = dshError || (dshPhase === "failed" ? dsh?.error : "");
-  const dshText = dshPhase === "installed" ? t("Restart DSH to start using DSH {version}.", { version: dsh.installed ?? dsh.verified }) : dsh?.available === false && dsh?.blockedBy ? t("Update DS Bot {version} first.", { version: dsh.blockedBy }) : t("You have {version}.", { version: dsh?.current });
+  const dshText = dshPhase === "installed" ? t("Restart DSH to start using DSH {version}.", { version: dsh.installed ?? dsh.verified }) : dsh?.available === false && dsh?.blockedBy ? t("Update Cluster-Bot {version} first.", { version: dsh.blockedBy }) : t("You have {version}.", { version: dsh?.current });
   return (0, import_react71.createElement)(
     import_react71.Fragment,
     null,
@@ -84184,12 +84184,12 @@ function UpdateButton({ useUpdate, actions }) {
     }, (0, import_react71.createElement)(CloudDownloadIcon, { done: phase === "installed" || phase === "updated" }), phase === "failed" || dshPhase === "failed" ? (0, import_react71.createElement)("span", { className: "bt-update-dot", "aria-hidden": true }) : null),
     shown && box ? (0, import_react_dom16.createPortal)((0, import_react71.createElement)(
       "div",
-      { className: "bt-update-pop", role: "dialog", "aria-label": update?.available || phase !== "idle" ? t("DS Bot update") : t("DSH update"), style: box, "data-leaving": leaving || void 0 },
+      { className: "bt-update-pop", role: "dialog", "aria-label": update?.available || phase !== "idle" ? t("Cluster-Bot update") : t("DSH update"), style: box, "data-leaving": leaving || void 0 },
       update?.available || phase !== "idle" ? (0, import_react71.createElement)(
         import_react71.Fragment,
         null,
-        (0, import_react71.createElement)("div", { className: "bt-update-title" }, phase === "installed" || phase === "updated" ? t("Update installed") : t("DS Bot {version}", { version: update.latest })),
-        (0, import_react71.createElement)("div", { className: "bt-update-text" }, phase === "installed" ? t("Restart DSH to start using DS Bot {version}.", { version: update.installed ?? update.latest }) : phase === "updated" ? t("DS Bot {version} is installed.", { version: update.installed ?? update.latest }) : t("You have {version}.", { version: update.current })),
+        (0, import_react71.createElement)("div", { className: "bt-update-title" }, phase === "installed" || phase === "updated" ? t("Update installed") : t("Cluster-Bot {version}", { version: update.latest })),
+        (0, import_react71.createElement)("div", { className: "bt-update-text" }, phase === "installed" ? t("Restart DSH to start using Cluster-Bot {version}.", { version: update.installed ?? update.latest }) : phase === "updated" ? t("Cluster-Bot {version} is installed.", { version: update.installed ?? update.latest }) : t("You have {version}.", { version: update.current })),
         message ? (0, import_react71.createElement)("div", { className: "bt-update-error", role: "alert" }, t("The update did not finish: {reason}", { reason: message })) : null,
         (0, import_react71.createElement)(
           "div",
@@ -84628,7 +84628,7 @@ function BotReturn({ wide, useSurface, useRoster, actions }) {
   const ready = useRoster((value) => value.ready);
   useReportReady(mode === "agent" && ready);
   if (mode !== "agent") return null;
-  const label = t("Back to DS Bot");
+  const label = t("Back to Cluster-Bot");
   return (0, import_react71.createElement)(
     "button",
     { type: "button", className: "bt-return", "aria-label": label, title: label, onClick: () => actions.setSurface("bot") },
@@ -84653,7 +84653,7 @@ function BrandMark({ size = 24 }) {
   return (0, import_react71.createElement)("span", { className: "bt-brand-whale" }, (0, import_react71.createElement)(BotMark, { look: MAIN_LOOK, size }));
 }
 function BrandName() {
-  return (0, import_react71.createElement)("span", { style: { fontWeight: 600, fontSize: 14 } }, "DS Bot");
+  return (0, import_react71.createElement)("span", { style: { fontWeight: 600, fontSize: 14 } }, "Cluster-Bot");
 }
 var SIDEBAR_CSS = `
 .bt-confirm{width:100%;max-width:260px;box-sizing:border-box;padding:10px 12px 12px;display:flex;flex-direction:column;gap:10px}
@@ -85249,7 +85249,7 @@ function entrySummary(entry) {
   }
   return entry.text;
 }
-var SOURCES = { turn: "Model call", host: "DS Bot", api: "DS Bot", browser: "This window" };
+var SOURCES = { turn: "Model call", host: "Cluster-Bot", api: "Cluster-Bot", browser: "This window" };
 var issueWindow = reserveWindow;
 function FeedbackPage({ actions, run: run3, Section: Section2, Row: Row4 }) {
   const [what, setWhat] = (0, import_react74.useState)("");
@@ -85318,7 +85318,7 @@ function FeedbackPage({ actions, run: run3, Section: Section2, Row: Row4 }) {
       preview ? (0, import_react74.createElement)("div", { className: "bt-set-row bt-fb-preview" }, (0, import_react74.createElement)("pre", { tabIndex: 0, "aria-label": t("Diagnostics") }, report?.markdown || t("Loading…"))) : null,
       (0, import_react74.createElement)(
         Row4,
-        { label: t("GitHub issue"), hint: t("Opens a new issue in the DS Bot repository with all of this filled in. Nothing is sent until you submit it there.") },
+        { label: t("GitHub issue"), hint: t("Opens a new issue in the Cluster-Bot repository with all of this filled in. Nothing is sent until you submit it there.") },
         (0, import_react74.createElement)("button", { type: "button", className: "bt-fb-primary", onClick: openIssue }, t("Report on GitHub"))
       )
     ),
@@ -85331,7 +85331,7 @@ function FeedbackPage({ actions, run: run3, Section: Section2, Row: Row4 }) {
     (0, import_react74.createElement)(
       Section2,
       { key: "errors", title: report ? t("Recent errors · {count}", { count: total }) : t("Recent errors") },
-      shown.length === 0 ? (0, import_react74.createElement)(Row4, { label: t("No errors recorded."), hint: t("Failed model calls and DS Bot problems show here, newest first.") }) : shown.map((entry, index) => (0, import_react74.createElement)(
+      shown.length === 0 ? (0, import_react74.createElement)(Row4, { label: t("No errors recorded."), hint: t("Failed model calls and Cluster-Bot problems show here, newest first.") }) : shown.map((entry, index) => (0, import_react74.createElement)(
         "div",
         { key: `${entry.time}-${index}`, className: "bt-set-row bt-fb-entry", title: isAuthLikeFailure(entry.code, entry.status) ? entry.code || void 0 : entry.text },
         (0, import_react74.createElement)("span", { className: "bt-fb-dot", "data-level": entry.level, "aria-hidden": true }),
@@ -85339,7 +85339,7 @@ function FeedbackPage({ actions, run: run3, Section: Section2, Row: Row4 }) {
           "div",
           { className: "bt-set-copy" },
           (0, import_react74.createElement)("span", { className: "bt-fb-text" }, entrySummary(entry)),
-          (0, import_react74.createElement)("span", { className: "bt-set-hint" }, [whenText(entry.time), entry.bot, entry.where, t(SOURCES[entry.source] ?? "DS Bot")].filter(Boolean).join(" · "))
+          (0, import_react74.createElement)("span", { className: "bt-set-hint" }, [whenText(entry.time), entry.bot, entry.where, t(SOURCES[entry.source] ?? "Cluster-Bot")].filter(Boolean).join(" · "))
         ),
         entry.code ? (0, import_react74.createElement)("span", { className: "bt-tag bt-fb-code" }, entry.status ? `${entry.code} ${entry.status}` : entry.code) : null
       )),
@@ -87676,11 +87676,11 @@ init_i18n();
 var CHEER_MS = 1800;
 var starCount = (count) => new Intl.NumberFormat(dateLocale(), { notation: "compact", maximumFractionDigits: 1 }).format(count);
 function botHint(update) {
-  if (update.phase === "installing") return t("Updating DS Bot…");
-  if (update.phase === "installed") return t("Restart DSH to start using DS Bot {version}.", { version: update.installed ?? update.latest });
-  if (update.phase === "updated") return t("DS Bot {version} is installed.", { version: update.installed ?? update.latest });
+  if (update.phase === "installing") return t("Updating Cluster-Bot…");
+  if (update.phase === "installed") return t("Restart DSH to start using Cluster-Bot {version}.", { version: update.installed ?? update.latest });
+  if (update.phase === "updated") return t("Cluster-Bot {version} is installed.", { version: update.installed ?? update.latest });
   if (update.phase === "failed") return t("The update did not finish: {reason}", { reason: hostText(update.error ?? "") });
-  if (update.available) return t("DS Bot {version} is available", { version: update.latest });
+  if (update.available) return t("Cluster-Bot {version} is available", { version: update.latest });
   if (update.source === "app") return t("Updates come with the DS Bot app.");
   if (update.enabled === false) return t("Update checks are off.");
   if (update.source === "path") return t("Installed from a local folder; update it there.");
@@ -87718,7 +87718,7 @@ function dshHint(dsh, shown) {
   if (dsh.phase === "installing") return t("Updating DSH…");
   if (dsh.phase === "installed") return t("Restart DSH to start using DSH {version}.", { version: dsh.installed ?? dsh.verified });
   if (dsh.phase === "failed") return t("The update did not finish: {reason}", { reason: hostText(dsh.error ?? "") });
-  if (dsh.available === false && dsh.blockedBy) return t("Update DS Bot {version} first.", { version: dsh.blockedBy });
+  if (dsh.available === false && dsh.blockedBy) return t("Update Cluster-Bot {version} first.", { version: dsh.blockedBy });
   if (shown) return t("DSH {version} is available", { version: dsh.verified });
   return t("Version {version}", { version: dsh.current });
 }
@@ -87780,7 +87780,7 @@ function AboutPage({ useUpdate, actions, run: run3, Section: Section2, Row: Row4
       (0, import_react81.createElement)(
         "div",
         { className: "bt-about-copy" },
-        (0, import_react81.createElement)("span", { className: "bt-about-name" }, "DS Bot"),
+        (0, import_react81.createElement)("span", { className: "bt-about-name" }, "Cluster-Bot"),
         update.current ? (0, import_react81.createElement)("span", { className: "bt-about-version" }, t("Version {version}", { version: update.current })) : null
       ),
       repo ? (0, import_react81.createElement)(
@@ -87790,18 +87790,18 @@ function AboutPage({ useUpdate, actions, run: run3, Section: Section2, Row: Row4
           href: repo,
           target: "_blank",
           rel: "noopener noreferrer",
-          title: t("Star DS Bot on GitHub"),
-          "aria-label": stars === null ? t("Star DS Bot on GitHub") : `${t("Star DS Bot on GitHub")} · ${t("{count} stars", { count: stars })}`
+          title: t("Star Cluster-Bot on GitHub"),
+          "aria-label": stars === null ? t("Star Cluster-Bot on GitHub") : `${t("Star Cluster-Bot on GitHub")} · ${t("{count} stars", { count: stars })}`
         },
         (0, import_react81.createElement)("span", { className: "bt-star-main" }, (0, import_react81.createElement)("span", { className: "bt-star-icon" }, (0, import_react81.createElement)(StarLineIcon)), "Star"),
         stars === null ? null : (0, import_react81.createElement)("span", { className: "bt-star-count" }, starCount(stars))
       ) : null
     ),
-    repo ? (0, import_react81.createElement)("p", { key: "ask", className: "bt-about-ask" }, t("If DS Bot helps you, a star on GitHub helps more people find it.")) : null,
+    repo ? (0, import_react81.createElement)("p", { key: "ask", className: "bt-about-ask" }, t("If Cluster-Bot helps you, a star on GitHub helps more people find it.")) : null,
     (0, import_react81.createElement)(
       Section2,
       { key: "updates", title: t("Updates"), settingId: "about-updates" },
-      (0, import_react81.createElement)(Row4, { label: "DS Bot", hint: ownRow?.hint ?? botHint(update) }, botControl, update.available && update.notesUrl ? (0, import_react81.createElement)("a", linkProps(update.notesUrl), t("What's new")) : null),
+      (0, import_react81.createElement)(Row4, { label: "Cluster-Bot", hint: ownRow?.hint ?? botHint(update) }, botControl, update.available && update.notesUrl ? (0, import_react81.createElement)("a", linkProps(update.notesUrl), t("What's new")) : null),
       ownRow !== null && Switch2 && typeof update.ownApp?.autoUpdate === "boolean" ? (0, import_react81.createElement)(
         Row4,
         { label: t("Automatic updates"), settingId: "auto-update" },
@@ -90173,7 +90173,7 @@ function CloudAccountPage({ roster, actions, Section: Section2, Row: Row4 }) {
     { className: "bt-cloud-account" },
     (0, import_react86.createElement)(
       Section2,
-      { title: t("DS Bot"), settingId: "cloud-sign-in" },
+      { title: t("Cluster-Bot"), settingId: "cloud-sign-in" },
       signedIn ? (0, import_react86.createElement)(
         "div",
         { className: "bt-set-row bt-cloud-profile" },
@@ -95990,7 +95990,7 @@ function PhonePage({ roster, actions, Section: Section2, Row: Row4 }) {
       showCloudRow ? (0, import_react96.createElement)(
         Row4,
         {
-          label: t("DS Bot"),
+          label: t("Cluster-Bot"),
           hint: cloudSignedIn ? cloudAuth.user.displayName || cloudAuth.user.email || t("Signed in") : phone.authRequired ? t("Sign in required for this Relay Server") : t("Not signed in"),
           className: !cloudSignedIn && phone.authRequired ? "bt-phone-warn" : ""
         },
@@ -107499,6 +107499,26 @@ var RELEASE_NOTES = [
     }
   },
   {
+    "version": "0.4.13-fork.190",
+    "date": "2026-12-18",
+    "notes": {
+      "zh": {
+        "items": [
+          "沿用原来的团队和工作目录。",
+          "关于页面和问题反馈已指向新仓库。"
+        ],
+        "intro": "DS Bot 更名为 Cluster-Bot。"
+      },
+      "en": {
+        "items": [
+          "Keep your existing team and workspace.",
+          "About and issue reports now link to the new repository."
+        ],
+        "intro": "DS Bot is now Cluster-Bot."
+      }
+    }
+  },
+  {
     "version": "0.4.13-fork.189.rc.12",
     "date": "2026-12-17",
     "notes": {
@@ -109018,7 +109038,7 @@ function notifyKind({ before, after, viewing, focused, enabled, muted, group }) 
 function noticeText({ title, kind }) {
   const name = String(title ?? "").trim().slice(0, 60);
   const body = t(kind === "question" ? "Waiting for you" : "A new reply is waiting");
-  return { title: name === "" ? "DS Bot" : name, body };
+  return { title: name === "" ? "Cluster-Bot" : name, body };
 }
 function readNotifyPrefs(raw) {
   try {
@@ -127449,7 +127469,7 @@ function rosterProjectionWarmup({ read, canRead, onError, schedule = setTimeout,
 // src/client/branding.js
 function installTitle(document2, Observer = globalThis.MutationObserver) {
   const update = () => {
-    if (document2.title !== "DS Bot") document2.title = "DS Bot";
+    if (document2.title !== "Cluster-Bot") document2.title = "Cluster-Bot";
   };
   update();
   const title = document2.head?.querySelector("title") ?? null;

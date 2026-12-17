@@ -1,5 +1,25 @@
 [
   {
+    "version": "0.4.13-fork.190",
+    "date": "2026-12-18",
+    "notes": {
+      "zh": {
+        "intro": "DS Bot 更名为 Cluster-Bot。",
+        "items": [
+          "沿用原来的团队和工作目录。",
+          "关于页面和问题反馈已指向新仓库。"
+        ]
+      },
+      "en": {
+        "intro": "DS Bot is now Cluster-Bot.",
+        "items": [
+          "Keep your existing team and workspace.",
+          "About and issue reports now link to the new repository."
+        ]
+      }
+    }
+  },
+  {
     "version": "0.4.13-fork.189.rc.11",
     "date": "2026-12-17",
     "notes": {

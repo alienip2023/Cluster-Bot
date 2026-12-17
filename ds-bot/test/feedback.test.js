@@ -9,7 +9,7 @@ const bundle = await build({
   bundle: true, format: 'cjs', platform: 'node', write: false,
   external: ['react', 'react-dom', '@deepseek-ai/dsh-client-ui-primitives'],
 })
-const ISSUES = 'https://github.com/alienip2023/DS-Bot/issues/new'
+const ISSUES = 'https://github.com/alienip2023/Cluster-Bot/issues/new'
 
 // Settings → Feedback in a window whose `open` is `open`, with every state change kept.
 function page(window) {
@@ -38,7 +38,7 @@ function page(window) {
       throw new Error(`no platform module ${name}`)
     },
   })
-  const actions = { diagnostics: async () => ({ markdown: '| DS Bot | 0.1.6 |', issuesUrl: ISSUES, entries: [], total: 0 }) }
+  const actions = { diagnostics: async () => ({ markdown: '| Cluster-Bot | 0.1.6 |', issuesUrl: ISSUES, entries: [], total: 0 }) }
   let pending
   const run = (promise) => { pending = promise; return promise }
   const tree = module.exports.FeedbackPage({ actions, run, Section: 'section', Row: 'row' })
@@ -83,7 +83,7 @@ test('in a browser that blocks the window, the page offers the link instead', as
   assert.ok(notes.some(note => note.startsWith(`${ISSUES}?template=bug.yml`)))
 })
 
-test('on the DS Bot desktop app (dsBotApp), "Report on GitHub" opens directly without reserving about:blank', async () => {
+test('on the Cluster-Bot desktop app (dsBotApp), "Report on GitHub" opens directly without reserving about:blank', async () => {
   const opened = []
   const window = { dsBotApp: {}, open: (url = '') => { opened.push(String(url)); return null } }
   const { notes, report } = page(window)

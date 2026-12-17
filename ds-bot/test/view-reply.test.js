@@ -104,7 +104,7 @@ test('the bundled report skill can be invoked by the model and by the user with 
   assert.match(item.description, /Never open the approval card before the user agrees/i)
   const full = await provider.get(item)
   assert.match(full.content, /prepare_ds_bot_issue.*show_view/)
-  assert.match(full.content, /Fei-Craft\/DS-Bot/)
+  assert.match(full.content, /alienip2023\/Cluster-Bot/)
   const suffix = join('node_modules', 'ds-bot', 'src', 'host', 'skills', 'report-ds-bot-issue')
   assert.equal(unpackedPath(join('opt', 'app.asar', suffix)), join('opt', 'app.asar.unpacked', suffix))
   assert.equal(unpackedPath(join('opt', suffix)), join('opt', suffix))
@@ -118,10 +118,10 @@ test('only the matching affirmative view reply publishes the redacted issue show
   rt.redactSecrets = value => value.replaceAll(savedSecret, '[hidden]')
   rt.publishDsBotIssue = async (botId, draft) => {
     writes.push({ botId, ...draft })
-    return 'https://github.com/alienip2023/DS-Bot/issues/42'
+    return 'https://github.com/alienip2023/Cluster-Bot/issues/42'
   }
   const draft = await prepareIssue({ what: `Error in ${homedir()}/a with ${savedSecret}` })
-  assert.match(draft.view.children[0].text, /alienip2023\/DS-Bot/)
+  assert.match(draft.view.children[0].text, /alienip2023\/Cluster-Bot/)
   const action = draft.view.children.at(-1).id
   const tampered = await show('writer-now', { ...draft, title: 'Not the approved title' })
   assert.match(tampered.text, /draft changed or expired/)
@@ -136,18 +136,18 @@ test('only the matching affirmative view reply publishes the redacted issue show
   assert.equal((await call('view-reply', { ...reply, values: { confirmed: 'yes' } })).ok, false)
   const answers = await Promise.all([call('view-reply', reply), call('view-reply', reply)])
   assert.equal(answers.filter(result => result.ok).length, 1)
-  assert.deepEqual(answers.find(result => result.ok).value, { issueReportResult: 'Issue published: https://github.com/alienip2023/DS-Bot/issues/42' })
+  assert.deepEqual(answers.find(result => result.ok).value, { issueReportResult: 'Issue published: https://github.com/alienip2023/Cluster-Bot/issues/42' })
   assert.equal(writes.length, 1)
   const [{ botId, title, body }] = writes
   assert.equal(botId, 'writer')
   assert.equal(title, draft.title)
   assert.equal(pending.view.children[1].text, `\`\`\`\n${body}\n\`\`\``)
   assert.match(body, /Error in ~\/a with \[hidden\]/)
-  assert.match(body, /### Diagnostics\n\nDS Bot: .+\n[\s\S]*OS: /)
+  assert.match(body, /### Diagnostics\n\nCluster-Bot: .+\n[\s\S]*OS: /)
   assert.ok(!JSON.stringify(draft).includes(savedSecret))
   const followup = sent.at(-1).message.content[0].text
   assert.equal(JSON.parse(followup).answers[0].values.confirmed, true)
-  assert.match(replyText(followup), /Issue published: https:\/\/github\.com\/alienip2023\/DS-Bot\/issues\/42$/)
+  assert.match(replyText(followup), /Issue published: https:\/\/github\.com\/alienip2023\/Cluster-Bot\/issues\/42$/)
 })
 
 test('cancel, dismiss, a typed yes, and a plain confirmation card never publish an issue', async (t) => {
@@ -195,7 +195,7 @@ test('an unconnected report returns a capped prefilled link, and a failed follow
   assert.equal(url.searchParams.get('title'), args.title)
   assert.match(url.searchParams.get('what'), /^(?:故障😀)+故?障?…$/)
   assert.equal(url.searchParams.get('steps'), '1. Open chat.\n2. Reload.')
-  assert.match(url.searchParams.get('diagnostics'), /^DS Bot: .+\n[\s\S]*OS: /)
+  assert.match(url.searchParams.get('diagnostics'), /^Cluster-Bot: .+\n[\s\S]*OS: /)
   assert.equal(url.searchParams.has('body'), false)
   assert.equal(url.searchParams.has('clean'), false)
 

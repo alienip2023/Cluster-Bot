@@ -1,6 +1,6 @@
-# ds-bot
+# Cluster-Bot
 
-The DS Bot plugin for [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) (dsh). It turns dsh into a team of long-lived Bots that talk to you, to each other and in group chats. See the [project page](../README.md) for an overview, install steps and screenshots.
+[Cluster-Bot](https://github.com/alienip2023/Cluster-Bot) is a team of persistent Bots for DeepSeek Harness. The DSH package and CLI retain the name `ds-bot` for compatibility.
 
 Tested with dsh `0.2.2-rc.5` (Web and Desktop).
 
@@ -38,10 +38,7 @@ Tested with dsh `0.2.2-rc.5` (Web and Desktop).
 
 ## Install
 
-The [project page](../README.md#install) has the full steps for dsh Desktop and dsh Web. In short:
-
-- dsh Desktop: Settings → Plugins → add `ds-bot` (npm), a `.tgz` file, or `github:Fei-Craft/DS-Bot#v<version>&path:/ds-bot`.
-- Command line: `dsh plugin --profile desktop add ds-bot` (or `--profile web`).
+Download the `.tgz` from [Cluster-Bot Releases](https://github.com/alienip2023/Cluster-Bot/releases/latest). In DSH Desktop, open Settings → Plugins and select the local archive in the active profile. Update the existing `ds-bot` entry if present. Restart the host after saving. The public npm package follows a different release channel.
 
 To work on the plugin from a checkout, add it to a dsh profile as a linked dependency and a bundle:
 

@@ -355,7 +355,7 @@ export function PhonePage({ roster, actions, Section, Row }) {
 
       // Official relay details
       showCloudRow ? h(Row, {
-        label: t('DS Bot'),
+        label: t('Cluster-Bot'),
         hint: cloudSignedIn
           ? (cloudAuth.user.displayName || cloudAuth.user.email || t('Signed in'))
           : (phone.authRequired ? t('Sign in required for this Relay Server') : t('Not signed in')),

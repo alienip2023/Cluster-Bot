@@ -81,8 +81,8 @@ test('warnings are kept, cleaned, written to the log, and read back after a rest
   assert.equal(second.code, 'RATE_LIMIT')
 
   const report = await rt.diagnostics.report({ client: { surface: 'Web', language: 'zh-CN', userAgent: 'Test/1' }, clientErrors: [{ time: 1, text: 'state: HTTP 502' }] })
-  assert.equal(report.issuesUrl, 'https://github.com/alienip2023/DS-Bot/issues/new')
-  assert.match(report.markdown, /\| DS Bot \| \d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)? \|/)
+  assert.equal(report.issuesUrl, 'https://github.com/alienip2023/Cluster-Bot/issues/new')
+  assert.match(report.markdown, /\| Cluster-Bot \| \d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)? \|/)
   assert.match(report.markdown, /\| Surface \| Web \|/)
   assert.match(report.markdown, /\| Models \| deepseek\/deepseek-chat \|/)
   assert.match(report.markdown, /WARN host \[EACCES\] state write failed/)
@@ -652,7 +652,7 @@ test('reportMarkdown says when nothing went wrong', () => {
   assert.doesNotMatch(text, /DSH \|/)
 })
 
-test('errorCode tells refusals from DS Bot faults', () => {
+test('errorCode tells refusals from Cluster-Bot faults', () => {
   assert.equal(errorCode(new Error('Unknown Bot')), 'bot/refused')
   assert.equal(errorCode(new TypeError('x is undefined')), 'bot/internal')
   assert.equal(errorCode(Object.assign(new Error('no'), { code: 'ENOENT' })), 'bot/internal')
@@ -954,20 +954,20 @@ test('a turn start retries a model that failed to apply before it', () => {
 
 test('issueUrl fills the issue form, keeps the versions when the errors are too long, and falls back to the clipboard', async () => {
   const { issueUrl } = await import('../src/client/diagnostics.js')
-  const base = 'https://github.com/alienip2023/DS-Bot/issues/new'
-  const short = issueUrl(base, { what: 'Writer failed\nin the group', diagnostics: '| DS Bot | 0.1.0 |' })
+  const base = 'https://github.com/alienip2023/Cluster-Bot/issues/new'
+  const short = issueUrl(base, { what: 'Writer failed\nin the group', diagnostics: '| Cluster-Bot | 0.1.0 |' })
   assert.equal(short.inline, true)
   const params = new URL(short.url).searchParams
   assert.equal(params.get('template'), 'bug.yml')
   assert.equal(params.get('title'), 'Writer failed')
   assert.equal(params.get('what'), 'Writer failed\nin the group')
-  assert.equal(params.get('diagnostics'), '| DS Bot | 0.1.0 |')
+  assert.equal(params.get('diagnostics'), '| Cluster-Bot | 0.1.0 |')
   const long = issueUrl(base, { diagnostics: '错误'.repeat(2000) })
   assert.equal(long.inline, false)
   assert.ok(long.url.length < 7000)
   assert.match(new URL(long.url).searchParams.get('diagnostics'), /clipboard/)
   assert.equal(new URL(long.url).searchParams.has('title'), false)
-  const table = '| | |\n|---|---|\n| DS Bot | 0.1.2 |\n| DSH | 0.2.0 |'
+  const table = '| | |\n|---|---|\n| Cluster-Bot | 0.1.2 |\n| DSH | 0.2.0 |'
   const errors = issueUrl(base, { what: 'Writer failed', diagnostics: `${table}\n\nRecent host errors:\n${'错误'.repeat(2000)}` })
   assert.equal(errors.inline, false)
   assert.ok(errors.url.length < 7000)
@@ -994,8 +994,8 @@ test('a browser error is noted once, repeats are counted, and clear empties the 
 
 test('ISSUES_URL 指向 fork 仓库（alienip2023），不是上游（Fei2411）', async () => {
   const { ISSUES_URL } = await import('../src/host/diagnostics.js')
-  assert.ok(ISSUES_URL.startsWith('https://github.com/alienip2023/DS-Bot/'),
-    `ISSUES_URL 应指向 alienip2023/DS-Bot，实际：${ISSUES_URL}`)
+  assert.ok(ISSUES_URL.startsWith('https://github.com/alienip2023/Cluster-Bot/'),
+    `ISSUES_URL 应指向 alienip2023/Cluster-Bot，实际：${ISSUES_URL}`)
   assert.ok(!ISSUES_URL.includes('Fei2411'),
     `ISSUES_URL 不应包含 Fei2411，实际：${ISSUES_URL}`)
 })

@@ -44,7 +44,7 @@ function page(update) {
   const tree = AboutPage({ useUpdate: select => select(update), actions, run, Section: 'section', Row: 'row', Switch: 'switch' })
   const find = (node, pick) => (Array.isArray(node) ? node.flatMap(one => find(one, pick))
     : node && typeof node === 'object' ? [...pick(node), ...find(node.children, pick)] : [])
-  const [row] = find(tree, node => (node.props?.label === 'DS Bot' ? [node] : []))
+  const [row] = find(tree, node => (node.props?.label === 'Cluster-Bot' ? [node] : []))
   const [autoRow] = find(tree, node => (node.props?.label === 'Automatic updates' ? [node] : []))
   const [autoSwitch] = find(autoRow?.children ?? [], node => (node.type === 'switch' ? [node] : []))
   const [channelRow] = find(tree, node => (node.props?.label === 'Update channel' ? [node] : []))
@@ -79,7 +79,7 @@ test('the app update states set the DS Bot row\'s hint and button', () => {
       [{ text: 'Restart to update', className: 'bt-fb-primary', action: 'installOwnApp' }]],
     [{ phase: 'available', version: '0.2.2', canDownload: true, autoUpdate: false }, '0.2.2 is available',
       [{ text: 'Download', className: 'bt-soft bt-soft-sm', action: 'downloadOwnApp' }]],
-    [{ phase: 'available', version: '0.2.2', page: 'https://github.com/alienip2023/DS-Bot/releases/tag/v0.2.2', autoUpdate: true }, '0.2.2 is available',
+    [{ phase: 'available', version: '0.2.2', page: 'https://github.com/alienip2023/Cluster-Bot/releases/tag/v0.2.2', autoUpdate: true }, '0.2.2 is available',
       [{ text: 'Download', className: 'bt-soft bt-soft-sm', action: 'openOwnApp' }]],
     [{ phase: 'failed', autoUpdate: true }, 'Could not check for updates.', [{ text: 'Check for updates', className: 'bt-soft bt-soft-sm', action: 'checkOwnApp' }]],
   ]

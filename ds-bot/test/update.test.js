@@ -132,7 +132,7 @@ test('a registry install finds the newest version on the next registry and insta
   assert.equal(view.latest, '9.0.0')
   assert.equal(view.current, PKG.version)
   assert.equal(view.source, 'registry')
-  assert.equal(view.notesUrl, 'https://github.com/alienip2023/DS-Bot/releases')
+  assert.equal(view.notesUrl, 'https://github.com/alienip2023/Cluster-Bot/releases')
   assert.equal(rt.updateStart().phase, 'installing')
   await flush()
   assert.deepEqual(installs, [[`${PKG.name}@9.0.0`, { registry: 'https://registry.npmmirror.com/' }]])
@@ -213,10 +213,10 @@ test('in the desktop app, which updates as a whole, it never asks the network an
 })
 
 test('the star count comes from the repository, is kept for an hour, and survives a failed answer', async () => {
-  const repo = 'https://api.github.com/repos/alienip2023/DS-Bot'
+  const repo = 'https://api.github.com/repos/alienip2023/Cluster-Bot'
   const answers = { [repo]: new Error('offline') }
   const { rt, fetched } = start({ source: `${PKG.name}@^${PKG.version}`, answers })
-  assert.equal(rt.updateView().repoUrl, 'https://github.com/alienip2023/DS-Bot')
+  assert.equal(rt.updateView().repoUrl, 'https://github.com/alienip2023/Cluster-Bot')
   assert.equal(await rt.repoStars(), null)
   answers[repo] = { stargazers_count: 42 }
   assert.equal(await rt.repoStars(), 42)
@@ -1515,7 +1515,7 @@ test('plugin update channel supports alpha dist-tag and allows same-core stable 
 })
 
 test('numbered fork upgrades stay on the fork and promote a candidate to its numbered release', async () => {
-  const url = 'https://api.github.com/repos/alienip2023/DS-Bot/releases/latest'
+  const url = 'https://api.github.com/repos/alienip2023/Cluster-Bot/releases/latest'
   const source = 'ds-bot@0.4.13-fork.188'
   assert.equal(defaultUpdateChannel('0.4.13-fork.188'), 'stable')
   assert.equal(isEligiblePluginUpdate('0.4.13-fork.189', '0.4.13-fork.189.rc.1', 'stable'), true)
@@ -1528,7 +1528,7 @@ test('numbered fork upgrades stay on the fork and promote a candidate to its num
     if (view.available) {
       rt.updateStart()
       await settle(rt)
-      assert.deepEqual(installs, [['github:alienip2023/DS-Bot#v0.4.13-fork.189&path:/ds-bot', {}]])
+      assert.deepEqual(installs, [['github:alienip2023/Cluster-Bot#v0.4.13-fork.189&path:/ds-bot', {}]])
     }
     await dispose()
   }

@@ -29,6 +29,26 @@ export const RELEASE_NOTES = [
     }
   },
   {
+    "version": "0.4.13-fork.190",
+    "date": "2026-12-18",
+    "notes": {
+      "zh": {
+        "items": [
+          "沿用原来的团队和工作目录。",
+          "关于页面和问题反馈已指向新仓库。"
+        ],
+        "intro": "DS Bot 更名为 Cluster-Bot。"
+      },
+      "en": {
+        "items": [
+          "Keep your existing team and workspace.",
+          "About and issue reports now link to the new repository."
+        ],
+        "intro": "DS Bot is now Cluster-Bot."
+      }
+    }
+  },
+  {
     "version": "0.4.13-fork.189.rc.12",
     "date": "2026-12-17",
     "notes": {
