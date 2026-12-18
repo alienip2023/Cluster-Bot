@@ -1551,3 +1551,23 @@ test('recovery does not duplicate a request a newly started live turn already ow
   assert.equal(host.agentOf('b').calls.length, 0, 'a request already owned by a live turn must not be delivered again')
   await host.stop()
 })
+
+test('request-scoped interjections join an active API chat turn but stay queued outside user turns', async () => {
+  const calls = []
+  const live = new Map([['b', { turn: 7, userInput: true }]])
+  const { rt, agent } = createDeliveryRig({ live, hasApiChatTurn: sessionId => sessionId === 'b' })
+  agent.status = 'running'
+  agent.steer = (message, options) => calls.push(['steer', message, options])
+  agent.followup = message => calls.push(['followup', message])
+  await rt.deliver({ fromId: 'a', toId: 'b', text: 'Count these pending questions', role: 'request', exchangeId: 'api-interject', address: { foreground: true }, steer: true, interject: true, recordExchange: false })
+  assert.equal(calls.length, 1)
+  assert.equal(calls[0][0], 'steer')
+  assert.equal(calls[0][1].source.interject, true)
+  assert.equal(calls[0][2].idempotencyKey, 'api-interject')
+
+  calls.length = 0
+  live.set('b', { turn: 8, userInput: false })
+  await rt.deliver({ fromId: 'a', toId: 'b', text: 'Do not interrupt the background task', role: 'request', exchangeId: 'api-background', address: { foreground: true }, steer: true, interject: true, recordExchange: false })
+  assert.equal(calls.length, 1)
+  assert.equal(calls[0][0], 'followup')
+})

@@ -1,5 +1,25 @@
 [
   {
+    "version": "4.14.1",
+    "date": "2026-12-18",
+    "notes": {
+      "zh": {
+        "intro": "修复 API 聊天轮次的及时插话。",
+        "items": [
+          "API 前台对话忙碌时，允许请求级插话进入当前步。",
+          "后台任务、群聊及普通排队行为保持不变。"
+        ]
+      },
+      "en": {
+        "intro": "Fix request-scoped interjections during API chat runs.",
+        "items": [
+          "Steer an active foreground API chat turn with a scoped interjection.",
+          "Keep background tasks, group chats and ordinary queue behavior unchanged."
+        ]
+      }
+    }
+  },
+  {
     "version": "4.14.0",
     "date": "2026-12-18",
     "notes": {

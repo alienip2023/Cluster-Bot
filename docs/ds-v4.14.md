@@ -33,3 +33,7 @@ Windows、Node 24 下，512 个本地 Bot 对 512 个远端目录条目的过滤
 | [#3965](https://github.com/Fei-Craft/DS-Bot/issues/3965)、[#3932](https://github.com/Fei-Craft/DS-Bot/issues/3932) | 检查等待状态与委派回复的归属。保留必要等待和真实活动，不强制唤醒所有会话。 |
 
 [使用指南](../README.zh.md) · [配套版本](../ds-bot/docs/ac-pairing.md) · [源码](https://github.com/alienip2023/Cluster-Bot/tree/ds-v4.14)
+
+## Patch follow-up
+
+`ds-v4.14.1` (package `4.14.1`) removes the API-chat exclusion for a narrowly scoped foreground interjection. Existing checks for an active user turn, foreground address, non-group, non-IM, and request role remain. A focused regression test verifies that the active API user turn receives the next-step steer, while a background turn remains queued. This only closes the API delivery delay observed in round 2; it does not establish native Desktop GUI timing or production multi-node behavior.

@@ -1,6 +1,26 @@
 // Generated from src/shared/release-notes.json and ../CHANGELOG.md by `npm run build` (scripts/build-client.mjs). Do not edit by hand.
 export const RELEASE_NOTES = [
   {
+    "version": "4.14.1",
+    "date": "2026-12-18",
+    "notes": {
+      "zh": {
+        "items": [
+          "API 前台对话忙碌时，允许请求级插话进入当前步。",
+          "后台任务、群聊及普通排队行为保持不变。"
+        ],
+        "intro": "修复 API 聊天轮次的及时插话。"
+      },
+      "en": {
+        "items": [
+          "Steer an active foreground API chat turn with a scoped interjection.",
+          "Keep background tasks, group chats and ordinary queue behavior unchanged."
+        ],
+        "intro": "Fix request-scoped interjections during API chat runs."
+      }
+    }
+  },
+  {
     "version": "4.14.0",
     "date": "2026-12-18",
     "notes": {

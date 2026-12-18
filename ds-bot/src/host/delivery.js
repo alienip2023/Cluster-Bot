@@ -663,7 +663,9 @@ export function install(rt) {
       const active = rt.live?.get(targetSessionId)
       return interject && steer && role === 'request' && address?.foreground === true && !deferred && !roomId
         && audience !== 'user' && active?.turn !== undefined && active.userInput === true
-        && !rt.captureImOrigin?.(targetSessionId) && !rt.hasApiChatTurn?.(targetSessionId)
+        // API chat runs are still foreground user turns. Their tracker must not
+        // force an explicitly scoped interjection behind the turn it targets.
+        && !rt.captureImOrigin?.(targetSessionId)
         && targetSessionId === rt.chatOf(toId)
     }
     const inline = canJoin()
