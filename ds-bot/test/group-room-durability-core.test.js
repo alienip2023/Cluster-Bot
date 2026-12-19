@@ -57,7 +57,10 @@ test('PR #3128 R3 P1-1: live /api/bot/session SSE user/message before disk flush
   await settle(() => sessionSse.events.some(e => e.event === 'frame' && e.data?.type === 'snapshot'), 5000, 'opening snapshot')
   await settle(() => feedSse.events.some(e => e.event === 'hello'), 5000, 'feed hello')
 
-  // Inject flush failure on real DSH host so memory emits live SSE user/message while disk has old snapshot.
+  // The JSONL background drain bypasses sessions.flush. Keep both paths blocked
+  // through the crash cut, even if the SSE reconnect takes longer than a drain cycle.
+  const writeBlock = blockSessionDiskWrites(host.dshDir, sid)
+  t.after(() => writeBlock.unblock())
   const origFlush = host.root.sessions.flush
   let failFlush = true
   host.root.sessions.flush = async (session) => {
@@ -128,6 +131,8 @@ test('PR #3128 R3 P1-1: live /api/bot/session SSE user/message before disk flush
 
   // Simulated restart from crash disk snapshot right now confirms the message is NOT on disk.
   const crashDir = host.snapshotCrashDisk()
+  writeBlock.restoreSnapshotModes(crashDir, host.baseDir)
+  writeBlock.unblock()
   const restarted = await createRealDshWebHost(t, { baseDir: crashDir })
   const diskEvents = await readAllHistoryEvents(restarted, sid)
   assert.equal(diskEvents.some(ev => ev?.data?.source?.rpcId === reqFail), false, 'unflushed message must be absent on disk after crash')
