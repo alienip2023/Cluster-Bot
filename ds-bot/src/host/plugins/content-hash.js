@@ -20,7 +20,7 @@
 // list covers supply-chain incidents by id, range, or hash.
 import { createHash } from 'node:crypto'
 import { lstat, readdir, readlink, realpath } from 'node:fs/promises'
-import { createReadStream } from 'node:fs'
+import { constants, createReadStream } from 'node:fs'
 import { isAbsolute, join, relative, resolve, sep } from 'node:path'
 
 export const CONTENT_HASH_LIMITS = Object.freeze({
@@ -68,7 +68,7 @@ async function hashFileDigest(filePath, remaining) {
   const fileHash = createHash('sha256')
   let bytes = 0
   await new Promise((resolvePromise, reject) => {
-    const stream = createReadStream(filePath)
+    const stream = createReadStream(filePath, { flags: constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) })
     stream.on('error', reject)
     stream.on('data', (chunk) => {
       remaining.bytes -= chunk.byteLength
@@ -133,7 +133,35 @@ export async function hashPluginTree(dir, { maxFiles = CONTENT_HASH_LIMITS.maxFi
       const bn = b.name.normalize('NFC')
       return an < bn ? -1 : an > bn ? 1 : 0
     })
-    for (const entry of entries) {
+    for (let i = 0; i < entries.length;) {
+      const entry = entries[i]
+      if (entry.isFile()) {
+        // Overlap small-file I/O, not directory traversal. The byte budget
+        // remains shared across streams and framing stays in sorted order.
+        let end = i + 1
+        while (end < entries.length && end - i < 8 && entries[end].isFile()) end++
+        files += end - i
+        if (files > maxFiles) {
+          throw new ContentHashError('too-many-files', `Plugin directory exceeds the ${maxFiles} file content hash limit.`)
+        }
+        const batch = await Promise.allSettled(entries.slice(i, end).map(async item => {
+          const full = join(current, item.name)
+          if (!(await lstat(full)).isFile()) throw new ContentHashError('unreadable', 'Plugin changed during verification.')
+          return hashFileDigest(full, remaining)
+        }))
+        for (const part of batch) {
+          if (part.status === 'rejected') throw part.reason
+          const { digest, bytes } = part.value
+          const rel = relative(rootReal, join(current, entries[i++].name)).split(sep).join('/').normalize('NFC')
+          totalBytes += bytes
+          updateField(hash, 'file')
+          updateField(hash, rel)
+          updateField(hash, String(bytes))
+          updateField(hash, digest)
+        }
+        continue
+      }
+      i++
       const full = join(current, entry.name)
       const rel = relative(rootReal, full).split(sep).join('/').normalize('NFC')
       const stat = await lstat(full)
@@ -172,16 +200,7 @@ export async function hashPluginTree(dir, { maxFiles = CONTENT_HASH_LIMITS.maxFi
         }
         continue
       } else if (stat.isFile()) {
-        files += 1
-        if (files > maxFiles) {
-          throw new ContentHashError('too-many-files', `Plugin directory exceeds the ${maxFiles} file content hash limit.`)
-        }
-        const { digest, bytes } = await hashFileDigest(full, remaining)
-        totalBytes += bytes
-        updateField(hash, 'file')
-        updateField(hash, rel)
-        updateField(hash, String(bytes))
-        updateField(hash, digest)
+        throw new ContentHashError('unreadable', 'Plugin changed during verification.')
       } else {
         // Sockets, fifos and device nodes have no portable content; record kind + path only.
         updateField(hash, 'other')

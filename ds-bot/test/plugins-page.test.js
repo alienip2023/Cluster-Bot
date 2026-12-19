@@ -156,6 +156,38 @@ function textOf(node) {
 
 const flush = () => new Promise(r => setTimeout(r, 0))
 
+test('Plugins paints the local view before registry I/O and ignores stale refreshes after unmount', async () => {
+  const viewCache = { current: null }
+  const remote = Promise.withResolvers()
+  const local = { ...SAMPLE_VIEW, catalog: { pending: true } }
+  const calls = []
+  const page = mountPluginsPage({ viewCache, actions: {
+    pluginsPreview: () => { calls.push('preview'); return Promise.resolve(local) },
+    pluginsList: () => { calls.push('list'); return remote.promise },
+  } })
+  page.draw()
+  assert.deepEqual(calls, ['preview', 'list'])
+  await flush()
+  assert.match(textOf(page.draw()), /Browser control/)
+  page.unmount()
+  remote.resolve(SAMPLE_VIEW)
+  await flush()
+  assert.equal(viewCache.current, local)
+})
+
+test('a late disk-free preview never replaces the verified plugin inventory', async () => {
+  const viewCache = { current: null }
+  const preview = Promise.withResolvers()
+  const page = mountPluginsPage({ viewCache, actions: { pluginsPreview: () => preview.promise } })
+  page.draw()
+  await flush()
+  assert.equal(viewCache.current, SAMPLE_VIEW)
+  preview.resolve({ ...SAMPLE_VIEW, catalog: { pending: true } })
+  await flush()
+  assert.equal(viewCache.current, SAMPLE_VIEW)
+  page.unmount()
+})
+
 test('Plugins displays its previous list immediately on return while refreshing it (#2618)', async () => {
   const viewCache = { current: null }
   const first = mountPluginsPage({ viewCache })

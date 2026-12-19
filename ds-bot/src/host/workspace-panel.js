@@ -17,7 +17,6 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 import { expandHome, within } from './folders.js'
 import { createWorkspaceSearcher } from './workspace-search.js'
 import { isInjectedGitConfigEnvKey } from './git-config-env.js'
-import { parseXlsxBuffer } from './xlsx-preview.js'
 
 const MAX_LIST_ENTRIES = 500
 const PARALLEL_LIST_INSPECTS = 8
@@ -3106,6 +3105,7 @@ export function install(rt, hooks = {}) {
                 return withRoot({ kind: 'too-large', name: fileName, path: relPath, size: fileSize, maxBytes: MAX_OFFICE_INPUT_BYTES })
               }
               officeBytes = bytes
+              const { parseXlsxBuffer } = await import('./xlsx-preview.js')
               const parsed = await parseXlsxBuffer(bytes)
               return withRoot({
                 kind: 'spreadsheet',

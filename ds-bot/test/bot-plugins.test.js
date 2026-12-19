@@ -53,6 +53,24 @@ function startRuntime({ state, config = {}, services = {} } = {}) {
   return { ctx, rt, call, stop, home }
 }
 
+test('plugins-list preview uses the bundled catalog without network and cannot override a forced refresh', async t => {
+  let requests = 0
+  const { call, stop } = startRuntime({ config: { pluginFetch: async () => {
+    requests++
+    return Response.json({ schemaVersion: 1, plugins: [] })
+  } } })
+  t.after(stop)
+  const preview = await call('plugins-list', { preview: true })
+  assert.ok(preview.value.plugins.length)
+  assert.equal(preview.value.catalog.pending, true)
+  assert.equal(requests, 0)
+  const refresh = await call('plugins-list', { preview: true, refresh: true })
+  assert.equal(requests, 1)
+  assert.equal(refresh.value.catalog.offline, false)
+  assert.equal((await call('plugins-list', {})).value.catalog.pending, undefined)
+  assert.equal(requests, 1)
+})
+
 test('Classic surface leaves Engine plugins alone and resumes the saved Bot slot once', async (t) => {
   const a = { name: 'saved-browser', availability: 'profile', installed: true, enabled: true, version: '1.0.0' }
   const b = { ...a, name: 'dsh-ego-browser', enabled: false }

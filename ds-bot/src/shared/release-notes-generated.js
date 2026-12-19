@@ -1,6 +1,26 @@
 // Generated from src/shared/release-notes.json and ../CHANGELOG.md by `npm run build` (scripts/build-client.mjs). Do not edit by hand.
 export const RELEASE_NOTES = [
   {
+    "version": "4.14.4",
+    "date": "2026-12-19",
+    "notes": {
+      "zh": {
+        "items": [
+          "设置中的插件页先显示本地列表，再并行刷新远端目录，保留安装与批准校验。",
+          "精简前端启动脚本，按需加载表格预览，修复会话重连和关闭时的等待问题。"
+        ],
+        "intro": "Cluster-Bot ds-v4.14.4"
+      },
+      "en": {
+        "items": [
+          "Show local plugins before refreshing registries in parallel. Keep install and consent checks intact.",
+          "Reduce startup code, load spreadsheet preview on demand and handle session stream timeouts and shutdown."
+        ],
+        "intro": "Cluster-Bot ds-v4.14.4"
+      }
+    }
+  },
+  {
     "version": "4.14.3",
     "date": "2026-12-19",
     "notes": {

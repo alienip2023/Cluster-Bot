@@ -125,6 +125,22 @@ test('parsePluginRegistry normalizes execution tiers and drops invalid tier decl
 
 // --- 2. Content hash ---
 
+test('batched file reads preserve the previous consent fingerprint across directory boundaries', async t => {
+  const dir = mkdtempSync(join(tmpdir(), 'ds-bot-batch-'))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  mkdirSync(join(dir, '07-sub'))
+  for (let i = 0; i < 24; i++) {
+    writeFileSync(join(dir, String(i).padStart(2, '0') + '.js'), String(i).repeat(i === 4 ? 100000 : i))
+  }
+  // Recorded with the serial reader in ds-v4.14.3.
+  assert.deepEqual(await hashPluginTree(dir), {
+    hash: '719343bd4c737f8d8b22cc2e2ca3c14af1d9a34908515e1fedaa3d0f310d632a',
+    files: 25, bytes: 100503,
+  })
+  await assert.rejects(hashPluginTree(dir, { maxBytes: 100502 }), { code: 'too-large' })
+  await assert.rejects(hashPluginTree(dir, { maxFiles: 24 }), { code: 'too-many-files' })
+})
+
 test('hashPluginTree is deterministic, content-sensitive and structure-sensitive', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'ds-bot-tree-'))
   try {

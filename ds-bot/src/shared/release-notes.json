@@ -1,5 +1,25 @@
 [
   {
+    "version": "4.14.4",
+    "date": "2026-12-19",
+    "notes": {
+      "zh": {
+        "intro": "Cluster-Bot ds-v4.14.4",
+        "items": [
+          "设置中的插件页先显示本地列表，再并行刷新远端目录，保留安装与批准校验。",
+          "精简前端启动脚本，按需加载表格预览，修复会话重连和关闭时的等待问题。"
+        ]
+      },
+      "en": {
+        "intro": "Cluster-Bot ds-v4.14.4",
+        "items": [
+          "Show local plugins before refreshing registries in parallel. Keep install and consent checks intact.",
+          "Reduce startup code, load spreadsheet preview on demand and handle session stream timeouts and shutdown."
+        ]
+      }
+    }
+  },
+  {
     "version": "4.14.3",
     "date": "2026-12-19",
     "notes": {

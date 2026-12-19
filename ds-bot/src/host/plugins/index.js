@@ -2457,29 +2457,36 @@ function oversizedConsentMessage(hashError) {
   }
 
   // Build the unified list of all plugins (built-ins + catalog + custom + installed DSH bundles + standalone native providers).
-  async function buildPluginsView({ refreshCatalog = false, signal } = {}) {
+  async function buildPluginsView({ refreshCatalog = false, preview = false, signal } = {}) {
     const store = pluginStore()
-    const [, catalogSnapshot] = await Promise.all([
-      refreshBundles(),
-      catalogManager.load({ sources: store.sources, force: refreshCatalog, signal }),
-    ])
-    // A catalog fetch may carry newer kills OR changed launch args / capabilities /
-    // secret references for installed targets. Re-reconcile once before building the
-    // view so the view and the live mounts agree — a killed or drifted plugin stops
-    // immediately and surfaces its explicit status instead of a stale `ready`.
-    await killListStore.load()
-    const killChanged = await applyCatalogKillLists(catalogSnapshot)
-    const nextCatalogInputsSig = installedCatalogInputsSignature(catalogSnapshot.entries)
-    const catalogInputsChanged = lastReconciledCatalogInputsSig !== null
-      && nextCatalogInputsSig !== lastReconciledCatalogInputsSig
-    const needsInitialConsentCheck = lastReconciledCatalogInputsSig === null
-      && (Object.keys(store.consent).length > 0 || killListStore.listEntries().length > 0
-        || [...cachedBundles.values()].some(bundle => !isSystemBundle(bundle, catalogSnapshot.entries)
-          && isManagedBundle(bundle, catalogSnapshot.entries)))
-    if ((killChanged || killListGeneration > lastReconciledKillGen || catalogInputsChanged || needsInitialConsentCheck) && !stopped && !isReadOnly()) {
-      await reconcileAll()
-    } else if (lastReconciledCatalogInputsSig === null) {
-      lastReconciledCatalogInputsSig = nextCatalogInputsSig
+    // A preview is a read-only projection of the already loaded inventory.
+    // Do not enumerate packages, touch the disk, or race the real list's
+    // reconciliation with stale catalog data.
+    let catalogSnapshot = peekCatalog()
+    if (!preview) {
+      const [, fresh] = await Promise.all([
+        refreshBundles(),
+        catalogManager.load({ sources: store.sources, force: refreshCatalog, signal }),
+      ])
+      catalogSnapshot = fresh
+      // A catalog fetch may carry newer kills OR changed launch args / capabilities /
+      // secret references for installed targets. Re-reconcile once before building the
+      // view so the view and the live mounts agree — a killed or drifted plugin stops
+      // immediately and surfaces its explicit status instead of a stale `ready`.
+      await killListStore.load()
+      const killChanged = await applyCatalogKillLists(catalogSnapshot)
+      const nextCatalogInputsSig = installedCatalogInputsSignature(catalogSnapshot.entries)
+      const catalogInputsChanged = lastReconciledCatalogInputsSig !== null
+        && nextCatalogInputsSig !== lastReconciledCatalogInputsSig
+      const needsInitialConsentCheck = lastReconciledCatalogInputsSig === null
+        && (Object.keys(store.consent).length > 0 || killListStore.listEntries().length > 0
+          || [...cachedBundles.values()].some(bundle => !isSystemBundle(bundle, catalogSnapshot.entries)
+            && isManagedBundle(bundle, catalogSnapshot.entries)))
+      if ((killChanged || killListGeneration > lastReconciledKillGen || catalogInputsChanged || needsInitialConsentCheck) && !stopped && !isReadOnly()) {
+        await reconcileAll()
+      } else if (lastReconciledCatalogInputsSig === null) {
+        lastReconciledCatalogInputsSig = nextCatalogInputsSig
+      }
     }
     const bundles = cachedBundles
     const items = []
@@ -2834,6 +2841,7 @@ function oversizedConsentMessage(hashError) {
       managerAvailable: pluginManager() !== null,
       officialRegistryUrl: defaultRegistryUrl(),
       catalog: {
+        ...(preview ? { pending: true } : {}),
         fetchedAt: catalogSnapshot.fetchedAt,
         offline: catalogSnapshot.offline,
         errors: catalogSnapshot.errors,
@@ -3857,7 +3865,9 @@ function oversizedConsentMessage(hashError) {
     switch (action) {
       case 'list':
         await rt.load()
-        return buildPluginsView({ refreshCatalog: body.refresh === true, signal })
+        // Only the initial read can opt into a local view. Explicit refresh,
+        // installation and consent still use the normal verification path.
+        return buildPluginsView({ refreshCatalog: body.refresh === true, preview: body.preview === true && body.refresh !== true, signal })
       case 'catalog-refresh':
         await rt.load()
         return buildPluginsView({ refreshCatalog: true, signal })

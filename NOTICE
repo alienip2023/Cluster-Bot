@@ -3,6 +3,9 @@ Derived from https://github.com/alienip2023/DS-Bot (deebb4368) and https://githu
 Modified for Cluster-Bot distribution, branding and project links.
 Inbox dismissal controls, session interaction bridge, script schedules, stalled group work recovery, dialog / sidebar styles, section ordering, submenus and update buttons adapted from Fei-Craft/DS-Bot (473d9381a), Apache-2.0.
 
+Smoke bench calibration follows Fei-Craft/DS-Bot #4271 / PR #4291 (7a5806b9c), Apache-2.0.
+Session follow opening and disposal fixes adapted from Fei-Craft/DS-Bot (5e0baeefb, 4c7e21104), Apache-2.0.
+
 DS Bot
 Copyright 2026 Fei2411 and the DS Bot contributors
 

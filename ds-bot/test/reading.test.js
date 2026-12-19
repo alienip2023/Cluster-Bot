@@ -436,7 +436,11 @@ test('the pill is a glass surface that pops in with the tap spring and stays sti
   assert.match(rule, /z-index:24\b/)
   assert.match(rule, /max-width:var\(--bt-reading-max-w\)/)
   assert.match(rule, /background:var\(--bt-glass-bg\)/)
-  assert.match(rule, /animation:bt-pop-drop \$\{SPRING_TAP\.duration\}ms \$\{SPRING_TAP\.easing\}/)
+  // The bundle shortens local names. Verify the spring identity in source
+  // and that both compiled timing expressions still use that same binding.
+  const sourceRule = readFileSync(new URL('../src/client/styles.js', import.meta.url), 'utf8').match(/\n\.bt-reading\{(.*)\r?\n/)?.[1]
+  assert.match(sourceRule, /animation:bt-pop-drop \$\{SPRING_TAP\.duration\}ms \$\{SPRING_TAP\.easing\}/)
+  assert.match(rule, /animation:bt-pop-drop \$\{([\w$]+)\.duration\}ms \$\{\1\.easing\}/)
   assert.match(bundle, /\.bt-reading\[data-leaving\]\{pointer-events:none;animation:bt-pop-out \.12s/)
   assert.match(bundle, /\.bt-reading>\.bt-reading-menu\{[^}]*max-width:var\(--bt-reading-max-w\)/)
   assert.match(bundle, /@media \(prefers-reduced-motion:reduce\)\{\.bt-reading\{animation:none\}\}/)

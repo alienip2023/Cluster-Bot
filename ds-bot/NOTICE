@@ -2,6 +2,8 @@ Cluster-Bot
 Derived from https://github.com/alienip2023/DS-Bot (deebb4368) and https://github.com/Fei-Craft/DS-Bot.
 Modified for Cluster-Bot distribution, branding and project links.
 
+Session follow opening and disposal fixes adapted from Fei-Craft/DS-Bot (5e0baeefb, 4c7e21104), Apache-2.0.
+
 DS Bot
 Copyright 2026 Fei2411 and the DS Bot contributors
 

@@ -1,11 +1,12 @@
 # Cluster-Bot（ds-bot）与 AC（dsh-ai-cluster）的配套版本
 
-局域网可直连。跨公网时请使用 [VPS 中继模板](https://github.com/alienip2023/dsh-ai-cluster/tree/v0.4.41-rc.23/deploy/relay-vps)，在主控和节点填写相同的 WSS 地址，并为节点单独注册凭证。不要把 DSH 管理面板或明文 WebSocket 暴露在公网。
+局域网可直连。跨公网时请使用 [VPS 中继模板](https://github.com/alienip2023/dsh-ai-cluster/tree/v0.4.41-rc.24/deploy/relay-vps)，在主控和节点填写相同的 WSS 地址，并为节点单独注册凭证。不要把 DSH 管理面板或明文 WebSocket 暴露在公网。
 
 主控和每个节点都要装配套的两个插件。ds-bot 读取节点 hello 里的能力（`caps`）和 `acVersion`（AC 0.4.28 起上报）：AC 不够新的节点会在 Bot 列表里被标出「需要升级」（`nodeCompat`），并带上它报告的版本和需要的版本；缺哪项能力，对应功能就退回到节点能做的事，并如实告诉用户，不会悄悄只做一半。
 
 | Cluster-Bot | 需要的 AC（主控和节点） | 这一版新增的依赖 |
 | --- | --- | --- |
+| ds-v4.14.4（4.14.4） | 推荐 0.4.41-rc.24 | 协议不变。节点离线时，过期回执不会删除未发送的任务。 |
 | ds-v4.14.3（4.14.3） | 推荐 0.4.41-rc.23 | 沿用原协议。修复跨节点回执、断线恢复与 VPS 中继注册。 |
 | ds-v4.14（4.14.0） | 0.4.41-rc.22 | 保留原协议，改进多节点目录、健康检查与群聊账本查询。 |
 | 0.4.13-fork.190 | 0.4.41-rc.22 | Cluster-Bot 首版。沿用 ds-bot 插件标识、数据路径与 rc.12 的节点协议。 |

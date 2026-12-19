@@ -19,7 +19,6 @@ import {
   renderDeltaBindings,
   renderScriptSdk,
 } from './code-mode/sdk-gen.js'
-import { preflightScript } from './code-mode/preflight.js'
 import { dryRunScript } from './code-mode/dry-run.js'
 import { ScriptWorkerPool } from './code-mode/sandbox-host.js'
 import { DEFAULT_CPU_MS, DEFAULT_HEAP_BYTES, DEFAULT_STACK_BYTES } from './code-mode/protocol.js'
@@ -452,6 +451,7 @@ export class CodeModeExecutor {
         const topLevelTools = self.config.mode === 'code-only'
           ? new Set(['run_code', 'wait_for_script'])
           : TOP_LEVEL_ONLY_TOOLS
+        const { preflightScript } = await import('./code-mode/preflight.js')
         const check = preflightScript({
           code: parsed.code,
           bindings,

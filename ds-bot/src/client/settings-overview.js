@@ -56,20 +56,11 @@ function useWeek(actions, wanted) {
   return week
 }
 
-const needsKey = (bot, roster) => {
-  const ref = modelRefOf(bot)
-  return Boolean(ref) && (roster.models ?? []).some(entry => entry.ref === ref && entry.needsKey === true)
-}
-
 // Without the providers' view (no Providers page here) a Bot on a keyless model still
 // shows, from the roster alone, and leads to its model.
-function Attention({ roster, actions, run, view, setView, loaded, needsModel, keyMissing, onNavigate }) {
+function Attention({ roster, actions, run, missing, needsKey, setView, loaded, needsModel, keyMissing, onNavigate }) {
   const readOnly = Boolean(roster?.readOnly)
   const navigate = onNavigate ?? actions.openSettings
-  const missing = (view?.providers ?? [])
-    .filter(provider => provider.key && !provider.key.configured)
-    .map(provider => ({ provider, users: usersOf(provider, roster) }))
-    .filter(entry => entry.users.length > 0)
   const apply = promise => run(translated(promise).then((next) => {
     if (next?.providers) setView(next)
     void actions.refreshModels?.()
@@ -78,7 +69,7 @@ function Attention({ roster, actions, run, view, setView, loaded, needsModel, ke
   // A Bot stopped by a missing key is already named in its key row. Until the providers
   // answer, the roster's keyless models stand in, so the row does not flash as a failure.
   const keyed = new Set(missing.flatMap(entry => entry.users).map(bot => bot.id))
-  const stuck = (roster.bots ?? []).filter(bot => bot.blocked !== undefined && !keyed.has(bot.id) && (loaded || !needsKey(bot, roster)))
+  const stuck = (roster.bots ?? []).filter(bot => bot.blocked !== undefined && !keyed.has(bot.id) && (loaded || !needsKey(bot)))
   const canOpen = typeof actions.openSession === 'function'
   if (missing.length === 0 && !needsModel && !blind && stuck.length === 0) return null
   return h('section', { className: 'bt-ov-attention', 'aria-label': t('Needs your attention') },
@@ -109,7 +100,7 @@ function Attention({ roster, actions, run, view, setView, loaded, needsModel, ke
       h('button', { type: 'button', className: 'bt-soft bt-soft-sm', onClick: () => navigate('bot-models') }, t('Open'))) : null)
 }
 
-function Team({ roster, actions, onNavigate }) {
+function Team({ roster, actions, needsKey, onNavigate }) {
   const readOnly = Boolean(roster?.readOnly)
   const navigate = onNavigate ?? actions.openSettings
   const bots = roster.bots ?? []
@@ -126,7 +117,7 @@ function Team({ roster, actions, onNavigate }) {
       shown.map(bot => h('button', { key: bot.id, type: 'button', className: 'bt-ov-bot', onClick: () => navigate('bots', bot.id) },
         h('span', { className: 'bt-ov-face' },
           h(BotAvatar, { bot, size: 40, main: main.has(bot.id), live: false }),
-          needsKey(bot, roster) ? h('span', { className: 'bt-ov-face-dot', role: 'img', 'aria-label': t('Needs an API key') }) : null),
+          needsKey(bot) ? h('span', { className: 'bt-ov-face-dot', role: 'img', 'aria-label': t('Needs an API key') }) : null),
         h('span', { className: 'bt-ov-bot-name' }, bot.name),
         h('span', { className: 'bt-ov-bot-model' }, modelLine(bot, roster)))),
       room ? h('button', { type: 'button', className: 'bt-ov-bot bt-ov-more', onClick: () => navigate('bots') },
@@ -151,14 +142,14 @@ function Tile({ icon: Icon, title, onOpen, value, unit, children, extra = null }
 
 const uniq = list => [...new Set(list.filter(Boolean))]
 
-function Tiles({ roster, actions, icons, view, hasProviders, narrow, onNavigate }) {
+function Tiles({ roster, actions, icons, missing, hasProviders, narrow, onNavigate }) {
   const navigate = onNavigate ?? actions.openSettings
   const week = useWeek(actions, !narrow)
   const schedules = useSchedules(actions)
   const prefs = roster.prefs ?? {}
   const models = roster.models ?? []
   const usable = models.filter(entry => entry.needsKey !== true && !isLocalRoute(entry.ref))
-  const keyless = uniq((view?.providers ?? []).filter(provider => provider.key && !provider.key.configured && usersOf(provider, roster).length > 0).map(provider => provider.name))
+  const keyless = uniq(missing.map(({ provider }) => provider.name))
   const providers = uniq(usable.map(entry => entry.providerName ?? entry.ref.split('/')[0])).filter(name => !keyless.includes(name))
   const local = (roster.bots ?? []).filter(bot => isLocalRoute(modelRefOf(bot))).length
 
@@ -174,7 +165,7 @@ function Tiles({ roster, actions, icons, view, hasProviders, narrow, onNavigate 
   const secrets = roster.secrets ?? []
 
   const tasks = (schedules?.tasks ?? []).filter(task => task.status === 'active')
-  const soonest = [...tasks].sort((a, b) => Date.parse(a.scheduledAt) - Date.parse(b.scheduledAt))[0]
+  const soonest = tasks.reduce((first, task) => !first || Date.parse(task.scheduledAt) < Date.parse(first.scheduledAt) ? task : first, undefined)
 
   const themes = themesOf(prefs)
   const theme = themes[prefs.theme] ?? themes.deepseek
@@ -230,11 +221,20 @@ export function OverviewPage({ roster, actions, run, icons, hasProviders, needsM
   // A healthy roster already contains every label the overview uses.
   // Do not enumerate providers or read credential metadata just to open it.
   const [view, setView, loaded] = useProviders(actions, keyMissing || needsModel || (roster.bots ?? []).some(bot => bot.blocked !== undefined))
+  // Share one provider lookup across the warning rows and model tiles.
+  // Index missing keys once instead of rescanning every model for each Bot.
+  const keylessRefs = new Set()
+  for (const model of roster.models ?? []) if (model.needsKey === true && model.ref) keylessRefs.add(model.ref)
+  const needsKey = bot => keylessRefs.has(modelRefOf(bot))
+  const missing = (view?.providers ?? [])
+    .filter(provider => provider.key && !provider.key.configured)
+    .map(provider => ({ provider, users: usersOf(provider, roster) }))
+    .filter(entry => entry.users.length > 0)
   return [
     h('button', { key: 'search', type: 'button', className: 'bt-ov-search', 'data-tour': 'search', onClick: onSearch }, h(SearchIcon), h('span', null, t('Search'))),
-    h(Attention, { key: 'attention', roster, actions, run, view, setView, loaded, needsModel, keyMissing, onNavigate }),
-    h(Team, { key: 'team', roster, actions, onNavigate }),
-    h(Tiles, { key: 'tiles', roster, actions, icons, view, hasProviders, narrow, onNavigate }),
+    h(Attention, { key: 'attention', roster, actions, run, missing, needsKey, setView, loaded, needsModel, keyMissing, onNavigate }),
+    h(Team, { key: 'team', roster, actions, needsKey, onNavigate }),
+    h(Tiles, { key: 'tiles', roster, actions, icons, missing, hasProviders, narrow, onNavigate }),
     h(HomeList, { key: 'home', groups: homeGroups, icons, status: homeStatus, onOpen: onHomeOpen }),
   ]
 }

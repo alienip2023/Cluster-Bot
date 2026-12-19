@@ -4,8 +4,6 @@
 // cards work offline under strict parent `script-src 'self'` CSP.
 import { createHash } from 'node:crypto'
 import { readFile, stat } from 'node:fs/promises'
-import { INLINE_SELF_CONTAINED_CSP_POLICY } from '../deep-view/react/canvas/bootstrap.js'
-import { createStaticStreamingHtmlDocument } from '../deep-view/react/canvas/stream-bootstrap.js'
 
 export const DEEP_VIEW_RICH_ROUTE = 'api/bot/deep-view-rich.js'
 export const DEEP_VIEW_RICH_FILE = new URL('../../assets/deep-view-rich.js', import.meta.url)
@@ -30,11 +28,16 @@ export function createDeepViewRichRoute(fileUrl = DEEP_VIEW_RICH_FILE) {
 }
 
 let cachedHtmlFrame = null
-function staticHtmlFramePayload() {
+async function staticHtmlFramePayload() {
+  if (cachedHtmlFrame) return cachedHtmlFrame
+  const [{ INLINE_SELF_CONTAINED_CSP_POLICY }, { createStaticStreamingHtmlDocument }] = await Promise.all([
+    import('../deep-view/react/canvas/bootstrap.js'),
+    import('../deep-view/react/canvas/stream-bootstrap.js'),
+  ])
   if (cachedHtmlFrame) return cachedHtmlFrame
   const body = createStaticStreamingHtmlDocument()
   const etag = `"${createHash('sha256').update(body).digest('base64url').slice(0, 16)}"`
-  cachedHtmlFrame = { body, etag }
+  cachedHtmlFrame = { body, etag, policy: INLINE_SELF_CONTAINED_CSP_POLICY }
   return cachedHtmlFrame
 }
 
@@ -44,10 +47,10 @@ export function createDeepViewHtmlFrameRoute() {
     methods: ['GET'],
     requestBody: 'buffered',
     fetch: async (request) => {
-      const { body, etag } = staticHtmlFramePayload()
+      const { body, etag, policy } = await staticHtmlFramePayload()
       const headers = {
         'content-type': 'text/html; charset=utf-8',
-        'content-security-policy': INLINE_SELF_CONTAINED_CSP_POLICY,
+        'content-security-policy': policy,
         'referrer-policy': 'no-referrer',
         'x-content-type-options': 'nosniff',
         'cache-control': 'no-cache',

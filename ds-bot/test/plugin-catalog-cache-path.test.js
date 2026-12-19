@@ -36,6 +36,34 @@ const registryDoc = (plugins) => JSON.stringify({ schemaVersion: 1, plugins })
 
 // --- 1. Catalog disk cache persistence ---
 
+test('catalog overlaps at most four sources and retains source priority when the first finishes last', async t => {
+  const home = mkdtempSync(join(tmpdir(), 'ds-bot-catalog-'))
+  t.after(() => rmSync(home, { recursive: true, force: true }))
+  const gate = Promise.withResolvers()
+  let active = 0
+  let peak = 0
+  const sources = Array.from({ length: 7 }, (_, i) => ({ id: String(i), url: 'https://custom.example.com/' + i }))
+  const manager = createCatalogManager({
+    cachePath: join(home, 'catalog.json'),
+    fetchImpl: async url => {
+      peak = Math.max(peak, ++active)
+      const official = !String(url).includes('custom.example.com')
+      if (official) await gate.promise
+      else await new Promise(resolve => setImmediate(resolve))
+      active--
+      return new Response(registryDoc([{ id: 'mcp:test', name: official ? 'Official' : 'Other', kind: 'mcp',
+        install: { mcp: { transport: 'stdio', packageSpec: 'test@1.0.0' } } }]))
+    },
+  })
+  const run = manager.load({ sources, force: true })
+  await new Promise(resolve => setImmediate(resolve))
+  gate.resolve()
+  const view = await run
+  assert.equal(peak, 4)
+  assert.deepEqual(view.errors, [])
+  assert.equal(view.entries.find(e => e.id === 'mcp:test')?.name, 'Official')
+})
+
 test('catalog disk cache is written atomically, survives offline restart, and leaves no temp files', async () => {
   const home = mkdtempSync(join(tmpdir(), 'ds-bot-catpersist-'))
   try {

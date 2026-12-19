@@ -8,27 +8,16 @@
 export { name, inject } from './src/host/entry.js'
 
 export async function apply(ctx, config = {}) {
-  const host = await import('./index.js')
+  // Import both independent graphs during activation, never during module
+  // discovery. A missing optional code-mode dependency must not hide Settings.
   const explicitEnabled = config.codeMode?.enabled === true
-  let codeMode
-  let installBotCodeMode
-  if (explicitEnabled) {
-    ;[codeMode, { installBotCodeMode }] = await Promise.all([
-      import('./code-mode.js'),
-      import('./src/host/bot-code-mode.js'),
-    ])
-  } else {
-    // Allow per-Bot `bot.codeMode` opt-in on compatible DSH hosts without failing older hosts.
-    try {
-      ;[codeMode, { installBotCodeMode }] = await Promise.all([
-        import('./code-mode.js'),
-        import('./src/host/bot-code-mode.js'),
-      ])
-    } catch {
-      codeMode = undefined
-    }
-  }
-  if (codeMode !== undefined && typeof ctx.plugin === 'function') {
+  const optional = Promise.all([import('./code-mode.js'), import('./src/host/bot-code-mode.js')])
+  const [host, code] = await Promise.all([
+    import('./index.js'),
+    explicitEnabled ? optional : optional.catch(() => undefined),
+  ])
+  if (code && typeof ctx.plugin === 'function') {
+    const [codeMode, { installBotCodeMode }] = code
     const { enabled: _enabled, ...options } = config.codeMode ?? {}
     const codeConfig = codeMode.Config(options)
     const rt = host.apply(ctx, config)

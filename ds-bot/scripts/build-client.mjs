@@ -34,10 +34,12 @@ export async function bundleClient() {
     platform: 'browser',
     target: 'es2022',
     external: PLATFORM_MODULES,
-    // Keep public names and readable text; omit unused declarations and
-    // whitespace from the classic script parsed on every DSH page load.
+    // Preserve the public property names and readable translations, not
+    // internal binding names in the classic script parsed on every DSH load.
     treeShaking: true,
     minifyWhitespace: true,
+    minifyIdentifiers: true,
+    minifySyntax: true,
     charset: 'utf8',
     write: false,
     logLevel: 'silent',

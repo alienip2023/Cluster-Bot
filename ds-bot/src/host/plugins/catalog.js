@@ -987,17 +987,32 @@ export function createCatalogManager({ cachePath, fetchImpl = globalThis.fetch, 
       // Offline fallback is reserved for actual request failures — otherwise a stale
       // cached catalog (and its stale kill lists) would resurrect revoked plugins.
       let reachedSources = 0
-      for (const src of activeSources) {
-        try {
-          const json = await fetchJsonWithGuard(src.url, { fetchImpl, dnsLookup, allowHttp })
-          const parsed = parsePluginRegistry(json, { sourceId: src.id, sourceName: src.name || src.id, sourceUrl: src.url })
-          reachedSources += 1
-          if (src.official) officialList = parsed.plugins
-          else customLists.push(parsed.plugins)
-          if (parsed.killList) killLists.push({ sourceId: src.id, killList: parsed.killList })
-        } catch (error) {
-          errors.push({ sourceId: src.id, url: src.url, message: error?.message ?? String(error) })
+      // Overlap independent network waits, but merge in configured order, not
+      // completion order. Bound fan-out even for an imported list of sources.
+      const results = []
+      let cursor = 0
+      const fetchNext = async () => {
+        while (cursor < activeSources.length) {
+          const index = cursor++
+          const src = activeSources[index]
+          try {
+            const json = await fetchJsonWithGuard(src.url, { fetchImpl, dnsLookup, allowHttp })
+            results[index] = { src, parsed: parsePluginRegistry(json, { sourceId: src.id, sourceName: src.name || src.id, sourceUrl: src.url }) }
+          } catch (error) {
+            results[index] = { src, message: error?.message ?? String(error) }
+          }
         }
+      }
+      await Promise.all(Array.from({ length: Math.min(4, activeSources.length) }, fetchNext))
+      for (const { src, parsed, message } of results) {
+        if (!parsed) {
+          errors.push({ sourceId: src.id, url: src.url, message })
+          continue
+        }
+        reachedSources += 1
+        if (src.official) officialList = parsed.plugins
+        else customLists.push(parsed.plugins)
+        if (parsed.killList) killLists.push({ sourceId: src.id, killList: parsed.killList })
       }
 
       // Precedence: live official registry > bundled curated snapshot > third-party custom sources,

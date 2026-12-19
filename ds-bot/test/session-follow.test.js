@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { test } from 'node:test'
 import { createSystemMessage, createUserMessage } from '@deepseek-ai/dsh-llm'
 import { apply } from '../index.js'
-import { addressOf } from '../src/host/session-follow.js'
+import { addressOf, install as installFollow } from '../src/host/session-follow.js'
 import { encryptSecrets } from '../src/host/secrets-crypto.js'
 import { fakeContext } from './fake-ctx.js'
 import { makeSession } from './joined-world.js'
@@ -587,6 +587,21 @@ test('what DSH refuses reaches the window as gone, turned away, or a failure', a
     assert.deepEqual(await events(await open('id=s1')), [{ event: 'error', data: { code, message: error.message } }], error.message)
     assert.equal((await call('session-page', { sessionId: 's1' })).error.code, code, `page: ${error.message}`)
   }
+})
+
+test('disposal during access checks never starts a follow or holds its opening timer', async () => {
+  const gate = Promise.withResolvers()
+  const cleanups = []
+  let route
+  const ctx = {
+    effect(create) { cleanups.push(create()) },
+    connection: { fetch: { register(options) { route = options; return () => {} } } },
+  }
+  installFollow({ ctx, load: () => gate.promise, groupOwners: new Map(), pastOwners: new Map(), roomOwners: new Map(), taskOwners: new Map() })
+  const response = route.fetch(new Request('http://localhost/api/bot/session?id=session-main'))
+  for (const cleanup of cleanups) cleanup()
+  gate.resolve()
+  assert.equal((await response).status, 503)
 })
 
 test('unloading the plugin ends a follow that is open', async (t) => {

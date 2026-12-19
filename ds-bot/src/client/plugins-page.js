@@ -680,7 +680,7 @@ export function PluginsPage({ roster, actions, Section, Row, initialFilter = nul
   const hasViewRef = useRef(view !== null)
   const busyRef = useRef(false)
   busyRef.current = busyId !== null
-  const readOnly = Boolean(roster?.readOnly)
+  const readOnly = Boolean(roster?.readOnly || view?.catalog?.pending)
   const livePluginsKey = JSON.stringify(roster?.plugins ?? null)
   const lastLiveKeyRef = useRef(livePluginsKey)
   const receiveView = useCallback((next) => {
@@ -707,9 +707,18 @@ export function PluginsPage({ roster, actions, Section, Row, initialFilter = nul
       return Promise.resolve()
     }
     const seq = ++seqRef.current
-    if (refresh) setRefreshing(true)
+    if (refresh || (!hasViewRef.current && actions.pluginsPreview)) setRefreshing(true)
     else if (!hasViewRef.current) setLoading(true)
     if (!keepError) setError('')
+    // Start the authoritative read immediately. A slow preview must never
+    // delay it or replace a verified list, even on the first mount.
+    if (!refresh && !hasViewRef.current && actions.pluginsPreview) {
+      void Promise.resolve(actions.pluginsPreview()).then((preview) => {
+        if (!preview?.catalog?.pending || !aliveRef.current || seq !== seqRef.current || hasViewRef.current) return
+        receiveView(preview)
+        setLoading(false)
+      }).catch(() => {}) // Only the authoritative request reports errors.
+    }
     return Promise.resolve(refresh && actions.pluginsCatalogRefresh ? actions.pluginsCatalogRefresh() : actions.pluginsList(refresh))
       .then((next) => {
         if (!aliveRef.current || seq !== seqRef.current) return

@@ -160,6 +160,7 @@ export function install(rt) {
   const controller = () => ctx.sessionController
   /** @type {Set<() => void>} */
   const open = new Set()
+  let disposed = false
   const ownerSession = address => address.kind === 'session' ? address.sessionId : address.parentSessionId
   const hiddenRoomMember = id => {
     if (rt.groupOwners.has(id)) return true
@@ -404,7 +405,8 @@ export function install(rt) {
     const timer = setTimeout(() => {
       deadline.abort(Object.assign(new Error('Opening session snapshot timed out'), { code: 'bot/unavailable' }))
     }, Number.isFinite(limit) && limit > 0 ? limit : OPENING_TIMEOUT_MS)
-    timer.unref?.()
+    // Keep the opening deadline alive on Node 22 even when the host's
+    // iterator has no active handles. Abort or the first snapshot clears it.
     const cancelled = Promise.withResolvers()
     const onAbort = () => cancelled.reject(signal.reason)
     signal.addEventListener('abort', onAbort, { once: true })
@@ -640,6 +642,8 @@ export function install(rt) {
           return Response.json({ ok: false, error: { code: error.code, message: error.message, details: {} } }, { status: 403 })
         }
       }
+      // Disposal may have completed during the asynchronous access checks.
+      if (disposed) return new Response(null, { status: 503 })
       const stop = new AbortController()
       const ended = () => stop.abort()
       request.signal.addEventListener('abort', ended, { once: true })
@@ -722,6 +726,7 @@ export function install(rt) {
   }), 'ds-bot: session follow route')
 
   ctx.effect(() => () => {
+    disposed = true
     for (const end of open) end()
   }, 'ds-bot: session follows')
 }

@@ -90,7 +90,9 @@ step_smoke() {
   cd "$PLUGIN" || return 1
   dev/bench.sh check-smoke "$SMOKE_PORT" "$SMOKE_MOCK" stop >/dev/null
   need_ports "$SMOKE_PORT" "$SMOKE_MOCK" || return 1
-  export CONTEXT_WINDOW=100000 CHECK_RATIO=0.45
+  # DSH 0.3 RC tools increase the mock's fixed prompt cost (upstream #4271).
+  # Keep both the in-place checkpoint and the later wrap-up switch observable.
+  export CONTEXT_WINDOW=100000 CHECK_RATIO="${CHECK_RATIO:-0.47}"
   bench_reset check-smoke "$SMOKE_PORT" "$SMOKE_MOCK" || return 1
   node dev/smoke.mjs check-smoke "$SMOKE_PORT"
   status=$?
