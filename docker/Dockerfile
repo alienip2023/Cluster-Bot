@@ -11,6 +11,7 @@ ARG NPM_REGISTRY=https://registry.npmjs.org/
 ARG DSH_VERSION=0.2.2-rc.5
 
 RUN corepack enable \
+    && COREPACK_NPM_REGISTRY="$NPM_REGISTRY" corepack prepare pnpm@11.28.5 --activate \
     && npm config set registry "$NPM_REGISTRY" --global \
     && COREPACK_NPM_REGISTRY="$NPM_REGISTRY" pnpm config set registry "$NPM_REGISTRY" --global \
     && npm install -g "@deepseek-ai/dsh@${DSH_VERSION}" \
@@ -20,10 +21,13 @@ COPY ds-bot/ /src/ds-bot/
 
 # ds-bot has no build step at install (client.js is committed), so pack it as-is
 # and let `dsh plugin add` set up the web profile from dsh's own template.
+# The fresh template uses Koffi's prebuilt binaries. Decline its install
+# script explicitly without disabling pnpm's checks for other dependencies.
 RUN cd /src/ds-bot \
     && mkdir -p /opt/ds-bot \
     && npm pack --pack-destination /opt/ds-bot \
     && mv /opt/ds-bot/ds-bot-*.tgz /opt/ds-bot/ds-bot.tgz \
+    && DSH_HOME=/opt/dsh-template dsh plugin --profile web config set --location=project --json allowBuilds '{"koffi":false}' \
     && DSH_HOME=/opt/dsh-template dsh plugin --profile web add /opt/ds-bot/ds-bot.tgz
 
 FROM ${NODE_IMAGE}
@@ -52,7 +56,7 @@ WORKDIR /workspace
 EXPOSE 3080
 ENTRYPOINT ["/usr/local/bin/entrypoint.sh"]
 
-LABEL org.opencontainers.image.title="DS Bot" \
+LABEL org.opencontainers.image.title="Cluster-Bot" \
       org.opencontainers.image.description="A team of long-lived Bots on DeepSeek Harness, served by dsh web" \
-      org.opencontainers.image.source="https://github.com/Fei-Craft/DS-Bot" \
+      org.opencontainers.image.source="https://github.com/alienip2023/Cluster-Bot" \
       org.opencontainers.image.licenses="Apache-2.0"

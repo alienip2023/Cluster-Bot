@@ -889,8 +889,11 @@ test('T5: an injected save failure never publishes complete, and healing restore
 
   // Healing: saves succeed again. The documented recovery entry is the retry
   // of a login or logout — the next round must be able to start.
+  // The fake CLI samples this file on every login. Do not let the first
+  // callback complete the retry before the status poll observes it.
+  rmSync(join(triggerDir, 'codex-complete.trigger'))
   failSaves = false
-  await rt.localAgentsEndpoint('local-agent-login-begin', { route: base }).catch(() => null)
+  await rt.localAgentsEndpoint('local-agent-login-begin', { route: base })
   const recovered = await until(async () => {
     const status = flatOf(await rt.localAgentsEndpoint('local-agent-login-status', { route: base }).catch(() => null))
     return status !== null && ['waiting', 'starting'].includes(status?.state) ? status : null
