@@ -894,11 +894,14 @@ test('T5: an injected save failure never publishes complete, and healing restore
   rmSync(join(triggerDir, 'codex-complete.trigger'))
   failSaves = false
   await rt.localAgentsEndpoint('local-agent-login-begin', { route: base })
+  // The fake CLI already wrote its account file before the injected save
+  // failure. It may report signed-in before the first poll. Verify the
+  // retry actually completes instead of relying on observing "starting".
   const recovered = await until(async () => {
-    const status = flatOf(await rt.localAgentsEndpoint('local-agent-login-status', { route: base }).catch(() => null))
-    return status !== null && ['waiting', 'starting'].includes(status?.state) ? status : null
-  }, 12000, 'the retried login reaching its own live round')
-  assert.ok(recovered, 'T5: the documented entry point recovers once the fault is gone')
+    const status = flatOf(await rt.localAgentsEndpoint('local-agent-login-status', { route: base }))
+    return ['complete', 'failed', 'cancelled'].includes(status?.state) ? status : null
+  }, 12000, 'the retried login finishing cleanup')
+  assert.equal(recovered.state, 'complete', 'T5: the documented entry point recovers once the fault is gone')
 })
 
 test('T5: cancel and logout issued during the parked invalidation save both wait for the chain — a late event of the old run never pollutes the next round', async (t) => {

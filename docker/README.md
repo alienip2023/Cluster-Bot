@@ -77,7 +77,7 @@ so file ownership stays right.
 
 ## Network
 
-On dsh 0.2.2, the entrypoint passes one concrete address to `--host`.
+The entrypoint passes one concrete address to `--host`.
 The default `DSH_HOST=0.0.0.0` selects the container's own address. Inside a
 container the publish rule is the real boundary, and the trust fence below
 still applies. The UI checks the `Host` header of every `/api` request:
@@ -186,8 +186,7 @@ The packed plugin stays at `/opt/ds-bot/ds-bot.tgz` for later dependency
 installs. `/tmp/ds-bot.tgz` links to it for profiles created by older images.
 A manual dependency install can therefore pick up the plugin bundled in the
 current image; restarting alone does not update the persisted profile.
-The image is built and tested with dsh `0.2.2-rc.5`, the version
-DS Bot is verified with. The entrypoint translates the default wildcard setting
+The image defaults to DSH `0.3.0-rc.4`. The template uses pnpm 11.28.5 and prebuilt Koffi binaries. The entrypoint translates the default wildcard setting
 to the concrete container address this release requires. A `DSH_VERSION` build
 arg exists, but other releases are untested.
 
