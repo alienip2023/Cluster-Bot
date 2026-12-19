@@ -18,6 +18,20 @@ export function resolveSandbox(mode) {
   throw Object.assign(new Error('Choose a supported permission mode'), { code: 'bot/invalid' })
 }
 
+// Newer app-servers return the effective policy alongside the thread. A
+// malformed explicit policy must never fall through to an older nested one.
+function verifySandbox(reply, mode) {
+  if (mode === undefined) return
+  const policy = Object.hasOwn(reply ?? {}, 'sandbox') ? reply.sandbox : reply?.thread?.sandbox
+  const actual = typeof policy === 'string' ? policy : policy?.type
+  const expected = mode.replace(/-([a-z])/g, (_, letter) => letter.toUpperCase())
+  if (actual === mode || actual === expected) return
+  const reason = typeof actual === 'string' && actual
+    ? 'Codex did not apply the requested sandbox'
+    : 'Codex did not return its resolved sandbox'
+  throw Object.assign(new Error(reason), { code: 'bot/sandbox-unverified' })
+}
+
 function teamMcpConfig(mcp) {
   if (mcp === undefined) return {}
   // Codex loads ~/.codex/.env after spawning, overriding inherited proxy settings.
@@ -462,11 +476,16 @@ export class CodexEngine {
       try {
         // thread/resume takes the same params, plus the thread id. The instructions it
         // was started with stay: they are not sent again here.
-        await peer.request('thread/resume', { threadId: thread.threadId, ...params }, { timeout: 30_000 })
+        const reply = await peer.request('thread/resume', { threadId: thread.threadId, ...params }, { timeout: 30_000 })
+        verifySandbox(reply, mode)
         thread.cwd = cwd
         thread.resumed = true
         return thread
-      } catch {
+      } catch (error) {
+        if (error?.code === 'bot/sandbox-unverified') {
+          this.threads.delete(dshSessionId)
+          throw error
+        }
         thread.awaitingFirstPrompt = false
         thread.lastTotal = undefined
         thread.threadId = undefined
@@ -479,6 +498,7 @@ export class CodexEngine {
     }
     const resolvedInstructions = typeof instructions === 'function' ? instructions() : instructions
     const reply = await peer.request('thread/start', { ...params, ...(resolvedInstructions ? { developerInstructions: resolvedInstructions } : {}), ...(ephemeral ? { ephemeral: true } : {}) }, { timeout: 120_000 })
+    verifySandbox(reply, mode)
     thread.threadId = reply?.thread?.id ?? reply?.threadId
     thread.cwd = cwd
     thread.resumed = false
@@ -505,6 +525,7 @@ export class CodexEngine {
     }
     try {
       const reply = await peer.request('thread/fork', params, { timeout: 60_000 })
+      verifySandbox(reply, mode)
       const forkedId = reply?.thread?.id ?? reply?.threadId
       if (typeof forkedId !== 'string' || forkedId === '') return undefined
       this.forkSupported = true

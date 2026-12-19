@@ -108,7 +108,7 @@ function tailscaleHint(probe, probing) {
 }
 
 // The phone app ships with each DS Bot release, as the release's Android APK.
-const APP_DOWNLOAD = 'https://github.com/Fei-Craft/DS-Bot/releases/latest'
+const APP_DOWNLOAD = 'https://github.com/alienip2023/Cluster-Bot/releases/latest'
 
 // Settings → Connect → Phone: official/custom relay, Tailscale mesh, or SSH tunnel.
 export function PhonePage({ roster, actions, Section, Row }) {
@@ -650,7 +650,7 @@ export function PhonePage({ roster, actions, Section, Row }) {
       ? h('div', { className: 'bt-phone-pair' },
         h(QrCode, { text: phone.pairing.uri }),
         h('div', { className: 'bt-phone-pair-copy' },
-          h('span', null, t('Scan this code with the DS Bot app on your phone.')),
+          h('span', null, t('Scan this code with the Cluster-Bot app on your phone.')),
           h('span', { className: 'bt-set-hint' }, t('The code works once. It stops working in {count} min.', { count: minutesLeft(phone.pairing.expiresAt) })),
           phone.server ? h('span', { className: 'bt-set-hint bt-phone-via' }, serverHost(phone.server)) : null,
           browserUrl !== null

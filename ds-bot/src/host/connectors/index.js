@@ -163,6 +163,7 @@ export function install(rt) {
   const gateway = async () => {
     gateways.gw ??= createGateway({
       credential: upstreamOf,
+      guardToolReplay: true,
       readOnly: id => state.connectors?.[id]?.readOnly === true,
       onUnauthorized: id => refreshConnector(id),
       sessionRecovery: id => {
@@ -652,10 +653,10 @@ export function install(rt) {
         ok: !failed,
         title: failed
           ? (lang === 'zh' ? '未完成登录' : 'Sign-in not completed')
-          : (lang === 'zh' ? '已登录 DS Bot' : 'Signed in'),
+          : (lang === 'zh' ? '已登录 Cluster-Bot' : 'Signed in'),
         body: lang === 'zh'
-          ? '你可以关闭此标签页并返回 DS Bot。'
-          : 'You can close this tab and return to DS Bot.',
+          ? '你可以关闭此标签页并返回 Cluster-Bot。'
+          : 'You can close this tab and return to Cluster-Bot.',
         lang,
         closeConnection: true,
       })

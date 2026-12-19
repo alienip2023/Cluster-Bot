@@ -193,7 +193,7 @@ export function createBrowserChannel({ now = Date.now, waitMs = WAIT_MS, staleMs
 
   function dispose() {
     for (const client of clients.values()) client.end?.()
-    for (const id of [...pending.keys()]) settle(id, { error: 'DS Bot stopped before the page was read.' })
+    for (const id of [...pending.keys()]) settle(id, { error: 'Cluster-Bot stopped before the page was read.' })
     clients.clear()
     holds.clear()
   }
@@ -279,7 +279,7 @@ export function pageText(page, { from = 0, size = TEXT_PAGE, itemsMax = ITEMS_MA
   return lines.join('\n')
 }
 
-export const NO_BROWSER = 'Your browser panel is not open. It exists only in the desktop apps (DSH Desktop and DS Bot): ask the user to click your name at the top of your chat, open the browser from there, and load the page.'
+export const NO_BROWSER = 'Your browser panel is not open. It exists only in the desktop apps (DSH Desktop and Cluster-Bot): ask the user to click your name at the top of your chat, open the browser from there, and load the page.'
 export const NO_READABLE_PAGE = 'The desktop app is connected, but your browser panel has no readable page yet: it may not be open, still loading, or showing a blank tab. Open a page with open_browser, or ask the user to load one.'
 
 /** The only addresses `open_browser` may open: credential-free http(s), never a metadata service. */

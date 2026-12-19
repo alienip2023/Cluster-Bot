@@ -967,8 +967,8 @@ test('pinned DSH client UI packages satisfy the sessionStatus, PendingQuestion, 
   const questionTypes = harnessPkg('dsh-client-ui-user-questions', 'lib/types/client/contract/slots.d.ts')
   const inputTypes = harnessPkg('dsh-client-ui-conversation', 'lib/types/client/contract/input.d.ts')
 
-  // SessionStatus exposes the single highest-precedence pendingInteraction.
-  assert.match(sessionTypes, /readonly pendingInteraction: SessionPendingInteraction \| undefined;/)
+  // DSH 0.3 splits the pending map out of SessionStatus; host-service merges it.
+  assert.match(sessionTypes, /readonly pendingInteractions: HostObservable<ReadonlyMap<SessionId, SessionPendingInteraction>>;/)
   assert.match(sessionTypes, /readonly key: string;/)
   assert.match(sessionTypes, /readonly kind: string;/)
 

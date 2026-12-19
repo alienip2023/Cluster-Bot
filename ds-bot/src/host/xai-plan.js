@@ -943,7 +943,7 @@ export function install(rt, { env = process.env, fetchFn, sleepFn } = {}) {
           403,
           false,
           zh ? '无法验证本次登录' : 'Sign-in could not be verified',
-          zh ? '请返回 DS Bot 重新发起登录。' : 'Return to DS Bot and try signing in again.',
+          zh ? '请返回 Cluster-Bot 重新发起登录。' : 'Return to Cluster-Bot and try signing in again.',
         )
         return
       }
@@ -960,7 +960,7 @@ export function install(rt, { env = process.env, fetchFn, sleepFn } = {}) {
           400,
           false,
           zh ? '登录请求无效' : 'Invalid sign-in request',
-          zh ? '请返回 DS Bot 重新发起登录。' : 'Return to DS Bot and try signing in again.',
+          zh ? '请返回 Cluster-Bot 重新发起登录。' : 'Return to Cluster-Bot and try signing in again.',
         )
         return
       }
@@ -975,7 +975,7 @@ export function install(rt, { env = process.env, fetchFn, sleepFn } = {}) {
           400,
           false,
           zh ? '无法验证本次登录' : 'Sign-in could not be verified',
-          zh ? '请返回 DS Bot 重新发起登录。' : 'Return to DS Bot and try signing in again.',
+          zh ? '请返回 Cluster-Bot 重新发起登录。' : 'Return to Cluster-Bot and try signing in again.',
         )
         return
       }
@@ -989,7 +989,7 @@ export function install(rt, { env = process.env, fetchFn, sleepFn } = {}) {
           200,
           false,
           zh ? '已取消 SpaceXSI 登录' : 'SpaceXSI sign-in canceled',
-          zh ? '你可以关闭此标签页并返回 DS Bot。' : 'You can close this tab and return to DS Bot.',
+          zh ? '你可以关闭此标签页并返回 Cluster-Bot。' : 'You can close this tab and return to Cluster-Bot.',
         )
         return
       }
@@ -1003,7 +1003,7 @@ export function install(rt, { env = process.env, fetchFn, sleepFn } = {}) {
           400,
           false,
           zh ? 'SpaceXSI 登录失败' : 'SpaceXSI sign-in failed',
-          zh ? '请返回 DS Bot 重试。' : 'Return to DS Bot and try again.',
+          zh ? '请返回 Cluster-Bot 重试。' : 'Return to Cluster-Bot and try again.',
         )
         return
       }
@@ -1013,7 +1013,7 @@ export function install(rt, { env = process.env, fetchFn, sleepFn } = {}) {
           200,
           true,
           zh ? '已登录 SpaceXSI' : 'Signed in to SpaceXSI',
-          zh ? '你可以关闭此标签页并返回 DS Bot。' : 'You can close this tab and return to DS Bot.',
+          zh ? '你可以关闭此标签页并返回 Cluster-Bot。' : 'You can close this tab and return to Cluster-Bot.',
         )
       } catch (error) {
         if (!error?.alreadyExchanging) {
@@ -1026,7 +1026,7 @@ export function install(rt, { env = process.env, fetchFn, sleepFn } = {}) {
           error?.alreadyExchanging ? 409 : 400,
           false,
           zh ? 'SpaceXSI 登录失败' : 'SpaceXSI sign-in failed',
-          zh ? '请返回 DS Bot 重试。' : 'Return to DS Bot and try again.',
+          zh ? '请返回 Cluster-Bot 重试。' : 'Return to Cluster-Bot and try again.',
         )
       }
     })

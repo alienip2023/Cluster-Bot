@@ -2,9 +2,12 @@
  * Engine surface consumed by LocalAgentAdapter. Optional capabilities are
  * called only when present. Session handles and payloads are provider-specific.
  * @typedef {Object} ProviderAdapter
+ * @property {(session: Object) => void} [abortSession] Abort outstanding work before closing.
  * @property {(session: Object) => boolean} [canSteer] Check whether the current turn can accept input.
  * @property {(session: Object) => void | Promise<unknown>} [cancel] Interrupt the current turn.
  * @property {() => Promise<void>} [close] Close the engine.
+ * @property {(claimed: Object) => Promise<boolean>} [closeClaimedSession] Unload an attached session.
+ * @property {(sessionId: string, options: Object) => Promise<unknown>} [closeRetainedSession] Release a retained session.
  * @property {(session: Object) => Promise<void>} [closeSession] Close one engine session.
  * @property {(session: Object) => boolean} [compact] Request context compaction.
  * @property {(session: Object) => Object[] | undefined} [discoveredModels] Models the CLI reported while opening a session.
@@ -16,7 +19,10 @@
  * @property {(options: Object) => Promise<Object[]>} listModels List CLI models.
  * @property {(sessionId: string, options: Object) => Promise<Object>} open Open or resume a session.
  * @property {(session: Object, blocks: Object[], options: Object) => Promise<unknown>} prompt Start a turn.
+ * @property {(sessionId: string, claimed: Object, mcp: Object, options: Object) => unknown} [reRetainMcp] Return an attached MCP handle.
+ * @property {(sessionId: string, session: Object, mcp: Object, options: Object) => unknown} [retainMcp] Retain MCP for a later resume.
  * @property {(session: Object, input: string | Object[]) => Promise<unknown>} [steer] Send input to a running turn.
+ * @property {(session: Object) => boolean} [steerDropsInput] Check whether steering would lose the input.
  * @property {(session?: Object) => boolean} [supportsImages] Check image support for the engine or a session.
  * @property {(session: Object) => boolean} [toolRunning] Check whether a live tool call is still running.
  */
@@ -25,9 +31,12 @@ export const PROVIDER_ADAPTER_REQUIRED_METHODS = Object.freeze(['listModels', 'o
 
 // Keep the supported surface independent of which methods every engine must implement.
 const supportedMethods = [
+  'abortSession',
   'canSteer',
   'cancel',
   'close',
+  'closeClaimedSession',
+  'closeRetainedSession',
   'closeSession',
   'compact',
   'discoveredModels',
@@ -39,7 +48,10 @@ const supportedMethods = [
   'listModels',
   'open',
   'prompt',
+  'reRetainMcp',
+  'retainMcp',
   'steer',
+  'steerDropsInput',
   'supportsImages',
   'toolRunning',
 ]

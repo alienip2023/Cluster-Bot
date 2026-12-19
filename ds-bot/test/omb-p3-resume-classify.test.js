@@ -1,23 +1,13 @@
 import assert from 'node:assert/strict'
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test from 'node:test'
-import { classifyResume, install, mayReplay, resumeTurn } from '../src/host/resume.js'
+import { classifyResumeFailure as classifyResume, mayReplay } from '../src/host/local-agents/resume-safety.js'
+import { install } from '../src/host/coordination.js'
 import { fakeContext } from './fake-ctx.js'
 
 const rejected = { attempted: true, rejected: true, promptSubmitted: false, producedOutput: false }
-
-function runtime() {
-  const delivered = []
-  const rt = {
-    botOf: id => ({ id }),
-    selfOf: () => 'a',
-    isBotSession: () => true,
-    deliver: async args => { delivered.push(args) },
-  }
-  return { rt, delivered }
-}
 
 test('CLASS-AFTER', () => {
   for (const record of [{ ...rejected, producedOutput: true }, { ...rejected, promptSubmitted: true }]) {
@@ -41,71 +31,57 @@ test('CLASS-UNKNOWN', () => {
   }
 })
 
-test('REPLAY-SKIP', async () => {
-  const { rt, delivered } = runtime()
-  const cls = await resumeTurn(rt, 'chat-a', { botId: 'a', producedOutput: true })
-  assert.equal(delivered.length, 0)
-  assert.equal(cls, 'after-accept')
-})
-
-test('REPLAY-ONCE', async () => {
-  const { rt, delivered } = runtime()
-  const record = { botId: 'a', ...rejected }
-  assert.equal(await resumeTurn(rt, 'chat-a', record), 'before-accept')
-  assert.equal(delivered.length, 1)
-  assert.equal(await resumeTurn(rt, 'chat-a', record), 'unknown')
-  assert.equal(delivered.length, 1)
-})
-
-function installRuntime(t) {
-  const { rt, delivered } = runtime()
+// DSH checkpoints live in SQLite. Admission requires explicit negative
+// evidence, not just a prompt error or an interrupted turn/end.
+function checkpoint(t, record, tail = []) {
   const ctx = fakeContext()
-  const home = mkdtempSync(join(tmpdir(), 'ds-bot-resume-classify-'))
+  const home = mkdtempSync(join(tmpdir(), 'cluster-resume-class-'))
+  const rt = {
+    ctx, home, state: { bots: { a: { id: 'a' } } }, hasLoaded: () => true,
+    botOf: id => ({ id }), chatOf: () => 'chat-a', readOnly: () => undefined,
+  }
+  install(rt)
+  rt.readSessionEvidence = async () => ({
+    status: 'ok', persisted: true,
+    events: [{ type: 'turn/start', data: { turn: 1 } }, ...tail],
+  })
   t.after(async () => {
     await ctx.dispose()
     rmSync(home, { recursive: true, force: true })
   })
-  Object.assign(rt, {
-    ctx, home,
-    readOnly: () => undefined,
-    load: async () => {},
-    groupOwners: new Map(),
-    chatOwners: new Map([['chat-a', 'a']]),
-    live: new Map(),
-    noteFailure: failure => failure,
-  })
-  install(rt)
-  const emit = type => ctx.listeners.get('session/event')[0]({ id: 'chat-a' }, { type })
-  const readRecord = async () => {
-    await ctx.dispose()
-    return JSON.parse(readFileSync(join(home, 'inflight.json'), 'utf8')).turns['chat-a']
-  }
-  return { rt, delivered, emit, readRecord }
+  rt.coordination.upsertTurn('chat-a', { botId: 'a', turn: 1, since: 1, ...record })
+  return rt.coordination
 }
 
-test('INSTALL-BEFORE', async t => {
-  const { rt, delivered, emit, readRecord } = installRuntime(t)
-  emit('turn/start')
-  const failure = { source: 'prompt', sessionId: 'chat-a' }
-  assert.equal(rt.noteFailure(failure), failure)
-  const record = await readRecord()
-  assert.equal(record.attempted, true)
-  assert.equal(record.rejected, true)
-  assert.equal(classifyResume(record), 'before-accept')
-  assert.equal(await resumeTurn(rt, 'chat-a', record), 'before-accept')
-  assert.equal(delivered.length, 1)
-  assert.equal(await resumeTurn(rt, 'chat-a', record), 'unknown')
-  assert.equal(delivered.length, 1)
+test('REPLAY-SKIP: no replay after output or submission', async t => {
+  const journal = checkpoint(t, { ...rejected, producedOutput: true, promptSubmitted: true })
+  const recover = t.mock.fn(() => true)
+  await journal.reconcileReceipts(recover)
+  assert.equal(recover.mock.callCount(), 0)
 })
 
-test('INSTALL-AFTER', async t => {
-  const { rt, emit, readRecord } = installRuntime(t)
-  emit('turn/start')
-  emit('tool/call')
-  rt.noteFailure({ source: 'prompt', sessionId: 'chat-a' })
-  const record = await readRecord()
-  assert.equal(record.promptSubmitted, true)
-  assert.equal(record.attempted, undefined)
-  assert.equal(record.rejected, undefined)
-  assert.equal(classifyResume(record), 'after-accept')
+test('REPLAY-ONCE: only a successful admission retires the checkpoint', async t => {
+  const journal = checkpoint(t, rejected)
+  const recover = t.mock.fn(() => true)
+  await journal.reconcileReceipts(recover)
+  await journal.reconcileReceipts(recover)
+  assert.equal(recover.mock.callCount(), 1)
+  assert.equal(recover.mock.calls[0].arguments[1].exchangeId, 'resume:chat-a:1')
+  assert.equal(journal.loadInitialState().turns['chat-a'], undefined)
+})
+
+test('INSTALL-BEFORE: retain a rejected pre-submit checkpoint if admission fails', async t => {
+  const journal = checkpoint(t, rejected)
+  const recover = t.mock.fn(() => false)
+  await journal.reconcileReceipts(recover)
+  assert.equal(recover.mock.callCount(), 1)
+  assert.equal(classifyResume(journal.loadInitialState().turns['chat-a']), 'before-accept')
+})
+
+test('INSTALL-AFTER: an unfinished tool call supersedes stale rejection evidence', async t => {
+  const journal = checkpoint(t, rejected, [{ type: 'tool/call', data: { callId: 'open' } }])
+  const recover = t.mock.fn(() => true)
+  await journal.reconcileReceipts(recover)
+  assert.equal(recover.mock.callCount(), 0)
+  assert.equal(journal.loadInitialState().turns['chat-a'].turn, 1)
 })

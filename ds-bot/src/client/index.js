@@ -149,6 +149,11 @@ export function apply(ctx) {
     }
     const fiber = ctx.inject(['locale'], (scope) => {
       scope.effect(() => {
+        if (offInitial && scope.locale === initialLocale) {
+          const off = offInitial
+          offInitial = null
+          return off
+        }
         releaseInitial()
         return installLocale(scope.locale)
       }, 'ds-bot: interface copy')

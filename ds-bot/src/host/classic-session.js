@@ -1,4 +1,4 @@
-import { serviceOf } from './services.js'
+import { readSessionEvents, serviceOf } from './services.js'
 
 const PAGE_MESSAGES = 100
 const REPLAY_BATCH_EVENTS = 1024
@@ -18,7 +18,7 @@ export function requireClassicSession(rt, sessionId) {
     throw error('bot/invalid', 'A Session id is needed')
   }
   if (rt.agentOf?.(sessionId) === undefined) {
-    throw error('bot/refused', 'This read is available only for DS Bot Classic sessions')
+    throw error('bot/refused', 'This read is available only for Cluster-Bot Classic sessions')
   }
 }
 
@@ -37,7 +37,7 @@ async function pageJournal(controller, sessionId, beforeSeq, signal) {
   let size = 0
   for (;;) {
     signal.throwIfAborted()
-    const page = await controller.events({
+    const page = await readSessionEvents(controller, {
       address: { kind: 'session', sessionId },
       maxMessages: PAGE_MESSAGES,
       ...(beforeSeq === undefined ? {} : { beforeSeq }),
@@ -81,7 +81,7 @@ function replayBatchBytes(events, start, end, signal) {
 function observationEvents(observation, beforeSeq, signal) {
   const { header, cursor } = observation
   if (header?.cwd === undefined) throw error('bot/not-found', 'This Classic session is no longer available')
-  if (header.origin === 'subagent') throw error('bot/refused', 'This read is available only for DS Bot Classic sessions')
+  if (header.origin === 'subagent') throw error('bot/refused', 'This read is available only for Cluster-Bot Classic sessions')
   const events = observation.events
   if (!Number.isSafeInteger(cursor) || events.length !== cursor + 1) throw traceUnavailable()
   const end = Math.min(beforeSeq ?? events.length, events.length)

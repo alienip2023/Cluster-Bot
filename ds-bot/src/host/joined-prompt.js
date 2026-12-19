@@ -1,3 +1,4 @@
+import { joinedPromptTasksOf } from './services.js'
 // joined-prompt.js — Bot Home takeover of the page's input box (S2-4 contract).
 //
 // A joined (remote) Bot's page is its local mirror Session, and the page's composer sends
@@ -154,7 +155,7 @@ export function install(rt) {
   installCancel(rt, controller)
   installRunning(rt, controller, joinedBotOfSession)
   if (typeof controller?.prompt !== 'function') return
-  rt.joinedPromptTasks = new Set()
+  joinedPromptTasksOf(rt)
 
   wrapControllerMethod(ctx, controller, 'prompt', original => async function (request, ...rest) {
     const bot = joinedBotOfSession(rt, request?.sessionId)

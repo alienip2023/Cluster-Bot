@@ -518,7 +518,7 @@ export function profileEnvFor(baseRoute, profileDir, extraEnv = {}, { platform =
 }
 
 export function defaultProfileDir(home, baseRoute, profileId) {
-  if (typeof home !== 'string' || home.trim() === '') throw new Error('DS Bot home directory is required for default profile paths')
+  if (typeof home !== 'string' || home.trim() === '') throw new Error('Cluster-Bot home directory is required for default profile paths')
   const base = ENGINES[baseRoute]
   if (base === undefined) throw new Error(`Unknown built-in local agent: ${baseRoute}`)
   if (!isValidProfileId(profileId)) throw new Error('Invalid profile ID')

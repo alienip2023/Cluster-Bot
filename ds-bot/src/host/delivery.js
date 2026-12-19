@@ -600,12 +600,21 @@ export function install(rt) {
     if (refused) {
       if (!ANSWER_ROLES.has(role) && classify(role) !== 'control' && typeof rt.handleJoinedTurn === 'function') {
         await writeBook()
+        // The work link journals its own handoffs. For direct, unlinked
+        // requests keep the original exchange until the node accepts it.
+        const journal = role === 'request' && !roomId && !coordWorkId && !state?.works?.[exchangeId]?.remote
+          ? rt.coordination : undefined
+        if (journal && !(journal.upsertDelivery(sessionId ?? rt.chatOf(toId), { ...args, exchangeId }) > 0)) {
+          throw Object.assign(new Error('The node request could not be recorded'), { code: 'bot/delivery-not-recorded', delivered: false })
+        }
         // joinedAsync remains accepted for older callers; only wait:true opts out of deferral.
         const outcome = await rt.handleJoinedTurn({ fromId, toId, text, role, exchangeId, replyTo, work, ...(roomId ? { roomId, roomName: rt.roomOf?.(roomId)?.name } : {}), defer: wait !== true, ...(joinedAsync ? { joinedAsync: true } : {}), ...(stopped === true ? { stopped: true } : {}) })
         // The node has the request (an offline node or a refused dispatch answers `{ ok: false }` and
         // stays unmarked). The pair's view shows a message once it is marked: with no Session here to
         // take it up, this is the only place the request can be.
-        if (book !== undefined && !(outcome !== null && typeof outcome === 'object' && outcome.ok === false)) {
+        const accepted = outcome === exchangeId || outcome?.ok === true
+        if (accepted) journal?.removeDelivery(exchangeId)
+        if (book !== undefined && accepted) {
           rt.ledger.append(book, { event: 'delivered', id: exchangeId, sessionId: sessionId ?? rt.chatOf(toId), time: Date.now(), ...(typeof work === 'string' && work !== '' ? { work } : {}) })
           await rt.ledger.written(book).catch(() => {})
         }
@@ -784,7 +793,10 @@ export function install(rt) {
     // Not while the Session has no system head yet: DSH writes it inside the Session's first turn and needs it first on the
     // timeline, so a message written ahead of it leaves a Session that cannot be opened again. Such a message goes in
     // with the first turn instead.
-    const visible = shouldEnqueue === undefined && classify(role) === 'visible' && !EXCHANGE_ROLES.has(role) && !TASK_ROLES.has(role) && !RESULT_ROLES.has(role) && typeof agent.session?.append === 'function'
+    // A room relay must keep its original role and userOriginated flag.
+    // A synthetic user append plus empty wake would reset recovery guards
+    // for automated forwards and split the content from its receipt.
+    const visible = role !== 'room' && shouldEnqueue === undefined && classify(role) === 'visible' && !EXCHANGE_ROLES.has(role) && !TASK_ROLES.has(role) && !RESULT_ROLES.has(role) && typeof agent.session?.append === 'function'
       && hasSystemHead(agent.session)
     if (visible) {
       // The chat projector renders user sources verbatim; relay sources show only an
@@ -821,7 +833,7 @@ export function install(rt) {
         try {
           // Bot relays do not trigger the user-only interruption path.
           const task = role === 'request' && steer ? rt.taskBySession?.(targetSessionId)?.task : undefined
-          const samePair = task?.origin === 'bot-work' && task.workFor?.botId === fromId && task.workFor?.part === rt.partKeyOf?.(fromPart)
+          const samePair = task?.origin === 'bot-work' && task.workFor?.botId === fromId && (task.workFor?.part ?? 'main') === (fromPart ?? 'main')
           if (inline && canJoin() && typeof currentAgent.steer === 'function') currentAgent.steer(message, { idempotencyKey: idemKey })
           else if (steer && !mainRequest && (role !== 'request' || samePair || !isBusyAgent(currentAgent, targetSessionId))) currentAgent.steer(message, { idempotencyKey: idemKey })
           else currentAgent.followup(message, { idempotencyKey: idemKey })
@@ -831,7 +843,8 @@ export function install(rt) {
         rt.notePendingDelivery?.(targetSessionId, { exchangeId, transferId: resolvedTransferId, role, work, askWork, replyTo, ...(taskId ? { taskId } : {}) })
       }
       try {
-        await ctx.sessions.flush(currentAgent.session)
+        const flushed = await ctx.sessions.flush(currentAgent.session)
+        if (requireDurable && !flushed) throw new Error('The accepted delivery could not be persisted')
         if (book !== undefined) await markDelivered()
         clearDurableDelivery()
       } catch (error) {
@@ -879,6 +892,11 @@ export function install(rt) {
         if (queuedDeliveries.get(key) === sent) queuedDeliveries.delete(key)
       }
       let outcome
+      let waiting = false
+      const leaveQueue = () => {
+        if (waiting) rt.forgetDelivery?.(exchangeId)
+        waiting = false
+      }
       try {
         outcome = await rt.sendThreadTurn({
           botId: full?.botId ?? bot?.id, threadId, sessionId: targetSessionId, kind: 'dispatch', preview: text,
@@ -886,9 +904,11 @@ export function install(rt) {
           onCancel: () => {
             clearQueued()
             clearDurableDelivery()
+            leaveQueue()
             reject(Object.assign(new Error('the delivery was withdrawn before it went out'), { delivered: false }))
           },
           run: async () => {
+            leaveQueue()
             try { await run(); resolve() } catch (error) { reject(error); throw error } finally { clearQueued() }
           },
         })
@@ -897,6 +917,12 @@ export function install(rt) {
         throw error
       } finally {
         if (outcome?.queued !== true) clearQueued()
+      }
+      // A durable request is already waiting even before the serial gate
+      // admits it into DSH. Expose it to unread/restart checks in that window.
+      if (requireDurable && mainRequest && outcome?.queued === true && queuedDeliveries.get(key) === sent) {
+        waiting = true
+        rt.notePendingDelivery?.(targetSessionId, { exchangeId, role, text, work })
       }
       if (untilSent && outcome?.queued === true) await sent
     } else {

@@ -197,6 +197,66 @@ test('coordination.sqlite replays a committed task_report obligation without inf
   assert.equal(host2.rt.coordination.listPendingObligations().length, 0)
 })
 
+test('a v2 report with an existing DSH receipt is settled without another wake', async t => {
+  const base = tempBase('ds-bot-coord-duplicate-')
+  const home = join(base, 'bot')
+  mkdirSync(home)
+  const team = seedTeam()
+  team.bots.a.tasks = [{ id: 't', sessionId: 'bg-a', status: 'completed', updatedAt: 2 }]
+  writeFileSync(join(home, 'state.json'), JSON.stringify(team))
+  const dsh = await mountRealDsh(t, base)
+  const fg = await dsh.create('dm-a')
+  const source = { kind: SOURCE_KIND, role: 'task-report', exchangeId: 'task-report:t', taskId: 't' }
+  fg.followup(createUserMessage({ content: [{ type: 'text', text: 'Done' }], source }))
+  await fg.whenIdle()
+  assert.equal(await dsh.root.sessions.flush(fg.session), true)
+  const before = dsh.calls.length
+  const { rt } = attachRuntime(t, dsh, home, base)
+  await rt.load()
+  const obligation = {
+    id: source.exchangeId, kind: 'task_report', ownerId: 't', botId: 'a',
+    address: { foreground: true }, deliveryId: source.exchangeId,
+    payload: { ...source, toId: 'a', text: 'Done' },
+  }
+  assert.ok(rt.coordination.commitTaskTerminal({ taskId: 't', obligation }))
+  await rt.adoptLiveWork({ lazy: true })
+  await sleepUntil(() => !rt.coordination.hasPendingObligation(source.exchangeId))
+  await fg.whenIdle()
+  assert.equal(dsh.calls.length, before)
+  assert.equal(fg.session.snapshotEvents().filter(e => e.type === 'user/message' && e.data.source?.exchangeId === source.exchangeId).length, 1)
+})
+
+test('a v2 task report stays pending when an earlier part cannot be verified', async t => {
+  const base = tempBase('ds-bot-coord-incomplete-')
+  const home = join(base, 'bot')
+  mkdirSync(home)
+  const team = seedTeam()
+  team.bots.a.tasks = [{ id: 't', sessionId: 'bg-a', from: 'missing', status: 'completed', updatedAt: 2 }]
+  writeFileSync(join(home, 'state.json'), JSON.stringify(team))
+  const dsh = await mountRealDsh(t, base)
+  await dsh.create('dm-a')
+  const { rt } = attachRuntime(t, dsh, home, base)
+  await rt.load()
+  const checked = Promise.withResolvers()
+  const read = rt.readSessionEvidence
+  rt.readSessionEvidence = async sid => {
+    if (sid !== 'missing') return read(sid)
+    checked.resolve()
+    return { status: 'error' }
+  }
+  const send = t.mock.method(rt, 'deliver')
+  const id = 'task-report:t'
+  assert.ok(rt.coordination.commitTaskTerminal({ taskId: 't', obligation: {
+    id, kind: 'task_report', botId: 'a', address: { foreground: true },
+    payload: { role: 'task-report', taskId: 't', exchangeId: id, toId: 'a', text: 'Done' },
+  } }))
+  await rt.adoptLiveWork({ lazy: true })
+  await checked.promise
+  await delay(0)
+  assert.equal(send.mock.callCount(), 0)
+  assert.ok(rt.coordination.hasPendingObligation(id))
+})
+
 test('coordination.sqlite cold-evidence verification prevents double consumption and redundant resume', async (t) => {
   const base = tempBase('ds-bot-coord-evidence-')
   const home = join(base, 'bot')
@@ -1209,7 +1269,8 @@ test('incomplete SQLite schema does not crash startup and completes initializati
   const host = attachRuntime(t, dsh, home, base)
   assert.equal(host.rt.coordination.hadInitialReadFailure(), true, 'incomplete schema must trigger initialReadFailed instead of throwing during install')
   await host.rt.load()
-  assert.equal(host.rt.coordination.recoverAfterLock(), true, 'recoverAfterLock must complete schema initialization once lock is held')
+  await host.rt.adoptLiveWork()
+  assert.equal(host.rt.coordination.recoverAfterLock(), false, 'startup must already have completed the schema after acquiring the lock')
   assert.equal(host.rt.coordination.hadInitialReadFailure(), false)
   // All tables are now present and writable.
   host.rt.coordination.upsertTurn('dm-a', { botId: 'a', turn: 1, since: 100 })

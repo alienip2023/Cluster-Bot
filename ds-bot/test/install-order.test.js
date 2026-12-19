@@ -80,6 +80,7 @@ function makeInstallRt(bot) {
     pastOwners: new Map(),
     roomOf: () => undefined,
     sessionOfRoom: () => undefined,
+    phoneServe: () => {},
     ensureCapabilities: async () => {},
     warn: () => {},
     load: async () => {},

@@ -4,7 +4,7 @@
 
 const SCOPE_META = Object.freeze({
   openid: {
-    label: 'Verify your DS Bot account',
+    label: 'Verify your Cluster-Bot account',
     icon: '<svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 1.75 13 3.7v4.1c0 3.1-2.1 5.45-5 6.45-2.9-1-5-3.35-5-6.45V3.7L8 1.75Z"/><path d="m5.8 8.1 1.5 1.5 3-3.1"/></svg>',
   },
   profile: {
@@ -124,7 +124,7 @@ function pageShell(title, bodyHtml, footerHtml = '', { lang = 'en', extraHead = 
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">${extraHead ? `\n  ${extraHead}` : ''}
   <link rel="icon" type="image/svg+xml" href="/dsbot-icon.svg">
-  <title>${escapeHtml(title)} — DS Bot Account</title>
+  <title>${escapeHtml(title)} — Cluster-Bot Account</title>
   <style>
     :root {
       color-scheme: light dark;
@@ -582,8 +582,8 @@ function renderHandoffBrandMark({ size = 48, badge = null, hero = false, interac
       ? `<span class="mark-badge mark-badge-err" aria-hidden="true"><svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M4.5 4.5 11.5 11.5M11.5 4.5 4.5 11.5"/></svg></span>`
       : ''
   const cls = `mark-wrap${hero ? ' mark-wrap-hero' : ''}${hero && interactive ? ' mark-wrap-interactive' : ''}`
-  const attrs = hero && interactive ? ' id="dsb-whale" role="button" tabindex="-1" aria-label="DS Bot"' : ''
-  const svgA11y = hero && interactive ? ' aria-hidden="true"' : ' role="img" aria-label="DS Bot"'
+  const attrs = hero && interactive ? ' id="dsb-whale" role="button" tabindex="-1" aria-label="Cluster-Bot"' : ''
+  const svgA11y = hero && interactive ? ' aria-hidden="true"' : ' role="img" aria-label="Cluster-Bot"'
   const eyesGroupAttr = hero && interactive ? ' id="dsb-eyes"' : ''
   const tiltAttr = hero && interactive ? ' id="dsb-whale-tilt"' : ''
   return `<div class="${cls}"${attrs} style="width:${size}px;height:${size}px">
@@ -1102,7 +1102,7 @@ function handoffPageShell(title, bodyHtml, { lang = 'en', centered = false, show
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <link rel="icon" type="image/svg+xml" href="/dsbot-icon.svg">
-  <title>${escapeHtml(title)} — DS Bot</title>
+  <title>${escapeHtml(title)} — Cluster-Bot</title>
   <style>
     :root {
       color-scheme: light dark;
@@ -1559,7 +1559,7 @@ function handoffPageShell(title, bodyHtml, { lang = 'en', centered = false, show
 <body>
   ${safeNonce ? '<canvas id="dsb-fx" class="fx-canvas" aria-hidden="true"></canvas>' : ''}
   <main class="stage${centered ? ' stage-center' : ''}"${okState ? ' data-ok="1"' : ''}>
-    ${showBrandRow ? `<div class="brand-row">${renderHandoffBrandMark({ size: 26 })}<span>DS Bot</span></div>` : ''}
+    ${showBrandRow ? `<div class="brand-row">${renderHandoffBrandMark({ size: 26 })}<span>Cluster-Bot</span></div>` : ''}
     ${bodyHtml}
   </main>
   ${safeNonce ? `<script nonce="${safeNonce}">${HANDOFF_INTERACTIVE_SCRIPT}</script>` : ''}
@@ -1588,7 +1588,7 @@ export function renderProviderChooserPage({ client, redirectHost, scopes, provid
   const body = `
     <div class="hero">
       <div class="brand-row">${renderBrandMark(56)}</div>
-      <h1>Sign in to DS Bot</h1>
+      <h1>Sign in to Cluster-Bot</h1>
       <p class="sub">Continue to <strong>${escapeHtml(client.name)}</strong></p>
       <span class="host-pill">${escapeHtml(redirectHost)}</span>
     </div>
@@ -1602,12 +1602,12 @@ export function renderProviderChooserPage({ client, redirectHost, scopes, provid
       <button class="cancel-btn" type="submit" name="decision" value="deny">Cancel</button>
     </form>
   `
-  const footer = `<p class="outer-note">${LOCK_ICON}<span>DS Bot Account</span></p>`
+  const footer = `<p class="outer-note">${LOCK_ICON}<span>Cluster-Bot Account</span></p>`
   return pageShell('Sign in', body, footer)
 }
 
 export function renderConsentPage({ client, redirectHost, scopes, user, txId, csrfToken }) {
-  const displayName = user.displayName || 'DS Bot User'
+  const displayName = user.displayName || 'Cluster-Bot User'
   const secondary = user.email || (user.providers?.length ? `Signed in with ${user.providers.join(', ')}` : user.id)
   const avatarHtml = user.avatarUrl
     ? `<img class="avatar" src="${escapeHtml(user.avatarUrl)}" alt="">`
@@ -1622,7 +1622,7 @@ export function renderConsentPage({ client, redirectHost, scopes, user, txId, cs
         <div class="app-badge" aria-hidden="true">${escapeHtml(appInitial)}</div>
       </div>
       <h1>Authorize ${escapeHtml(client.name)}</h1>
-      <p class="sub">Wants to access your DS Bot account</p>
+      <p class="sub">Wants to access your Cluster-Bot account</p>
       <span class="host-pill">${escapeHtml(redirectHost)}</span>
     </div>
     <form method="POST" action="/oauth2/authorize">
@@ -1661,7 +1661,7 @@ export function renderErrorPage({ title = 'Authorization error', message, code, 
       ${code ? `<span class="err-code">${escapeHtml(code)}</span>` : ''}
     </div>
   `
-  const footer = `<p class="outer-note">${LOCK_ICON}<span>DS Bot Account</span></p>`
+  const footer = `<p class="outer-note">${LOCK_ICON}<span>Cluster-Bot Account</span></p>`
   return pageShell(title, body, footer, { lang })
 }
 
@@ -1699,14 +1699,14 @@ export function renderMobileHandoffPage({ ok, targetUrl, allowedRedirectUri = ''
     const sub = zh
       ? (localizedProvider ? `已通过 <strong>${escapeHtml(localizedProvider)}</strong> 验证` : '身份验证已通过')
       : (localizedProvider ? `Signed in with <strong>${escapeHtml(localizedProvider)}</strong>` : 'Your account is verified')
-    const openLabel = zh ? '打开 DS Bot' : 'Open DS Bot'
+    const openLabel = zh ? '打开 Cluster-Bot' : 'Open Cluster-Bot'
     const fallbackTitle = zh ? '无法跳转？鸿蒙 / 卓易通手动完成' : "Didn't open? Copy callback link"
     const fallbackHint = zh
-      ? '复制后切回 DS Bot 粘贴即可'
-      : 'Copy and paste back into DS Bot.'
+      ? '复制后切回 Cluster-Bot 粘贴即可'
+      : 'Copy and paste back into Cluster-Bot.'
     const copyLabel = zh ? '复制链接' : 'Copy link'
     const copiedLabel = zh ? '已复制 ✓' : 'Copied ✓'
-    const copyAria = zh ? 'DS Bot 登录回调链接' : 'DS Bot sign-in callback link'
+    const copyAria = zh ? 'Cluster-Bot 登录回调链接' : 'Cluster-Bot sign-in callback link'
     const footer = zh
       ? '一次性链接，2 分钟内有效，仅限本机使用。'
       : 'One-time link · expires in 2 minutes · only works on this device.'
@@ -1737,11 +1737,11 @@ export function renderMobileHandoffPage({ ok, targetUrl, allowedRedirectUri = ''
       ? (zh ? '登录已过期' : 'Sign-in expired')
       : (zh ? '登录失败' : 'Sign-in failed')
   const message = errorCode === 'access_denied'
-    ? (zh ? '已取消本次授权，可返回 DS Bot 重试。' : 'Authorization was cancelled. Return to DS Bot to try again.')
+    ? (zh ? '已取消本次授权，可返回 Cluster-Bot 重试。' : 'Authorization was cancelled. Return to Cluster-Bot to try again.')
     : errorCode === 'expired_state'
-      ? (zh ? '本次登录已过期，请返回 DS Bot 重新发起。' : 'This sign-in session expired. Return to DS Bot and try again.')
-      : (zh ? '未能完成登录，请返回 DS Bot 重试。' : 'Could not complete sign-in. Return to DS Bot and try again.')
-  const returnLabel = zh ? '返回 DS Bot' : 'Return to DS Bot'
+      ? (zh ? '本次登录已过期，请返回 Cluster-Bot 重新发起。' : 'This sign-in session expired. Return to Cluster-Bot and try again.')
+      : (zh ? '未能完成登录，请返回 Cluster-Bot 重试。' : 'Could not complete sign-in. Return to Cluster-Bot and try again.')
+  const returnLabel = zh ? '返回 Cluster-Bot' : 'Return to Cluster-Bot'
   const body = `
     <div class="mark-hero">${renderHandoffBrandMark({ size: 76, badge: 'err', hero: true, interactive })}</div>
     <h1>${escapeHtml(title)}</h1>
@@ -1763,14 +1763,14 @@ export function renderDeviceConfirmPage({ providerLabel, deviceLabel, txId, csrf
     : ''
   const heading = zh ? '在其他设备上登录' : 'Sign in to another device'
   const sub = zh
-    ? `输入 DS Bot 上显示的确认码，继续使用 <strong>${escapeHtml(localizedProvider)}</strong> 登录。`
-    : `Enter the confirmation code shown in DS Bot to continue signing in with <strong>${escapeHtml(providerLabel)}</strong>.`
+    ? `输入 Cluster-Bot 上显示的确认码，继续使用 <strong>${escapeHtml(localizedProvider)}</strong> 登录。`
+    : `Enter the confirmation code shown in Cluster-Bot to continue signing in with <strong>${escapeHtml(providerLabel)}</strong>.`
   const codeLabel = zh ? '确认码' : 'Confirmation code'
   const continueLabel = zh ? `使用 ${localizedProvider} 继续` : `Continue with ${providerLabel}`
   const cancelLabel = zh ? '取消' : 'Cancel'
   const footNote = zh
-    ? '请只输入你本人 DS Bot 屏幕上显示的确认码，切勿批准他人发起的登录请求。'
-    : 'Only enter a code shown on your own DS Bot screen. Never approve a sign-in requested by someone else.'
+    ? '请只输入你本人 Cluster-Bot 屏幕上显示的确认码，切勿批准他人发起的登录请求。'
+    : 'Only enter a code shown on your own Cluster-Bot screen. Never approve a sign-in requested by someone else.'
   const body = `
     <div class="hero">
       <div class="brand-row">${renderBrandMark(56)}</div>
@@ -1791,7 +1791,7 @@ export function renderDeviceConfirmPage({ providerLabel, deviceLabel, txId, csrf
     </form>
     <p class="footer-note">${escapeHtml(footNote)}</p>
   `
-  const footer = `<p class="outer-note">${LOCK_ICON}<span>DS Bot Account</span></p>`
+  const footer = `<p class="outer-note">${LOCK_ICON}<span>Cluster-Bot Account</span></p>`
   return pageShell(zh ? '确认登录' : 'Confirm sign-in', body, footer, { lang })
 }
 
@@ -1813,7 +1813,7 @@ export function renderDeviceRedirectPage({ providerLabel, authorizeUrl, lang = '
     </div>
     <a class="btn btn-primary" href="${safeUrl}">${escapeHtml(cta)}</a>
   `
-  const footer = `<p class="outer-note">${LOCK_ICON}<span>DS Bot Account</span></p>`
+  const footer = `<p class="outer-note">${LOCK_ICON}<span>Cluster-Bot Account</span></p>`
   return pageShell(title, body, footer, {
     lang,
     extraHead: `<meta http-equiv="refresh" content="0;url=${safeUrl}">`,

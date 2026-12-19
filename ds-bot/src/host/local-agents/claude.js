@@ -59,6 +59,16 @@ export class ClaudeEngine {
     this.noDisallowedTools = false
     this.forkSupported = undefined
     this.sessions = new Map()
+    this.closingChildren = new Set()
+  }
+
+  retire(child) {
+    if (child?.pid && child.exitCode === null && child.signalCode === null) {
+      const closed = new Promise(resolve => child.once('close', resolve))
+      this.closingChildren.add(closed)
+      void closed.then(() => this.closingChildren.delete(closed))
+    }
+    terminateChild(child)
   }
 
   // A live process holds its own event queue; the adapter drains it.
@@ -131,6 +141,7 @@ export class ClaudeEngine {
   async close() {
     for (const session of this.sessions.values()) session.kill()
     this.sessions.clear()
+    await Promise.all(this.closingChildren)
   }
 }
 
@@ -548,7 +559,7 @@ class ClaudeSession {
         const blocks = event.message?.content ?? []
         if (topLevel) {
           const text = blocks.filter(block => block.type === 'text').map(block => block.text ?? '').join('').trim()
-          if (text !== '') this.turnSawFinalText = true
+          if (text !== '') this.lastAssistantText = text
         }
         let teamTools
         for (const block of blocks) {
@@ -582,7 +593,7 @@ class ClaudeSession {
             sawToolResult = true
             this.cancelResultTimer()
             if (typeof block.tool_use_id === 'string') this.pendingToolUses.delete(block.tool_use_id)
-            this.turnSawFinalText = false
+            this.lastAssistantText = undefined
             this.awaitingToolResult = false
             this.messageHasToolUse = false
             this.messageStopReason = null
@@ -670,6 +681,15 @@ class ClaudeSession {
       }
       case 'result':
         this.cancelResultTimer()
+        // Interrupt results belong to the cancelled prompt, never to the
+        // next drain. Unblock waitForCancel only after consuming the result.
+        if (this.cancelledPrompts > 0) {
+          this.resetTurnState()
+          this.settledTurn = true
+          this.pendingPermissions.clear()
+          this.settleCancel({ reset: true })
+          break
+        }
         // A structured resume refusal may arrive before any prompt is written.
         if (this.resumeId !== undefined && !this.initialized && !this.settledTurn
           && event.is_error === true && event.num_turns === 0 && !this.resumeState.producedOutput) {
@@ -693,8 +713,13 @@ class ClaudeSession {
         const succeeded = event.is_error !== true && (event.subtype === 'success' || event.subtype === undefined)
         // Some CLI runs carry the answer only in the terminal result envelope.
         const terminalText = typeof event.result === 'string' ? event.result.trim() : ''
-        if (succeeded && terminalText !== '' && !this.turnSawFinalText) {
-          this.emit({ type: 'text', text: event.result })
+        // A progress message before the result is not the final answer.
+        // Some CLIs instead echo a prefix (e.g. "ok" after "ok: ...").
+        const previous = this.lastAssistantText
+        if (succeeded && terminalText !== '' && !previous?.startsWith(terminalText)) {
+          const text = !previous ? event.result
+            : terminalText.startsWith(previous) ? terminalText.slice(previous.length) : '\n' + event.result
+          this.emit({ type: 'text', text })
         }
         this.resetTurnState()
         this.pendingPrompts -= 1
@@ -843,7 +868,7 @@ class ClaudeSession {
     this.messageStopped = false
     this.turnSawStreamEvent = false
     this.turnHasAssistantOutput = false
-    this.turnSawFinalText = false
+    this.lastAssistantText = undefined
     this.turnUsage = undefined
   }
 
@@ -920,7 +945,7 @@ class ClaudeSession {
       for (const resolve of this.idWaiters.splice(0)) resolve(this.cliSessionId)
       const child = this.child
       this.child = undefined
-      terminateChild(child)
+      this.engine.retire(child)
     }
     this.emit({ type: 'done', reason: 'stop', usage })
   }
@@ -1043,7 +1068,7 @@ class ClaudeSession {
     this.cleanupSystemFile()
     const child = this.child
     this.child = undefined
-    terminateChild(child)
+    this.engine.retire(child)
   }
 }
 

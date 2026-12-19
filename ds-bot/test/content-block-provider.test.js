@@ -60,7 +60,7 @@ test('local CLI policy refusals report input blocks without matching ordinary CL
     { message: 'Context length exceeded. The request was rejected by the content filter.' },
     ...[401, 402, 403, 413, 429, 500].map(status => ({ status, message: 'This request was blocked by the safety system.' })),
   ]) {
-    assert.equal(normalizeFailureCode(local(error)), 'LOCAL_AGENT_ERROR', JSON.stringify(error))
+    assert.equal(normalizeFailureCode(local(error)), error.status === 429 ? 'RATE_LIMIT' : 'LOCAL_AGENT_ERROR', JSON.stringify(error))
     assert.equal(isContentModerationFailure(local(error)), false)
   }
   for (const status of [503, 529]) {

@@ -220,19 +220,25 @@ export function install(rt) {
   const usedByOthers = (name, botId) => capabilityUsedByOthers({ bots: state.bots, library: library() }, name, botId)
   const editBlocker = (item, botId) => capabilityEditBlocker({ isMain: id => rt.isMain(id), bots: state.bots, library: library() }, item, botId)
   // A creator that is not a Main Bot could otherwise rewrite what a Main Bot runs.
-  const editCheck = (item, botId, verb) => {
+  const editCheck = (item, botId, verb, { allowShared = false } = {}) => {
     const blocker = editBlocker(item, botId)
     if (blocker === 'creator') throw new Error(`Only ${item.createdBy ? 'its creator or a Main Bot' : 'a Main Bot'} can ${verb} ${item.name}.`)
-    if (blocker === 'shared') throw new Error(`Another Bot uses ${item.name}, so only a Main Bot can ${verb} it.`)
+    if (blocker === 'shared' && !allowShared) throw new Error(`Another Bot uses ${item.name}, so only a Main Bot can ${verb} it.`)
   }
-  const buildItemInput = (body, { botId, ui }) => {
+  const buildItemInput = (body, { botId, ui, learnedBase }) => {
     const name = validateCapabilityName(body.name)
     const kind = body.kind
     if (!['mcp', 'skill', 'pack'].includes(kind)) throw new Error('Choose an MCP server, skill, or pack.')
-    if (builtinOnly(name)) throw new Error(`${name} is a built-in DS Bot capability and cannot be changed. Save a copy under another name.`)
+    if (builtinOnly(name)) throw new Error(`${name} is a built-in Cluster-Bot capability and cannot be changed. Save a copy under another name.`)
     const items = ensureLibrary()
     const previous = own(items, name)
     if (previous?.sharedFrom) throw new Error('Imported skills are changed or withdrawn on their source host.')
+    // Approval covers sharing the proposed skill with other local Bots, not
+    // replacing a newer revision or editing as a Main Bot after losing the role.
+    if (learnedBase !== undefined) {
+      if (previous !== learnedBase) throw new Error(`${name} changed since this was proposed`)
+      editCheck(previous, botId, 'change', { allowShared: ui === true })
+    }
     if (previous && !ui) editCheck(previous, botId, 'change')
     if (previous && previous.kind !== kind) throw new Error('A capability cannot change its kind. Delete it and save a new one.')
     const now = Date.now()
@@ -442,7 +448,7 @@ export function install(rt) {
   const capabilityDelete = async (name, { botId, ui } = {}) => serializeMutation(async () => {
     await rt.load()
     writeCheck()
-    if (builtinOnly(String(name ?? ''))) throw new Error(`${name} is a built-in DS Bot capability and cannot be deleted. Detach it from a Bot instead.`)
+    if (builtinOnly(String(name ?? ''))) throw new Error(`${name} is a built-in Cluster-Bot capability and cannot be deleted. Detach it from a Bot instead.`)
     const items = ensureLibrary()
     const item = own(items, String(name ?? ''))
     if (!item) throw new Error(`No capability named ${name}.`)

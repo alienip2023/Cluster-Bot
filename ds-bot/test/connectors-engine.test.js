@@ -1736,20 +1736,19 @@ test('an expired remote MCP session transparently re-initializes in the gateway 
   const tools = new Map()
   const ready = new Map()
   let unregisterCount = 0
+  const { Context } = await import('@deepseek-ai/cordis')
+  const host = new Context()
+  t.after(() => host.fiber.dispose())
+  host.provide('tools', {
+    register(tool) {
+      tools.set(tool.name, tool)
+      return () => { unregisterCount++; tools.delete(tool.name) }
+    },
+  })
   ctx.plugin = (mounted, config) => {
-    const disposers = []
-    const fiber = { uid: 1 }
-    const child = {
-      root: ctx, fiber, get() {}, logger: ctx.logger, on() {}, inject() {},
-      effect(fn) { disposers.push(fn()) },
-      tools: { register(tool) { tools.set(tool.name, tool); return () => { unregisterCount++; tools.delete(tool.name) } } },
-    }
-    const startup = mounted.apply(child, mounted.Config(config))
-    ready.set(config.serverName, startup)
-    return {
-      await: () => startup,
-      async dispose() { fiber.uid = null; for (const dispose of disposers.reverse()) await dispose() },
-    }
+    const fiber = host.plugin(mounted, config)
+    ready.set(config.serverName, fiber)
+    return fiber
   }
   const sessions = new Map()
   const calls = []
@@ -2389,7 +2388,7 @@ test('163 and 126 presets send the IMAP ID identity', () => {
   for (const domain of ['163.com', '126.com']) {
     const options = imapOptions({ address: `${'me'}@${domain}`, imap: { host: `imap.${domain}`, port: 993, secure: true } }, { password: 'x' })
     assert.deepEqual(options.id, IMAP_ID)
-    assert.equal(options.id.vendor, 'DS Bot')
+    assert.equal(options.id.vendor, 'Cluster-Bot')
   }
 })
 

@@ -1042,6 +1042,12 @@ test('IM runtime forwards captionless video and notifies Bot when >20MB Telegram
           type: 'user/message',
           data: { content: request.content, source: { kind: 'user', rpcId: request.requestId } },
         })
+        for (const listener of ctx.listeners.get('session/event') ?? []) {
+          if (listener.length < 2) continue
+          const session = agentOf(request.sessionId).session
+          listener(session, { type: 'turn/start', data: { turn: prompts.length } })
+          listener(session, { type: 'turn/end', data: { turn: prompts.length, reason: { kind: 'completed' } } })
+        }
         return { ok: true }
       },
       resolveAgent: async sessionId => ({ agent: agentOf(sessionId) }),

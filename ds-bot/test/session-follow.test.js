@@ -26,7 +26,7 @@ const TEAM = {
   questions: {},
 }
 
-function start({ follow, page, team = TEAM, services = {}, vault } = {}) {
+function start({ follow, page, sessionFollowOpeningTimeoutMs, team = TEAM, services = {}, vault } = {}) {
   const home = mkdtempSync(join(tmpdir(), 'ds-bot-follow-'))
   writeFileSync(join(home, 'state.json'), JSON.stringify(team))
   if (vault !== undefined) writeFileSync(join(home, 'secrets.json'), JSON.stringify(vault), { mode: 0o600 })
@@ -49,7 +49,7 @@ function start({ follow, page, team = TEAM, services = {}, vault } = {}) {
     routes[options.path] = options
     return register(options)
   }
-  apply(ctx, { home })
+  apply(ctx, { home, sessionFollowOpeningTimeoutMs })
   const call = async (endpoint, payload) => {
     const response = await routes['/api/bot'].fetch(new Request('http://localhost/api/bot', { method: 'POST', body: JSON.stringify({ endpoint, payload }) }))
     return response.json()
@@ -611,6 +611,22 @@ test('a request that names no Session, or a bad size, is refused before DSH is a
   assert.equal(asked.follow.length, 0)
 })
 
+
+for (const phase of ['snapshot', 'gap']) {
+  test(`a stalled opening ${phase} releases the session stream even if the host ignores cancellation`, { timeout: 2000 }, async t => {
+    const hang = () => new Promise(() => {})
+    const follow = async function* () {
+      if (phase === 'snapshot') await hang()
+      yield { type: 'snapshot', records: [], cursor: 5 }
+    }
+    const { open, asked, stop } = start({ follow, page: hang, sessionFollowOpeningTimeoutMs: 50 })
+    t.after(stop)
+    const result = await events(await open('id=session-main&after=1'))
+    assert.deepEqual(result.map(frame => frame.event), ['error'])
+    assert.equal(result[0].data.code, 'bot/unavailable')
+    assert.equal(asked.follow[0].signal.aborted, true)
+  })
+}
 
 test('a reconnect fills a gap wider than the opening before the opening and live frames', async (t) => {
   const logEvents = Array.from({ length: 22 }, (_, seq) => ({ type: 'event', seq, time: seq, data: {} }))

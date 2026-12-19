@@ -171,12 +171,12 @@ test('a joined turn is in the book before it goes out', async () => {
       written: async () => { events.push('written') },
     },
     botOf: (id) => (id === shadow.id ? shadow : id === sender.id ? sender : undefined),
-    handleJoinedTurn() { events.push('joined'); return 'routed' },
+    handleJoinedTurn({ exchangeId }) { events.push('joined'); return exchangeId },
     chatOf() { return 'chat' },
     hideBotUnusedTools() {},
   }
   installDelivery(rt)
-  assert.equal(await rt.deliver({ fromId: 'local', toId: shadow.id, text: 'go', role: 'request', exchangeId: 'ex-9' }), 'routed')
+  assert.equal(await rt.deliver({ fromId: 'local', toId: shadow.id, text: 'go', role: 'request', exchangeId: 'ex-9' }), 'ex-9')
   // The record is written and flushed before the turn leaves this machine.
   // Then, once the node has it, the request is marked delivered (the pair's view shows it from then on).
   assert.deepEqual(events, [`book:${book}`, 'written', 'joined', `book:${book}`, 'written'])

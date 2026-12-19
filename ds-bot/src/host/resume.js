@@ -3,8 +3,11 @@
 // Replaces the legacy `inflight.json` dual-file persistence and backward event-log guessing.
 // Holds `state.lock` (RW) before running migration or reconciliation; read-only windows never
 // write to SQLite and never kick the scheduler.
+import { randomUUID } from 'node:crypto'
 import { existsSync, readFileSync, renameSync } from 'node:fs'
 import { join } from 'node:path'
+import { isDeepStrictEqual } from 'node:util'
+import { canReadSessionEvents } from './services.js'
 import { eventMatchesReceipt, receiptKeyOf } from './coordination.js'
 import { HISTORY_PAGES_MAX, HISTORY_SCAN_PAGES, HISTORY_TIMEOUT_MS, isWorkTool, SOURCE_KIND, STEER_CUT } from './constants.js'
 import { textOf } from './text.js'
@@ -216,11 +219,17 @@ function linkedTurnsOf(events, workIds, sessionId) {
   return latest
 }
 
-const readJsonSafe = (filePath) => {
+function readInflight(filePath, rt) {
+  // I/O errors are retryable, not evidence of a malformed snapshot.
+  const bytes = readFileSync(filePath, 'utf8')
   try {
-    return JSON.parse(readFileSync(filePath, 'utf8'))
-  } catch {
-    return undefined
+    const value = JSON.parse(bytes)
+    if (value && typeof value === 'object' && !Array.isArray(value)) return value
+  } catch { /* preserve the invalid bytes for diagnosis */ }
+  if (rt) {
+    if (rt.readOnly?.() === undefined) renameSync(filePath, `${filePath}.corrupt-${randomUUID()}`)
+    rt.noteFailure?.({ level: 'warn', source: 'resume', code: 'INVALID_INFLIGHT',
+      text: 'The legacy recovery snapshot is invalid. It was preserved and no messages were replayed from it.' })
   }
 }
 
@@ -241,6 +250,7 @@ export function install(rt) {
   let disposed = false
   let legacyTurnRecords = {}
   const legacyStoppedRequests = new Map()
+  let recoveringJournal
   let recoveringLinkedWorks
   let legacyResumesRecovered = false
   rt.ctx?.effect?.(() => () => { disposed = true }, 'ds-bot: resume lifecycle')
@@ -507,7 +517,7 @@ export function install(rt) {
     // scan never looks at already-done works again. Such entries are reconciled here —
     // the delegation can never produce or re-send anything anymore, so the ledger gets
     // its missing delivered mark instead of disagreeing with reality on every boot.
-    for (const work of coordDb.listWorks({ limit: null })) {
+    for (const work of coordDb.listWorks({ legacyHandoffs: true, limit: null })) {
       if (work.meta?.migratedFrom !== 'state.works') continue
       const legacyId = work.meta?.legacyWorkId
       if (typeof legacyId !== 'string' || legacyId === '') continue
@@ -624,22 +634,30 @@ export function install(rt) {
       .sort((a, b) => depthOf(b.workId) - depthOf(a.workId))
     let dropped = 0
     for (const work of ordered) {
-      if (dropEmptyShell(coordDb, work)) dropped += 1
+      if (dropEmptyShell(coordDb, work)) {
+        dropped += 1
+        const id = work.meta?.legacyWorkId
+        if (id && rt.state?.works?.[id] && !legacyTurnRecords[rt.chatOf?.(rt.state.works[id].to)]) rt.dropWork?.(id)
+      }
     }
     return dropped
   }
 
-  function migrateLegacyToCoordDb() {
+  function migrateLegacyToCoordDb(journalGeneration = rt.coordination?.currentGen?.()) {
     if (migratedLegacy || disposed) return false
     if (rt.readOnly?.() !== undefined) return false
     const coordDb = rt.coordDb
     if (!coordDb || coordDb.readonly || coordDb.isClosed()) return false
 
-    const inflight = existsSync(inflightPath) ? readJsonSafe(inflightPath) : undefined
-    const archivedInflight = inflight === undefined && existsSync(migratedInflightPath)
-      ? readJsonSafe(migratedInflightPath)
+    const hadMirror = existsSync(inflightPath)
+    const mirror = hadMirror ? readInflight(inflightPath, rt) : undefined
+    // A stamped mirror can predate a committed SQLite write, even after a hot rollback.
+    const inflight = Number.isFinite(mirror?._coordGen) && mirror._coordGen < journalGeneration ? undefined : mirror
+    const archivedInflight = !hadMirror && existsSync(migratedInflightPath)
+      ? readInflight(migratedInflightPath)
       : undefined
-    const recoverySnapshot = inflight ?? archivedInflight
+    const recoverySnapshot = inflight ?? (Number.isFinite(archivedInflight?._coordGen) && archivedInflight._coordGen < journalGeneration
+      ? undefined : archivedInflight)
     const turns = recoverySnapshot?.turns
     legacyTurnRecords = turns !== null && typeof turns === 'object' && !Array.isArray(turns) ? turns : {}
     for (const [sessionId, entries] of Object.entries(recoverySnapshot?.queued ?? {})) {
@@ -663,12 +681,52 @@ export function install(rt) {
     // Legacy `api-runs.json` is migrated exclusively by `api/runs.js:migrateLegacyApiRuns()`
     // during `rt.reconcileApiRuns()` so full `idempotency`, `output`, `error`, `taskId`,
     // and `group` target fields are preserved without stub rows shadowing them.
+    // One owner per handoff. A pending legacy batch, an existing DSH
+    // inbox item or a missing recipient already covered by abandonWork
+    // must not also create a scheduler call and a second result.
+    const externallyOwned = new Set()
+    // An interrupted direct request has its own acceptance checkpoint. Do
+    // not also reconstruct a scheduler call for the same exchange.
+    const primary = new Map(Object.entries(legacyTurnRecords)
+      .filter(([, t]) => t?.trigger?.role === 'request')
+      .map(([sid, t]) => [t.trigger.exchangeId, { sid, sender: t.trigger.senderSessionId }]))
+    const legacy = rt.state?.works ?? {}
+    const agents = rt.ctx?.get?.('agents')
+    for (const [id, work] of Object.entries(legacy)) {
+      if (!work || work.link || work.remote) continue
+      const missing = work.room ? !rt.roomOf?.(work.room) : work.to && !rt.botOf?.(work.to)
+      // A subagent's result is delivered by its original settlement listener;
+      // a missing/unknown child session is not an instruction to run its parent.
+      if ((work.child && legacy[work.parent]?.open?.includes(id))
+        || (missing && (legacy[work.parent]?.open?.includes(id) || (!work.parent && work.from)))) {
+        externallyOwned.add(id)
+        if (work.parent) externallyOwned.add(work.parent)
+      }
+      if (work.results?.some(result => result.resume === true && result.abandoned)) externallyOwned.add(id)
+      if (!work.to || work.parent || work.room || work.open?.length || work.results?.length) continue
+      const checkpoint = primary.get(id)
+      if (checkpoint && !work.toSession && work.goal && (work.state ?? 'open') === 'open'
+        && checkpoint.sid === rt.chatOf?.(work.to) && checkpoint.sender === work.from) externallyOwned.add(id)
+      const inbox = agents?.get?.(work.toSession ?? rt.chatOf?.(work.to))?.inbox
+      const matches = msg => msg.source?.role === 'request' && msg.source.exchangeId === id
+        && msg.source.senderSessionId === work.from && !msg.source.coordWorkId
+      if (inbox?.nextTurn?.some(matches) || inbox?.nextStep?.some(matches)) externallyOwned.add(id)
+    }
     coordDb.importLegacyState({
+      externallyOwned,
       state: rt.state,
       inflight,
       hasDeliveredReply: (from, to, id) => rt.deliveredReplyOf?.(from, to, id) !== undefined,
     })
 
+    // A delivered reply suppresses import; retire its empty compatibility
+    // row too, otherwise the Bot still appears to be waiting in the UI.
+    for (const [id, work] of Object.entries(legacy)) {
+      if (!work?.from || !work.to || work.link || work.remote || work.parent || work.ref || work.goal
+        || work.open?.length || work.results?.length || work.held || work.paused || work.worked
+        || (work.state ?? 'open') !== 'open' || externallyOwned.has(id)) continue
+      if (!coordDb.getWork(`handoff:${id}`) && rt.deliveredReplyOf?.(work.to, work.from, id)) rt.dropWork?.(id)
+    }
     if (existsSync(inflightPath)) {
       try {
         renameSync(inflightPath, `${inflightPath}.migrated`)
@@ -888,10 +946,43 @@ export function install(rt) {
 
   // The composer sends through DSH directly, so it has no delivery key in SQLite.
   // Keep only a Session/turn pointer, and verify the original input in DSH after a crash.
+  // Standalone room invitations and old peer relays have no scheduler
+  // claim. Checkpoint identity only (never the prompt or IM destination).
+  const relayTurns = new Map()
+  const offRelayApproval = rt.onApproval?.((kind, entry) => {
+    if (kind !== 'open' || disposed || rt.readOnly?.() !== undefined) return
+    const record = relayTurns.get(entry.sessionId)
+    if (!record || rt.isPrivacyApproval?.(entry.id)) return
+    record.approval = approvalOfWait({ meta: entry }, value => rt.redactSecrets?.(value) ?? value)
+    rt.coordination.upsertTurn(entry.sessionId, record)
+  })
+  rt.ctx?.effect?.(() => () => offRelayApproval?.(), 'Cluster-Bot: relay approvals')
   const pendingForegroundInputs = new Set()
   rt.ctx?.on?.('session/event', (session, event) => {
-    if (disposed || typeof rt.ctx.sessionController?.page !== 'function' || rt.readOnly?.() !== undefined) return
+    if (disposed || !canReadSessionEvents(rt.ctx.sessionController) || rt.readOnly?.() !== undefined) return
     const sessionId = session?.id
+    const source = event.data?.source
+    const relay = event.type === 'user/message' && source?.kind === SOURCE_KIND && source.exchangeId
+      && !source.coordWorkId && !source.work && !source.batchKey && !source.ledgerDispatchSeqs
+      && ((source.role === 'room' && (source.userOriginated || source.resumed))
+        || (source.role === 'request' && source.senderSessionId))
+    const active = relayTurns.get(sessionId)
+    if (relay && !active) {
+      const owner = rt.groupOwners?.get(sessionId)
+      const botId = source.role === 'room' ? owner?.botId : rt.chatOwners?.get(sessionId)
+      const turn = rt.live?.get(sessionId)?.turn
+      if (botId && Number.isInteger(turn) && (source.role !== 'room' || source.roomId === owner.roomId)) {
+        const record = {
+          botId, turn, roomId: owner?.roomId, resumed: source.resumed === true, standaloneRelay: true,
+          trigger: { role: source.role, exchangeId: source.exchangeId, senderSessionId: source.senderSessionId },
+        }
+        relayTurns.set(sessionId, record)
+        rt.coordination?.upsertTurn(sessionId, record)
+      }
+    } else if (active && event.type === 'turn/end' && (event.data?.turn ?? active.turn) === active.turn) {
+      relayTurns.delete(sessionId)
+      if (!shutdownReason(event.data?.reason)) rt.coordination?.upsertTurn(sessionId, undefined)
+    }
     const starting = event.type === 'turn/start' && pendingForegroundInputs.delete(sessionId)
     const opened = event.type === 'user/message' && isForegroundInput(event.data?.source)
     const ended = event.type === 'turn/end' && !shutdownReason(event.data?.reason)
@@ -918,7 +1009,7 @@ export function install(rt) {
 
   async function foregroundRecoveries(coordDb) {
     const recoveries = []
-    if (typeof rt.ctx?.sessionController?.page !== 'function' || typeof rt.eventsBackwards !== 'function') return recoveries
+    if (!canReadSessionEvents(rt.ctx?.sessionController) || typeof rt.eventsBackwards !== 'function') return recoveries
     for (const bot of Object.values(rt.state?.bots ?? {})) {
       if (disposed || coordDb.isClosed() || rt.readOnly?.() !== undefined) break
       const tracked = coordDb.getForegroundWork(bot.id)?.meta?.directTurn
@@ -961,6 +1052,178 @@ export function install(rt) {
     return recoveries
   }
 
+  // Apply terminal facts before importing state.json into the scheduler. An
+  // obligation remains the durable outbox until DSH confirms admission.
+  async function restoreTerminalMarkers() {
+    const journal = rt.coordination
+    if (!journal?.dbPath || !existsSync(journal.dbPath)) return
+    const obligations = journal.listPendingObligations()
+    for (const { kind, ownerId, snapshot, updatedAt: markerTime } of journal.listTerminalMarkers()) {
+      if (disposed || rt.readOnly?.() !== undefined) return
+      if (!snapshot || typeof snapshot !== 'object') continue
+      if (kind === 'api_work') {
+        try { await rt.restoreApiWorkSettlement(ownerId, snapshot) } catch (error) {
+          rt.warn?.('ds-bot: could not restore API settlement: %s', error?.message ?? error)
+        }
+        continue
+      }
+      const { botId } = snapshot
+      if (kind === 'task') {
+        const task = rt.botOf(botId)?.tasks?.find(item => item.id === ownerId)
+        if (!task || snapshot.status !== 'completed' || !(snapshot.updatedAt >= task.updatedAt)) continue
+        if (!isActiveTask(task) && task.status !== snapshot.status) continue
+        const exchange = snapshot.handoffExchangeId
+        if (exchange) {
+          const work = rt.state.works?.[exchange]
+          if (task.exchangeId !== exchange || task.origin !== 'bot-handoff' || typeof snapshot.handoffResult !== 'string') continue
+          if (work) {
+            const pending = obligations.find(o => o.kind === 'peer_result' && o.ownerId === ownerId)
+            if (!pending || work.to !== botId || work.from !== pending.botId || pending.payload?.replyTo !== exchange || work.link || work.remote) continue
+            rt.closeWork(exchange, snapshot.handoffBotName ?? rt.botOf(botId).name, snapshot.handoffResult, { worked: snapshot.handoffWorked === true })
+          }
+        }
+        const { status, updatedAt, endedAt, summary } = snapshot
+        Object.assign(task, { status, updatedAt, endedAt, summary })
+      } else if (kind === 'room_report') {
+        const { roomId, sub, reportKey, workResult, imReplyOrigin } = snapshot
+        const room = rt.roomOf(roomId)
+        const watcher = rt.state.roomReports?.[ownerId]
+        const report = obligations.find(o => o.kind === kind && o.ownerId === ownerId)
+        if (!report || !room?.members.includes(botId) || report.botId !== botId || report.payload?.roomId !== roomId
+          || reportKey !== report.payload.replyTo || typeof workResult !== 'string'
+          || (watcher && (watcher.roomId !== roomId || watcher.botId !== botId || watcher.sub !== sub))) continue
+        const child = sub && rt.state.works?.[sub]
+        if (child && (child.room !== roomId || child.from !== botId || child.parent !== report.payload.work)) continue
+        if (watcher) delete rt.state.roomReports[ownerId]
+        if (imReplyOrigin && (!watcher?.fromRoomId || rt.roomOf(watcher.fromRoomId)?.members.includes(botId))) {
+          rt.rememberImReplyOrigin(reportKey, imReplyOrigin)
+        }
+        if (child) rt.closeWork(sub, `Group "${room.name}"`, workResult, { worked: snapshot.worked === true })
+      } else continue
+      await rt.save({ required: true, requireDurable: true })
+      if (!disposed && rt.readOnly?.() === undefined) journal.clearTerminalMarker(kind, ownerId, markerTime)
+    }
+  }
+
+  // Continue a proven interrupted relay in its original conversation only.
+  // The checkpoint is consumed before dispatch: a second crash cannot cause
+  // another send of the same action, even if DSH cannot confirm admission.
+  async function recoverRelay(sid, record, unchanged) {
+    const { botId, roomId, trigger, turn, resumed } = record
+    const bot = rt.botOf(botId)
+    const room = roomId && rt.roomOf(roomId)
+    if (!record.standaloneRelay || !bot || bot.origin === 'peer' || bot.origin === 'joined' || bot.type === 'remote-worker'
+      || !trigger?.exchangeId || !['room', 'request'].includes(trigger.role)
+      || trigger.role === 'room' && (!room?.members?.includes(botId) || room.sessions?.[botId] !== sid)
+      || trigger.role === 'request' && (rt.chatOf(botId) !== sid || !rt.botOf(trigger.senderSessionId))) return
+    const agent = await rt.resolveAgent(sid)
+    if (!agent || agent.status !== 'idle' || rt.live?.get(sid)?.turn !== undefined
+      || agent.inbox?.nextTurn?.length || agent.inbox?.nextStep?.length || !unchanged() || disposed) return
+    const events = agent.session?.snapshotEvents?.()
+    const index = events?.findLastIndex(e => e.type === 'turn/start')
+    if (!(index >= 0) || events[index].data?.turn !== turn) return
+    const tail = events.slice(index + 1)
+    const messages = tail.filter(e => e.type === 'user/message')
+    const input = messages[0]?.data?.source
+    if (messages.length !== 1 || input?.kind !== SOURCE_KIND || input.role !== trigger.role
+      || input.exchangeId !== trigger.exchangeId || input.senderSessionId !== trigger.senderSessionId
+      || input.roomId !== roomId || input.coordWorkId || input.work || input.ledgerDispatchSeqs
+      || !tail.some(e => e.type === 'turn/end' && e.data?.turn === turn && shutdownReason(e.data.reason))
+      || tail.some(e => e.type.startsWith('tool/') || e.type === 'assistant/message')) return
+    // Retain an explicit hold if the process exits between the two writes.
+    const hold = { ...record, unverified: true }
+    if (!rt.coordination.upsertTurn(sid, hold, record)) return
+    if (room) await rt.postToRoom(room, bot, '', { resumed: true, quiet: true, again: resumed })
+    if (disposed || rt.readOnly?.() !== undefined || agent.status !== 'idle') return
+    if (resumed) {
+      if (!relayTurns.has(sid)) rt.coordination.upsertTurn(sid, undefined, hold)
+      return
+    }
+    await rt.deliver({
+      toId: botId, fromId: trigger.senderSessionId, sessionId: sid, role: trigger.role, roomId,
+      exchangeId: trigger.exchangeId, idempotencyKey: `restart:${sid}:${turn}`, resumed: true,
+      text: resumeText(record), note: 'picking up after a restart',
+      stillWanted: () => !disposed && rt.live?.get(sid)?.turn === undefined
+        && (room ? rt.roomOf(roomId)?.sessions?.[botId] === sid : rt.chatOf(botId) === sid),
+      untilSent: true,
+    })
+    if (!relayTurns.has(sid) && !disposed) rt.coordination.upsertTurn(sid, undefined, hold)
+  }
+
+  // Recover only local results, never reroute a request or a group input. A
+  // closed task may return its completed result to its own Bot's foreground.
+  async function recoverDelivery(original, payload, unchanged) {
+    const { toId, role, exchangeId, address, taskId, roomId } = payload
+    const bot = rt.botOf(toId)
+    if (!bot || bot.origin === 'joined' || bot.origin === 'peer' || bot.type === 'remote-worker'
+      || typeof exchangeId !== 'string' || !exchangeId || payload.logicalAddress || payload.coordWorkId
+      || payload.deferred || payload.retried || payload.wake === false || payload.resumed && role !== 'resume') return false
+    const sessionId = rt.chatOf(toId)
+    if (!sessionId || (roomId && !rt.roomOf(roomId)?.members.includes(toId))) return false
+    if (address?.retired || address?.roomId || (address?.taskId && address.foreground)) return false
+    const closed = address?.taskId && bot.tasks?.find(t => t.id === address.taskId
+      && ['completed', 'done', 'failed', 'stopped', 'cancelled'].includes(t.status))
+    if (address && addressedSession(rt, toId, address) !== sessionId && !(closed && ['reply', 'report'].includes(role))) return false
+    const task = role === 'task-report' && bot.tasks?.find(t => t.id === taskId)
+    if (role === 'task-report' && (task?.status !== 'completed' || rt.hasPendingTaskReport(taskId))) return false
+    const targets = new Set([sessionId, ...(bot.segments ?? []).map(part => part.sessionId)].filter(Boolean))
+    if (original && original !== closed?.sessionId && !targets.has(original)) return false
+    if (task?.from) targets.add(task.from)
+    if (closed?.sessionId) targets.add(closed.sessionId)
+    const current = () => !disposed && rt.readOnly?.() === undefined && rt.botOf(toId) === bot
+      && rt.chatOf(toId) === sessionId && unchanged()
+    for (const sid of targets) {
+      const evidence = await rt.readSessionEvidence(sid)
+      if (sid === closed?.sessionId && evidence.status === 'not_found') continue
+      if (!current() || evidence.status !== 'ok' || (!evidence.persisted && evidence.source !== 'live')) return false
+      if (evidence.events.some(event => eventMatchesReceipt(event, payload))) {
+        if (evidence.persisted) return true
+        const session = rt.ctx.get('agents')?.get(sid)?.session
+        return Boolean(session && await rt.ctx.sessions.flush(session))
+      }
+    }
+    const { text, note, fromId, fromName, replyTo, work, files, length, displayLength, resumed } = payload
+    const args = { toId, role, taskId, roomId, sessionId, address: { foreground: true }, note, exchangeId,
+      fromId, fromName, replyTo, work, files, length, displayLength, resumed, recordExchange: false,
+      text: role === 'resume' ? resumeText(payload) : text }
+    if (typeof args.text !== 'string') return false
+    const admitted = () => hasRecoverableDelivery(sessionId, args, { requireAdmission: true })
+    if (!await admitted()) {
+      if (!current()) return false
+      const stillWanted = () => {
+        if (!current()) return false
+        if (role !== 'resume') return true
+        const agent = rt.ctx.get('agents')?.get(sessionId)
+        const events = agent?.session?.snapshotEvents?.()
+        return agent?.status !== 'running' && rt.live?.get(sessionId)?.turn === undefined
+          && events?.findLast(e => e.type === 'turn/start')?.data?.turn === payload.turn
+      }
+      if (!stillWanted()) return false
+      await rt.deliver({ ...args, untilSent: true, stillWanted })
+    }
+    return current() && await admitted()
+  }
+
+  async function recoverReports() {
+    const journal = rt.coordination
+    if (!journal?.dbPath || !existsSync(journal.dbPath)) return
+    const markers = journal.listTerminalMarkers()
+    for (const { id, ownerId, botId, payload, address, deliveryId, updatedAt, kind } of journal.listPendingObligations()) {
+      const role = { task_report: 'task-report', peer_result: 'reply', room_report: 'report' }[kind]
+      if (!role || (address && payload?.address && !isDeepStrictEqual(address, payload.address))
+        || payload?.role !== role || payload.toId !== botId || (deliveryId && deliveryId !== payload.exchangeId)
+        || (role === 'task-report' && payload.taskId !== ownerId)
+        || markers.some(m => m.ownerId === ownerId && m.kind === (kind === 'room_report' ? kind : 'task'))) continue
+      const pending = () => journal.hasPendingObligation(id, updatedAt)
+      try {
+        if (await recoverDelivery(payload.sessionId, { ...payload, address: payload.address ?? address }, pending)
+          && pending()) journal.markObligation(id, 'settled')
+      } catch (error) {
+        rt.warn?.('ds-bot: could not confirm recovered %s: %s', kind, error?.message ?? error)
+      }
+    }
+  }
+
   // Single startup/reload reconciler:
   // 1. Adopts live running DSH agents into `turns.js` UI maps (safe in read-only windows too).
   // 2. When holding `state.lock` (RW): runs idempotent legacy migration, ensures foreground works,
@@ -986,10 +1249,26 @@ export function install(rt) {
       await rt.load()
       if (disposed) return
       rt.refreshCoordDb?.()
+      if (rt.readOnly?.() === undefined) rt.coordination?.recoverAfterLock?.()
       await rt.adoptLiveTurnMaps?.()
       if (disposed) return
 
       if (rt.readOnly?.() !== undefined) return
+      const journal = rt.coordination
+      const hasJournal = journal?.dbPath && existsSync(journal.dbPath)
+      const journalGeneration = hasJournal ? journal.currentGen() : 0
+      if (hasJournal) {
+        await restoreTerminalMarkers()
+        if (disposed || rt.readOnly?.() !== undefined) return
+      }
+      // An occupied foreground thread must not hold up unrelated scheduler recovery.
+      recoveringJournal ??= Promise.allSettled([recoverReports(), rt.coordination?.reconcileReceipts?.(recoverDelivery, recoverRelay)])
+        .then(results => {
+          for (const result of results) {
+            if (result.status === 'rejected') rt.warn?.('ds-bot: legacy journal recovery failed: %s', result.reason?.message ?? result.reason)
+          }
+        })
+        .finally(() => { recoveringJournal = undefined })
       if (lazy && typeof rt.hasExistingCoordDb === 'function' && !rt.hasExistingCoordDb()) {
         const hasLegacyWorkData = Object.keys(rt.state?.works ?? {}).length > 0
           || Object.keys(rt.state?.roomBatches ?? {}).length > 0
@@ -1007,7 +1286,7 @@ export function install(rt) {
       const coordDb = rt.coordDb
       if (disposed || !coordDb || coordDb.readonly || coordDb.isClosed()) return
 
-      migrateLegacyToCoordDb()
+      migrateLegacyToCoordDb(journalGeneration)
       for (const [id, work] of legacyStoppedRequests) {
         if (disposed || coordDb.isClosed() || rt.readOnly?.() !== undefined) return
         if (await rt.stopWorkTurns?.(id, work) === true) legacyStoppedRequests.delete(id)
@@ -1410,9 +1689,14 @@ export function install(rt) {
               workId: work.workId,
               outcome: 'failed',
               force: true,
+              summary: `Work ${work.workRef ?? work.workId} did not complete before DeepSeek Harness restarted. The original session is missing; verify its effects before assigning it again.`,
               error: { code: 'coordination/session_missing', message: `Session for ${work.logicalAddress} is gone after restart` },
             })
-            if (settled.settled) rt.emitWorkSettled?.({ outcome: 'failed', ...settled })
+            if (settled.settled) {
+              const id = work.meta?.legacyWorkId
+              if (id && rt.state?.works?.[id] && !legacyTurnRecords[rt.chatOf?.(rt.state.works[id].to)]) rt.dropWork?.(id)
+              rt.emitWorkSettled?.({ outcome: 'failed', ...settled })
+            }
           }
           continue
         }
@@ -1536,8 +1820,8 @@ export function install(rt) {
       // the previous process is gone so its foreground turn is no longer active; bind to the callee's
       // current chat session atomically so the generic sweep does not fail it as unresolvable.
       try {
-        const pendingBinds = coordDb.listWorks({ limit: null }).filter(w =>
-          w && !['done', 'failed', 'stopped'].includes(w.status) && w.meta?.pendingSessionBind === true && !w.sessionId
+        const pendingBinds = coordDb.listWorks({ activeOnly: true, limit: null }).filter(w =>
+          w.meta?.pendingSessionBind === true && !w.sessionId
         )
         for (const w of pendingBinds) {
           const fallbackSid = rt.resolveLogicalSession?.(w.logicalAddress) ?? rt.chatOf?.(w.botId)
@@ -1605,12 +1889,17 @@ export function install(rt) {
       const agent = typeof agents?.get === 'function' ? agents.get(id) : await rt.resolveAgent(id).catch(() => undefined)
       const matchesInbox = message => eventMatchesReceipt({ type: 'user/message', data: message }, args)
       if (agent?.inbox?.nextStep?.some(matchesInbox) || agent?.inbox?.nextTurn?.some(matchesInbox)) {
-        if (requireAdmission) await rt.ctx.sessions.flush(agent.session)
+        if (requireAdmission && !await rt.ctx.sessions.flush(agent.session)) throw new Error('could not persist delivery after restart')
         return true
       }
       const evidence = await rt.readSessionEvidence(id)
       if (evidence.status === 'error') unreadable = true
-      if (evidence.status === 'ok' && evidence.events.some(event => eventMatchesReceipt(event, args))) return true
+      if (evidence.status === 'ok' && evidence.events.some(event => eventMatchesReceipt(event, args))) {
+        if (requireAdmission && !evidence.persisted && (!agent || !await rt.ctx.sessions.flush(agent.session))) {
+          throw new Error('could not persist delivery after restart')
+        }
+        return true
+      }
     }
     if (unreadable) throw new Error('could not verify delivery after restart')
     return false

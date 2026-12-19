@@ -173,3 +173,11 @@ test('normal-turn-dispatch-preserved', async () => {
   await run(adapter, { sessionId: 's1', messages: [msg('user', 'hello')] })
   assert.equal(counters.liveFor, 1, 'normal-turn-dispatch-preserved: ordinary turn must still dispatch')
 })
+
+test('a real user message at the end of history is not a synthetic instruction', () => {
+  const pending = longText('actual-request')
+  const request = { ...msg('user', pending), source: { kind: 'user' } }
+  const text = digest([...history(40), request])
+  assert.ok(text.endsWith(`user: ${pending}`))
+  assert.ok(bytes(text) <= COMPACTION_FOLD_BUDGET)
+})

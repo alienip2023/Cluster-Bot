@@ -1,3 +1,4 @@
+import { extendCardRoute, mountCardRoutes } from './services.js'
 // steer-ask.js — "ask me first" for a steer sent to a busy Bot (opt-in: prefs.steerAsk).
 //
 // Only a message the user typed in the composer can reach this: the composer's prompt is the one entry
@@ -7,6 +8,7 @@
 // The question is the page's ordinary question card (state.questions), so the page needs nothing new and
 // the phone and IM show it too. It never blocks: the running work goes on, and if nobody answers within a
 // few seconds the message goes the way a plain steer does (joins the running turn).
+import { afterFirstLoad } from './store.js'
 import { randomUUID } from 'node:crypto'
 
 export const STEER_ASK_TIMEOUT_MS = 12_000
@@ -22,6 +24,7 @@ export const STEER_ASK_CHOICES = Object.freeze({
 const NOTICE_ACK = '知道了'
 
 export function install(rt) {
+  mountCardRoutes(rt)
   const { state } = rt
   /** card id → { sessionId, settle } for the cards waiting on an answer */
   const open = new Map()
@@ -39,11 +42,7 @@ export function install(rt) {
     for (const [id, entry] of open) if (entry.notice === true && state.questions?.[entry.sessionId]?.id !== id) open.delete(id)
     if (dropped) void rt.save?.().catch(() => {})
   }
-  const originalLoad = rt.load?.bind(rt)
-  if (typeof originalLoad === 'function') {
-    let ready
-    rt.load = () => (ready ??= (async () => { await originalLoad(); dropOrphans() })())
-  }
+  afterFirstLoad(rt, dropOrphans)
 
   // The message was asked about and then did not go: the user must see that, not a card that
   // just vanishes. It is the page's ordinary question card with one button, read once.
@@ -115,17 +114,14 @@ export function install(rt) {
   }
 
   // An answer to one of these cards carries the message out; every other question goes on as before.
-  const answerQuestion = rt.answerQuestion
-  if (typeof answerQuestion === 'function') {
-    rt.answerQuestion = async function (sessionRef, questionId, answer, ...rest) {
-      const entry = open.get(String(questionId ?? ''))
-      if (entry === undefined) return answerQuestion.call(this, sessionRef, questionId, answer, ...rest)
-      if (entry.notice === true) { entry.settle(); return true }
-      const label = Array.isArray(answer?.selected) ? answer.selected[0] : undefined
-      const choice = entry.choices.find(id => STEER_ASK_CHOICES[id] === label)
-      if (choice === undefined) throw Object.assign(new Error('Nothing to send'), { code: 'bot/invalid' })
-      entry.settle(choice)
-      return true
-    }
-  }
+  extendCardRoute(rt.answerQuestion, answerQuestion => async function (sessionRef, questionId, answer, ...rest) {
+    const entry = open.get(String(questionId ?? ''))
+    if (entry === undefined) return answerQuestion.call(this, sessionRef, questionId, answer, ...rest)
+    if (entry.notice === true) { entry.settle(); return true }
+    const label = Array.isArray(answer?.selected) ? answer.selected[0] : undefined
+    const choice = entry.choices.find(id => STEER_ASK_CHOICES[id] === label)
+    if (choice === undefined) throw Object.assign(new Error('Nothing to send'), { code: 'bot/invalid' })
+    entry.settle(choice)
+    return true
+  })
 }

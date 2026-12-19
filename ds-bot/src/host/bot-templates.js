@@ -690,7 +690,7 @@ export const FEATURED_TEMPLATE_IDS = ['team-orchestrator', 'fullstack-engineer',
  */
 export function marketEntry(t) {
   const user = t._source === 'user'
-  const creator = typeof t.creator === 'string' && t.creator.trim() !== '' ? t.creator.trim() : (user ? 'You' : 'DS Bot')
+  const creator = typeof t.creator === 'string' && t.creator.trim() !== '' ? t.creator.trim() : (user ? 'You' : 'Cluster-Bot')
   const featured = t.featured === true || t.featured === 'true' || (t.featured === undefined && FEATURED_TEMPLATE_IDS.includes(t.id))
   return {
     id: t.id, name: t.name, role: t.role || '', duty: t.duty || '',

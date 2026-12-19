@@ -5,7 +5,7 @@
 // Needs the AC repo with the reliable link (REMOTE_AGENT_REPO, or a sibling dsh-ai-cluster).
 import assert from 'node:assert/strict'
 import { EventEmitter } from 'node:events'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
@@ -1123,7 +1123,7 @@ test('W4: a file staged in the Hub API reaches the node and downloads from the e
 
 test('the Hub sets and clears additional working folders on the node', { skip }, async t => {
   const { hub, n10 } = await cluster(t)
-  const workspace = mkdtempSync(join(tmpdir(), 'dsbot-node-workspace-'))
+  const workspace = mkdtempSync(join(realpathSync(tmpdir()), 'dsbot-node-workspace-'))
   const folder = join(workspace, 'extra')
   mkdirSync(folder)
   const nodeGet = n10.w.ctx.get.bind(n10.w.ctx)
@@ -1145,7 +1145,7 @@ test('the Hub sets and clears additional working folders on the node', { skip },
 
 test('Hub settings apply privacy, capabilities, computer level and copies to the owning node', { skip }, async t => {
   const { hub, n10 } = await cluster(t)
-  const workspace = mkdtempSync(join(tmpdir(), 'dsbot-private-fixture-'))
+  const workspace = mkdtempSync(join(realpathSync(tmpdir()), 'dsbot-private-fixture-'))
   const id = 'joined:node010:e10'
   const rt = n10.w.rt
   await rt.updateBot('e10', { workDir: workspace })

@@ -126,8 +126,8 @@ const isCorruptSqliteError = error =>
 // A database written by a newer DS Bot cannot be read by this one: the schema only moves forward.
 // Say so where the reader can act on it — the schema number alone leaves them stuck.
 const schemaNewerMessage = (version, dbPath) => [
-  `Coordination database ${dbPath} was written by a newer DS Bot (schema version ${version}; this one supports ${SCHEMA_VERSION}).`,
-  `Run the DS Bot version that wrote it, or upgrade to the latest one. Otherwise stop DS Bot and move ${basename(dbPath)} aside — together with its -wal, -shm and -journal files if they exist — then start again.`,
+  `Coordination database ${dbPath} was written by a newer Cluster-Bot (schema version ${version}; this one supports ${SCHEMA_VERSION}).`,
+  `Run the Cluster-Bot version that wrote it, or upgrade to the latest one. Otherwise stop Cluster-Bot and move ${basename(dbPath)} aside — together with its -wal, -shm and -journal files if they exist — then start again.`,
   'Moving them aside loses coordination history (works, calls, queues); Bots, chats and settings stay. Nothing is deleted automatically.',
 ].join(' ')
 const isFatalOpenError = error =>
@@ -891,7 +891,7 @@ export function openCoordinationDb({
               if (hasLegacyRows) {
                 throw new CoordinationError(
                   'coordination/legacy_v2_pending',
-                  'The previous DS Bot delivery journal still contains records and cannot be upgraded in place.',
+                  'The previous Cluster-Bot delivery journal still contains records and cannot be upgraded in place.',
                   { dbPath },
                 )
               }
@@ -4387,6 +4387,7 @@ export function openCoordinationDb({
     apiRuns: legacyApiRuns,
     includeSettledTasks = false,
     hasDeliveredReply,
+    externallyOwned,
   } = {}) {
     return transaction(() => {
       const imported = { works: 0, calls: 0, inbox: 0, waits: 0, ready: 0 }
@@ -4513,7 +4514,7 @@ export function openCoordinationDb({
           || legacyWorks[id]?.remote?.nodeId !== undefined)
       // Linked work is recovered by bot-link, including any SQLite child it has registered.
       // Foreground result batches already belong to the conversation that will consume them.
-      const legacyWorkEntries = Object.entries(legacyWorks).filter(([, w]) => w && typeof w === 'object'
+      const legacyWorkEntries = Object.entries(legacyWorks).filter(([id, w]) => w && typeof w === 'object' && !externallyOwned?.has(id)
         && w.link === undefined && w.remote === undefined && !isLegacyForegroundBatch(w))
       const exchangeShellFields = new Set(['id', 'from', 'to', 'at', 'state', 'open', 'results', 'worked', 'rounds'])
 
@@ -4899,7 +4900,17 @@ export function openCoordinationDb({
       const inflightTurns = legacyInflight?.turns && typeof legacyInflight.turns === 'object' ? legacyInflight.turns : {}
       for (const [sessionId, record] of Object.entries(inflightTurns)) {
         if (!record || typeof record !== 'object') continue
-        const wId = resolveWorkForSession(sessionId, record.botId)
+        const owner = bots[record.botId]
+        if (owner?.origin === 'joined' || owner?.origin === 'peer') continue
+        // A peer request can run in the same Session as the user's foreground
+        // work. Bind the checkpoint to its own work, not to whichever row won
+        // the session map, and never bind a different Bot or part.
+        const legacyTarget = legacyWorks[record.trigger?.exchangeId]
+        const delegated = record.trigger?.role === 'request' && legacyTarget?.toSession === sessionId && legacyTarget.state === 'open'
+          ? legacyWorkToWorkId.get(record.trigger.exchangeId) : undefined
+        const bound = delegated ? stmt.getWork.get(delegated) : undefined
+        if (delegated && (bound?.bot_id !== record.botId || bound.session_id !== sessionId)) continue
+        const wId = delegated ?? resolveWorkForSession(sessionId, record.botId)
         if (!wId) continue
         const targetWork = stmt.getWork.get(wId)
         if (!targetWork || TERMINAL_WORK_STATUSES.has(targetWork.status)) continue
@@ -5226,7 +5237,7 @@ export function openCoordinationDb({
     `).run(now(), ...(roomId === undefined ? [] : [roomId]))
   }
 
-  function listWorks({ botId, kind, status, statuses, roomId, rootWorkId, activeOnly = false, limit = 200 } = {}) {
+  function listWorks({ botId, kind, status, statuses, roomId, rootWorkId, activeOnly = false, legacyHandoffs = false, limit = 200 } = {}) {
     ensureOpen()
     const where = []
     const args = []
@@ -5238,6 +5249,8 @@ export function openCoordinationDb({
       args.push(...statuses)
     }
     if (activeOnly) where.push("status NOT IN ('done', 'failed', 'stopped')")
+    // importLegacyState uses this indexed namespace even for settled work.
+    if (legacyHandoffs) where.push("work_id GLOB 'handoff:*'")
     if (roomId !== undefined) { where.push('room_id = ?'); args.push(roomId) }
     if (rootWorkId !== undefined) { where.push('root_work_id = ?'); args.push(rootWorkId) }
     // `limit: null` asks for every matching row: callers classifying chains or repairing

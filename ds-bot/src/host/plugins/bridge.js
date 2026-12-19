@@ -83,8 +83,8 @@ function formatApprovalCopy(bot, details) {
       const disabledEn = details.enableAfterInstall === false ? ' (installed disabled)' : ''
       const disabledZh = details.enableAfterInstall === false ? '（仅安装不启用）' : ''
       return {
-        en: `Allow ${name} to install plugin ${label}${regEn}${slotEn}${buildsEn}${disabledEn}? Installed plugins can execute code in DS Bot for the whole team.`,
-        zh: `允许 ${name} 安装插件 ${label}${regZh}${slotZh}${buildsZh}${disabledZh}吗？安装后的插件会在 DS Bot 中运行代码，并影响团队所有 Bot。`,
+        en: `Allow ${name} to install plugin ${label}${regEn}${slotEn}${buildsEn}${disabledEn}? Installed plugins can execute code in Cluster-Bot for the whole team.`,
+        zh: `允许 ${name} 安装插件 ${label}${regZh}${slotZh}${buildsZh}${disabledZh}吗？安装后的插件会在 Cluster-Bot 中运行代码，并影响团队所有 Bot。`,
       }
     }
     case 'remove_bundle': {
@@ -96,7 +96,7 @@ function formatApprovalCopy(bot, details) {
         ? `团队的「${details.item.slot}」槽位将恢复默认（${details.slotFallback}）。`
         : ''
       return {
-        en: `Allow ${name} to uninstall plugin ${label}? This removes it from DS Bot for the whole team.${slotEn}`,
+        en: `Allow ${name} to uninstall plugin ${label}? This removes it from Cluster-Bot for the whole team.${slotEn}`,
         zh: `允许 ${name} 卸载插件 ${label} 吗？这会为团队所有 Bot 移除该插件。${slotZh}`,
       }
     }
@@ -180,7 +180,7 @@ function attachNextStep(result, fallbackTarget) {
     const reason = result.restartReason ? ` (${result.restartReason})` : ''
     return {
       ...result,
-      nextStep: `Tell the user to restart DS Bot to apply this change${reason}.`,
+      nextStep: `Tell the user to restart Cluster-Bot to apply this change${reason}.`,
     }
   }
   if (result.application === 'overridden') {
@@ -421,14 +421,14 @@ export function installPluginManagerBridge(rt, api) {
       if (!ownerPkg && args.enabled) {
         return failResult(
           'operation-error',
-          `Could not identify the owning bundle for "${rawTarget}", so DS Bot cannot verify its security or slot status before enabling. Ask the user to manage it in Settings → Plugins.`,
+          `Could not identify the owning bundle for "${rawTarget}", so Cluster-Bot cannot verify its security or slot status before enabling. Ask the user to manage it in Settings → Plugins.`,
         )
       }
       const ownerItem = ownerPkg ? resolveDshItem(view.plugins, ownerPkg).item : null
       if (ownerItem?.slot) {
         return failResult(
           'operation-error',
-          `"${rawTarget}" belongs to slot-managed bundle "${ownerItem.packageName || ownerItem.id}" (slot "${ownerItem.slot}"). Use set_bundle on "${ownerItem.packageName || ownerItem.id}" so DS Bot keeps team slots in sync.`,
+          `"${rawTarget}" belongs to slot-managed bundle "${ownerItem.packageName || ownerItem.id}" (slot "${ownerItem.slot}"). Use set_bundle on "${ownerItem.packageName || ownerItem.id}" so Cluster-Bot keeps team slots in sync.`,
         )
       }
       if (args.enabled && ownerItem?.status === 'killed') {
@@ -540,7 +540,7 @@ export function installPluginManagerBridge(rt, api) {
             : 'applied'
         const restartReason = result?.restartReason || after?.restartReason || pending?.reason || undefined
         const nextStep = application === 'restart-required'
-          ? `Tell the user to restart DS Bot to finish loading this plugin${restartReason ? ` (${restartReason})` : ''}.`
+          ? `Tell the user to restart Cluster-Bot to finish loading this plugin${restartReason ? ` (${restartReason})` : ''}.`
           : application === 'overridden'
             ? 'Installed, but a higher-priority layer such as the agent preset overrides activation; tell the user it is not in effect.'
             : after?.status === 'consent-required'
@@ -605,7 +605,7 @@ export function installPluginManagerBridge(rt, api) {
         const restartReason = pmResult?.restartReason || pending?.reason || undefined
         const slotActive = item.slot ? nextView?.slots?.[item.slot]?.active : undefined
         const nextStep = application === 'restart-required'
-          ? `Tell the user to restart DS Bot to finish unloading ${item.packageName || item.id}${restartReason ? ` (${restartReason})` : ''}; its tools are hidden until restart.`
+          ? `Tell the user to restart Cluster-Bot to finish unloading ${item.packageName || item.id}${restartReason ? ` (${restartReason})` : ''}; its tools are hidden until restart.`
           : application === 'overridden'
             ? 'Saved, but a higher-priority layer such as the agent preset overrides this change; tell the user it is not in effect.'
             : undefined
@@ -689,7 +689,7 @@ export function installPluginManagerBridge(rt, api) {
         const restartReason = pmResult?.restartReason || after?.restartReason || pending?.reason || undefined
         const slotActive = item.slot ? nextView?.slots?.[item.slot]?.active : undefined
         const nextStep = application === 'restart-required'
-          ? `Tell the user to restart DS Bot to apply this change${restartReason ? ` (${restartReason})` : ''}.`
+          ? `Tell the user to restart Cluster-Bot to apply this change${restartReason ? ` (${restartReason})` : ''}.`
           : application === 'overridden'
             ? 'Saved, but a higher-priority layer such as the agent preset overrides it; tell the user it is not in effect.'
             : enabling && item.slot && slotActive && slotActive !== item.id

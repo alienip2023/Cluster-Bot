@@ -206,7 +206,11 @@ describe('CI workflow separation and path classification', () => {
     assert.equal(cutReleaseWf.name, 'Cut Release')
     assert.equal(triageWf.permissions.contents, 'read')
     assert.ok(pkgWf.on.workflow_call?.inputs?.force_full)
-    assert.deepEqual(pkgWf.on.push.branches, ['main'])
+    // The fork packages on pull requests, dispatch and reusable calls only.
+    // A main push must not also start a second native release build.
+    assert.equal(pkgWf.on.push, undefined)
+    assert.ok(Object.hasOwn(pkgWf.on, 'pull_request'))
+    assert.ok(Object.hasOwn(pkgWf.on, 'workflow_dispatch'))
     assert.deepEqual(fullLabelWf.on.pull_request.types, ['labeled'])
     assert.equal(fullLabelWf.jobs.package.uses, './.github/workflows/package.yml')
     assert.equal(fullLabelWf.jobs.package.with.force_full, true)
@@ -361,7 +365,8 @@ describe('CI workflow separation and path classification', () => {
     assert.equal(alphaWf.jobs.publish.permissions?.contents, 'write')
     assert.equal(alphaWf.jobs['publish-npm'].permissions?.['id-token'], 'write')
     assert.equal(alphaWf.jobs['publish-macos-x64'].permissions?.contents, 'write')
-    assert.deepEqual(alphaWf.on.schedule, [{ cron: '0 2 * * *' }, { cron: '30 10 * * *' }])
+    assert.equal(alphaWf.on.schedule, undefined, 'the fork does not automatically publish upstream alphas')
+    assert.ok(Object.hasOwn(alphaWf.on, 'workflow_dispatch'))
     for (const [jobName, job] of Object.entries(alphaWf.jobs)) {
       for (const step of job.steps || []) {
         if (typeof step.run === 'string') {

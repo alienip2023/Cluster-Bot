@@ -1,5 +1,7 @@
 // Turns: live Session activity & mascot views, group round waiters/inboxes, failure
 // diagnostics, and normalized turn lifecycle forwarding to `dsh-adapter.js` (`coordDb`).
+import { remoteError } from './joined-prompt.js'
+import { classifyLlmFailure } from './failure-policy.js'
 import { detectDeferral } from './deferral-guard.js'
 import { createHash, randomUUID } from 'node:crypto'
 import { symbols as cordisSymbols } from '@deepseek-ai/cordis'
@@ -1351,7 +1353,12 @@ export function install(rt) {
     const agents = ctx.get?.('agents')
     if (agents?.list === undefined) return
     await rt.load()
-    const known = id => rt.isBotSession(id) || rt.roomOf(id) !== undefined
+    const known = id => {
+      const bot = rt.bySessionId?.(id)
+      // AC owns the mirror's lifecycle and turn numbers, including after reload.
+      if (bot?.origin === 'joined' || bot?.origin === 'peer') return false
+      return rt.isBotSession(id) || rt.roomOf(id) !== undefined
+    }
     const runningSubagents = []
     for (const agent of agents.list()) {
       if (agent?.status !== 'running') continue
@@ -1449,7 +1456,7 @@ export function install(rt) {
         }
       } else {
         entry.turn = RECOVERED_TURN
-      bumpTurnGen(sessionId)
+        bumpTurnGen(sessionId)
         entry.opened = true
         entry.since ??= Date.now()
       }
@@ -2755,7 +2762,13 @@ export function install(rt) {
       case 'tool/result': {
         // Ignore compaction/pruning replacement records appended later for already-settled calls.
         if (event.surfaceOp === 'replace' || event.surfaceOp?.op === 'replace') break
-        endCall(id, entry, event.data?.message?.toolCallId ?? event.data?.callId)
+        // A progress/legacy event may close the UI activity without a durable
+        // tool message. Only a matching DSH tool result proves completion.
+        const receiptId = event.data?.message?.toolCallId
+        if (receiptId && entry.calls?.has(receiptId) && event.data?.message?.isError === false) {
+          entry.confirmedTools = (entry.confirmedTools ?? 0) + 1
+        }
+        endCall(id, entry, receiptId ?? event.data?.callId)
         const message = event.data?.message
         const callId = message?.toolCallId ?? message?.source?.callId ?? event.data?.callId
         const guard = runawayGuards.get(id)
@@ -2859,6 +2872,7 @@ export function install(rt) {
         entry.claimed = []
         entry.joined = []
         entry.later = []
+        entry.confirmedTools = 0
         entry.retrying = false
         entry.answers = false
         entry.opened = false
@@ -3290,7 +3304,7 @@ export function install(rt) {
         const usage = entry.usage
         const toolCount = entry.toolCount ?? 0
         const toolNames = entry.toolNames ?? []
-        const toolCallsTracked = entry.local !== true
+        const toolCallsTracked = entry.local !== true && toolCount === (entry.confirmedTools ?? 0)
         const pendingToolCalls = entry.calls?.size ?? 0
         const localSideEffectTools = entry.localSideEffectTools ?? 0
         const workToolCount = entry.workToolCount ?? 0
@@ -3356,11 +3370,19 @@ export function install(rt) {
         }
         const reason = event.data?.reason
         const rawFailure = reason?.kind === 'error' && !switched ? turnFailure(reason.error ?? reason.failure) : undefined
-        const failure = rawFailure !== undefined && overflowFailure
+        let failure = rawFailure !== undefined && overflowFailure
           ? { ...rawFailure, code: rawFailure.code === REQUEST_TOO_LARGE ? REQUEST_TOO_LARGE : 'CONTEXT_WINDOW_EXCEEDED' }
           : rawFailure
+        // The hub owns model selection on managed nodes. Map only route
+        // failures; local agent credentials and engines are managed locally.
+        if (failure && ['MISSING_CREDENTIAL', 'NO_ADAPTER', 'UNKNOWN_MODEL', 'HOSTED_ENGINE_ROUTE'].includes(failure.code)) {
+          const bot = rt.botOf(rt.selfOf(id))
+          if (bot?.managedBy === 'hub' && bot.model && !rt.isLocalAgentRef?.(bot.model)) {
+            failure = { ...failure, code: failure.code === 'MISSING_CREDENTIAL' ? 'E_BOT_MODEL_NO_KEY' : 'E_BOT_MODEL_UNAVAILABLE' }
+          }
+        }
         if (failure !== undefined) noteTurnFailure(id, failure)
-        if (failure?.code === 'HOSTED_ENGINE_ROUTE') {
+        if (rawFailure?.code === 'HOSTED_ENGINE_ROUTE') {
           const config = session.requestHeader?.()?.config
           const ref = config?.provider && config?.model ? `${config.provider}/${config.model}` : undefined
           if (ref !== undefined) void rt.routeRefused(ref, rt.botOf(rt.selfOf(id))).catch(error => rt.warn('ds-bot: %s still failing: %s', ref, error))
@@ -3431,7 +3453,15 @@ export function install(rt) {
         const promisedOnly = !wroteCall && failure === undefined && reason?.kind === 'completed'
           && toolCount === 0 && lastCalled !== true && info?.role === 'room' && !info.resultRef
           && promisesWork(lastText) && detectDeferral(lastText) === null && !rt.callsRoomMember?.(id, info, lastText)
-        const retry = !suppressed && (wroteCall || promisedOnly) && info?.retried !== true && !(info?.role === 'room' && stoppedRoomTurns.has(info.exchangeId))
+        // Only an empty, native, direct chat failure can get a control
+        // continuation. Never compete with a pending message or scheduler.
+        const inbox = failure && userInput ? liveAgentInMemory(id)?.inbox : undefined
+        const retryModel = inbox != null && !inbox.nextStep?.length && !inbox.nextTurn?.length
+          && owner !== undefined && rt.chatOf(owner) === id && info === undefined && watched
+          && !shown && !texts.length && !lastCalled && toolCount === 0 && toolCallsTracked
+          && pendingToolCalls === 0 && !rt.unreadOf?.(owner)?.length
+          && classifyLlmFailure(failure).kind === 'network'
+        const retry = !suppressed && (retryModel || wroteCall || promisedOnly) && info?.retried !== true && !(info?.role === 'room' && stoppedRoomTurns.has(info.exchangeId))
         const carryRoomSteps = retry && localRoom && info?.exchangeId !== undefined
         const held = rt.groupOwners.has(id) && !carryRoomSteps ? rt.takeRoomSteps?.(id) ?? '' : ''
         entry.retrying = retry
@@ -3482,7 +3512,13 @@ export function install(rt) {
               void rt.settleRoomReports?.(rt.groupOwners.get(id).roomId).catch(err => rt.warn('ds-bot: group report settle in %s failed: %s', id, err))
             }
           }
-          if (promisedOnly) {
+          if (retryModel) {
+            void rt.deliver({
+              toId: owner, sessionId: id, role: 'continue', retried: true,
+              note: 'the model call failed', text: 'Continue the interrupted request from the conversation. Do not repeat completed actions.',
+              stillWanted: () => rt.latestTurnOf(id) === turn && !inbox.nextStep?.length && !inbox.nextTurn?.length,
+            }).catch(error => onRetryFailed('Cluster-Bot: retrying the failed model call for %s failed: %s', error))
+          } else if (promisedOnly) {
             const opening = carryRoomSteps ? lastRoomParts ?? [] : [stripWrittenCalls(lastText ?? '')].filter(Boolean)
             if ((carryRoomSteps && shown) || opening.length > 0) rememberStopped(promisedOpenings, info.exchangeId)
             if (opening.length > 0) void rt.roomStepText?.(id, info, opening, !shown, { local: carryRoomSteps })?.catch(() => {})
@@ -3970,6 +4006,18 @@ export function install(rt) {
     const hadOwnPrompt = Object.hasOwn(controllerTarget, 'prompt')
     const prompt = controllerTarget.prompt
     const admitted = async function (request, ...rest) {
+      // DSH silently drops unsupported effort. Never downgrade a hub selection
+      // on a managed Bot's own chat; group and thread models can differ.
+      const sid = request?.sessionId
+      if (sid && rt.isBotSession(sid) && !rt.roomOf(sid) && !rt.threadOf?.(sid)) {
+        const bot = rt.botOf(rt.selfOf(sid))
+        if (bot?.managedBy === 'hub' && bot.model && bot.effort != null && !rt.isLocalAgentRef?.(bot.model)) {
+          try { await rt.desiredEffort(bot, bot.model) } catch (error) {
+            if (error?.code !== 'E_BOT_EFFORT_UNAVAILABLE') throw error
+            throw await remoteError(error.code, error.message)
+          }
+        }
+      }
       try {
         return await prompt.call(this, request, ...rest)
       } catch (error) {
@@ -4094,7 +4142,7 @@ export function install(rt) {
     return withdrew
   }
 
-  Object.assign(rt, { stopWorkTurns, rootWorkOf, busyWithWork, workTurnSessionOf, live, liveOf, latestTurnOf: id => latestTurns.get(id), hasPendingHandback, roomWaiters, roomProgress, roomInbox, activityView, workView, agentWorkView, roomWorkView, turnsView, steeredView, callDetail, callSeq, doingOf, noteLocalAgentEvent, stopRoomTurn, stopChat, stopAgent, stopSubagent, releaseBot, forgetSessionTurn, unblockBots, dismissBlocked, resumeBot, markSteerCut, clearActivity: id => setActivity(id, undefined), hasSubagents, subagentsForWork, descendantSubagentIds, stopSubagents, suppressToolJobs, stopSessionJobs, adoptLiveTurnMaps, isHiddenBotWorkTurn, checkRunawayBeforeStep, carryRunawayGuard, clearRunawayGuard })
+  Object.assign(rt, { stopWorkTurns, rootWorkOf, busyWithWork, workTurnSessionOf, live, liveOf, latestTurnOf: id => latestTurns.get(id), hasPendingHandback, roomWaiters, roomProgress, roomInbox, activityView, workView, agentWorkView, roomWorkView, turnsView, steeredView, callDetail, callSeq, doingOf, noteLocalAgentEvent, stopRoomTurn, stopChat, stopAgent, stopSubagent, releaseBot, forgetSessionTurn, blockBot, unblockBots, turnSince: id => live.get(id)?.since, dismissBlocked, resumeBot, markSteerCut, clearActivity: id => setActivity(id, undefined), hasSubagents, subagentsForWork, descendantSubagentIds, stopSubagents, suppressToolJobs, stopSessionJobs, adoptLiveTurnMaps, isHiddenBotWorkTurn, checkRunawayBeforeStep, carryRunawayGuard, clearRunawayGuard })
 }
 
 export function settleJoinForTurn(rt, info, reply, failure) {

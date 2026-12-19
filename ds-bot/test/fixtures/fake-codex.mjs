@@ -33,6 +33,12 @@ const threadStartGateAt = process.argv.indexOf('--thread-start-gate')
 const threadStartGate = threadStartGateAt === -1 ? undefined : process.argv[threadStartGateAt + 1]
 const turnErrorAt = process.argv.indexOf('--turn-error')
 const turnError = turnErrorAt === -1 ? undefined : JSON.parse(process.argv[turnErrorAt + 1])
+function threadReply(id, params) {
+  const legacy = process.argv.indexOf('--resolved-sandbox')
+  const top = process.argv.indexOf('--top-level-sandbox')
+  const sandbox = legacy >= 0 ? JSON.parse(process.argv[legacy + 1]) : { type: params.sandbox?.replace(/-([a-z])/g, (_, c) => c.toUpperCase()) }
+  return { thread: { id, sandbox }, ...(top >= 0 ? { sandbox: JSON.parse(process.argv[top + 1]) } : {}) }
+}
 const record = (method, params) => {
   if (recordPath !== undefined) appendFileSync(recordPath, `${JSON.stringify({ method, params })}\n`)
 }
@@ -418,12 +424,12 @@ process.stdin.on('data', (chunk) => {
         const thread = { id: randomUUID(), params }
         if (cacheMcpTools) thread.cachedTools = fetchMcpToolsOnce(params).catch(() => [])
         threads.set(thread.id, thread)
-        if (threadStartGate === undefined) reply(id, { thread: { id: thread.id } })
+        if (threadStartGate === undefined) reply(id, threadReply(thread.id, params))
         else {
           const timer = setInterval(() => {
             if (!existsSync(threadStartGate)) return
             clearInterval(timer)
-            reply(id, { thread: { id: thread.id } })
+            reply(id, threadReply(thread.id, params))
             record('thread/start:replied', {})
           }, 10)
         }
@@ -440,7 +446,7 @@ process.stdin.on('data', (chunk) => {
         thread.params ??= params
         if (cacheMcpTools && existing === undefined) thread.cachedTools = fetchMcpToolsOnce(params).catch(() => [])
         threads.set(thread.id, thread)
-        reply(id, { thread: { id: params.threadId } })
+        reply(id, threadReply(params.threadId, params))
         break
       }
       case 'thread/inject_items': reply(id, {}); break

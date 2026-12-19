@@ -160,7 +160,7 @@ test('6e. turns.js: user/message after turn/start still settles joined waiter vi
     workRoomTurn: undefined,
     callsRoomMember: undefined,
     closeCard: () => {},
-    state: { questions: {}, views: {} },
+    state: { questions: {}, views: {}, exchangeTurns: {}, switching: {}, agents: {} },
   }
   install(rt)
 

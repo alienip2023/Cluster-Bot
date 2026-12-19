@@ -795,7 +795,7 @@ test('testRelayServer checks /v1/auth-info and falls back to /healthz', async ()
     fetchFn: async () => new Response('<html>hello</html>', { status: 200 }),
   })
   assert.equal(htmlServer.ok, false)
-  assert.match(htmlServer.error, /valid DS Bot relay/)
+  assert.match(htmlServer.error, /valid Cluster-Bot relay/)
 })
 
 test('host phone module supports SSH manual direct pairing, Tailscale Serve lifecycle, and legacy migration', async (t) => {

@@ -94,10 +94,10 @@ test('clientFacts reports DS Bot Web when running standalone app/ui without Elec
     if (!globalThis.navigator) {
       Object.defineProperty(globalThis, 'navigator', { value: { userAgent: 'test-agent' }, configurable: true })
     }
-    assert.equal(clientFacts().surface, 'DS Bot Web')
+    assert.equal(clientFacts().surface, 'Cluster-Bot Web')
 
     globalThis.dsBotApp = {}
-    assert.equal(clientFacts().surface, 'DS Bot Desktop')
+    assert.equal(clientFacts().surface, 'Cluster-Bot Desktop')
 
     delete globalThis.dsBotApp
     delete globalThis.dsBotPlugins

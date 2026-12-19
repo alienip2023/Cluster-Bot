@@ -6,7 +6,7 @@ import { test } from 'node:test'
 import { Context } from '@deepseek-ai/cordis'
 import { createScope } from '@deepseek-ai/dsh-scope'
 import { apply as applyPersona, PERSONA_PREFIX_SECTION } from '@deepseek-ai/dsh-persona'
-import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
+import { mountAgentLoopTestDependencies } from '@deepseek-ai/dsh-agent-loop-testkit'
 import { createRuntime } from '../index.js'
 import { fakeContext } from './fake-ctx.js'
 
@@ -18,7 +18,7 @@ const BOT_IDENTITY = 'bot-identity'
 
 async function mountPrompt({ identity = true } = {}) {
   const ctx = new Context()
-  await ctx.plugin(SystemPrompt)
+  await mountAgentLoopTestDependencies(ctx)
   // The host test lets createRuntime register this section on the same service.
   if (identity) {
     ctx.systemPrompt.section({

@@ -893,7 +893,10 @@ test('waiting_human loop: approval scope enforcement, question response, and sec
       assert.equal(run.pendingAction.canRespondViaApi, false)
       assert.equal((await respond(run, { actionId: run.pendingAction.actionId, choice: 'allow' })).status, 403)
       assert.equal('privacy' in h.rt.approvalsView()[0], false)
-      h.rt.answerApproval(run.pendingAction.actionId, 'reject')
+      const entry = h.rt.approvalsView().find(row => row.id === run.pendingAction.actionId)
+      assert.ok(entry?.fingerprint)
+      assert.throws(() => h.rt.answerApproval(entry.id, 'reject', entry, 'other-session'), { code: 'bot/forbidden' })
+      await h.rt.answerApproval(entry.id, 'reject', { sessionId: entry.sessionId, fingerprint: entry.fingerprint })
       await approvalPromise
     }
   }
@@ -1470,7 +1473,7 @@ async function checkGroupVaultApproval(t, tool) {
     }
   } finally {
     const [entry] = h.rt.approvalsView()
-    if (entry) h.rt.answerApproval(entry.id, 'reject')
+    if (entry) await h.rt.answerApproval(entry.id, 'reject', { sessionId: entry.sessionId, fingerprint: entry.fingerprint })
     await approval
   }
 }

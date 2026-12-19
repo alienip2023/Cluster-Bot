@@ -295,8 +295,18 @@ const SYNC_WAIT = new Int32Array(new SharedArrayBuffer(4))
  * that re-validates both the lease and strict target absence (`ENOENT`) immediately
  * before `renameSync()`.
  */
-export async function replaceFile(temp, path, check = () => {}, { sync = false, onReplaced } = {}) {
+export async function replaceFile(temp, path, check = () => {}, { sync = false, onReplaced, signal, onAbort } = {}) {
+  const checkAbort = () => {
+    if (signal?.aborted) throw onAbort?.() ?? signal.reason
+  }
+  const backoff = async attempt => {
+    try { await delay(WAIT_MS * attempt, undefined, { signal }) } catch (error) {
+      checkAbort()
+      throw error
+    }
+  }
   for (let attempt = 1; ; attempt += 1) {
+    checkAbort()
     check()
     if (sync) {
       let result
@@ -305,7 +315,7 @@ export async function replaceFile(temp, path, check = () => {}, { sync = false, 
       } catch (error) {
         if (process.platform !== 'win32' || attempt >= TRIES || !BUSY.has(error?.code)) throw error
         // Real filesystem contention must clear even while tests freeze application timers.
-        await delay(WAIT_MS * attempt)
+        await backoff(attempt)
         continue
       }
       onReplaced?.()
@@ -317,7 +327,7 @@ export async function replaceFile(temp, path, check = () => {}, { sync = false, 
     } catch (error) {
       if (process.platform !== 'win32' || attempt >= TRIES || !BUSY.has(error?.code)) throw error
       // Real filesystem contention must clear even while tests freeze application timers.
-      await delay(WAIT_MS * attempt)
+      await backoff(attempt)
       continue
     }
     onReplaced?.()

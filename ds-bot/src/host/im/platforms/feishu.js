@@ -353,7 +353,7 @@ export default {
           {
             method: 'POST',
             redirect: 'manual',
-            headers: { 'content-type': 'application/json', locale: 'zh', 'user-agent': 'DS-Bot' },
+            headers: { 'content-type': 'application/json', locale: 'zh', 'user-agent': 'Cluster-Bot' },
             body: JSON.stringify({ AppID: appId, AppSecret: appSecret }),
             signal: AbortSignal.any([stopping.signal, endpoint.signal]),
           },

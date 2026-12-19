@@ -679,7 +679,7 @@ test('D1 oauth_clients overrides env config, supports instant disable, and handl
       { headers: { cookie: `__Host-dsb_session=${sessionCookie}` } },
     ), env, { nowMs: now + 900 })
     assert.equal(promptLogin.status, 200)
-    assert.ok((await promptLogin.text()).includes('Sign in to DS Bot'))
+    assert.ok((await promptLogin.text()).includes('Sign in to Cluster-Bot'))
 
     // Complete consent on original transaction -> exchange token -> verify nullable email is omitted
     const resumeRes = await handleRequest(new Request(zCb.headers.get('location'), {
@@ -844,7 +844,7 @@ test('blocks open redirects, Login CSRF, duplicate params, consent deny, switch 
       headers: { cookie: `__Host-dsb_session=${sessionCookie}` },
     }), env, { nowMs: now + 3_500 })
     assert.equal(afterSwitch.status, 200)
-    assert.ok((await afterSwitch.text()).includes('Sign in to DS Bot'))
+    assert.ok((await afterSwitch.text()).includes('Sign in to Cluster-Bot'))
 
     // 7. First-party /v1/oauth/google/start callback must NOT set __Host-dsb_session,
     // and /v1/logout { all: true } revokes active browser_sessions.

@@ -165,7 +165,7 @@ test('desktop cloud-auth loopback PKCE sign-in unlocks an auth-required Relay an
 
     const step3 = await fetch(loopbackUrl)
     assert.equal(step3.status, 200)
-    assert.ok((await step3.text()).includes('Signed in to DS Bot'))
+    assert.ok((await step3.text()).includes('Signed in to Cluster-Bot'))
 
     // 4. Refresh token is in secret store only (never in cloud-auth.json) and Relay comes online
     assert.ok(secretBag.get('CLOUD_AUTH_REFRESH_TOKEN')?.startsWith('dsbr_'))
@@ -572,7 +572,7 @@ test('remote/NAS device flow signs in without reaching 127.0.0.1 and unlocks an 
       headers: { cookie: txCookie },
     })
     assert.equal(cbRes.status, 200)
-    assert.match(await cbRes.text(), /Signed in to DS Bot/)
+    assert.match(await cbRes.text(), /Signed in to Cluster-Bot/)
 
     // NAS host finishes polling automatically without ever receiving a 127.0.0.1 callback.
     await waitFor(() => rt.cloudAuthView().signedIn === true)

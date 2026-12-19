@@ -178,6 +178,14 @@ async function openRoomTurn(t, host) {
   run(host, 'gb', 1, host.agentOf('gb').calls[0])
   return () => result
 }
+// Model DSH's persisted shutdown boundary. An empty history or prompt
+// diagnostic alone must never authorize re-execution.
+const interruptedLog = (message, turn = 1) => [
+  { type: 'turn/start', data: { turn } },
+  { type: 'user/message', data: { source: message.source, content: message.content } },
+  { type: 'turn/end', data: { turn, reason: { kind: 'interrupted' } } },
+]
+
 test('a group turn cut off by a restart is picked up once, and the group is told', async (t) => {
   t.mock.timers.enable({ apis: ['setTimeout'] })
   const home = freshHome(t)
@@ -189,7 +197,7 @@ test('a group turn cut off by a restart is picked up once, and the group is told
   assert.deepEqual([inflight().gb.botId, inflight().gb.roomId, inflight().gb.trigger.role], ['b', 'r1', 'room'])
   await first.stop()
 
-  const second = await start(home)
+  const second = await start(home, new Map([['gb', interruptedLog(first.agentOf('gb').calls[0])]]))
   t.mock.timers.tick(3000)
   await settle(() => second.agentOf('gb').calls.length === 1)
   const post = second.agentOf('r1').calls[0]
@@ -211,25 +219,45 @@ test('a group turn cut off by a restart is picked up once, and the group is told
   run(second, 'gb', 2, resumed)
   await settle(() => inflight().gb?.resumed === true)
   await second.stop()
-  const third = await start(home)
+  const third = await start(home, new Map([['gb', interruptedLog(resumed, 2)]]))
   t.mock.timers.tick(3000)
   await settle(() => third.agentOf('r1').calls.length === 1)
   assert.equal(third.agentOf('r1').calls[0].source.again, true)
   assert.equal(third.agentOf('gb').calls.length, 0)
 })
 
+test('a relay with missing evidence or a tool call is never automatically resubmitted', async t => {
+  const home = freshHome(t)
+  const first = await start(home)
+  const message = { source: { kind: 'bot', form: 'relay', role: 'request', exchangeId: 'x-unsafe', senderSessionId: 'a' }, content: [{ type: 'text', text: 'Perform work' }] }
+  run(first, 'b', 1, message)
+  await settle(() => inflight().b?.trigger?.exchangeId === 'x-unsafe')
+  await first.stop()
+  const unknown = await start(home, new Map())
+  assert.equal(unknown.agentOf('b').calls.length, 0)
+  await unknown.stop()
+  const log = interruptedLog(message)
+  log.splice(2, 0, { type: 'tool/call', data: { name: 'bash', callId: 't1' } })
+  const interrupted = await start(home, new Map([['b', log]]))
+  await interrupted.rt.adoptLiveWork()
+  assert.equal(interrupted.agentOf('b').calls.length, 0)
+  assert.equal(inflight().b.trigger.exchangeId, 'x-unsafe')
+})
+
 test('a request cut off by a restart goes on under the same exchange; own-chat work resumes in the chat', async (t) => {
   t.mock.timers.enable({ apis: ['setTimeout'] })
   const home = freshHome(t)
   const first = await start(home)
-  run(first, 'b', 1, { content: [{ type: 'text', text: '[Message from Chief]\nDraft the plan' }], source: { kind: 'bot', form: 'relay', role: 'request', exchangeId: 'x1', senderName: 'Chief', senderSessionId: 'a', hop: 0 } })
-  run(first, 'a', 1, { content: [{ type: 'text', text: 'hello' }], source: { kind: 'user' } })
+  const requestInput = { content: [{ type: 'text', text: '[Message from Chief]\nDraft the plan' }], source: { kind: 'bot', form: 'relay', role: 'request', exchangeId: 'x1', senderName: 'Chief', senderSessionId: 'a', hop: 0 } }
+  run(first, 'b', 1, requestInput)
+  const ownInput = { content: [{ type: 'text', text: 'hello' }], source: { kind: 'user' } }
+  run(first, 'a', 1, ownInput)
   rt.noteFailure({ source: 'prompt', sessionId: 'b', text: 'prompt rejected' })
   rt.noteFailure({ source: 'prompt', sessionId: 'a', text: 'prompt rejected' })
-  await settle(() => inflight().b?.trigger !== undefined && inflight().a !== undefined)
+  await settle(() => inflight().b?.trigger !== undefined && rt.coordDb.getForegroundWork('a')?.meta?.directTurn?.turn === 1)
   await first.stop()
 
-  const second = await start(home)
+  const second = await start(home, new Map([['a', interruptedLog(ownInput)], ['b', interruptedLog(requestInput)]]))
   t.mock.timers.tick(3000)
   await settle(() => second.agentOf('b').calls.length === 1 && second.agentOf('a').calls.length === 1)
   const request = second.agentOf('b').calls[0]
@@ -237,7 +265,9 @@ test('a request cut off by a restart goes on under the same exchange; own-chat w
   assert.match(text(request), /^\[Work from Chief · DeepSeek Harness restarted while you were working on it\]/)
   const own = second.agentOf('a').calls[0]
   assert.deepEqual([own.source.role, own.source.resumed], ['resume', true])
-  assert.match(text(own), /^\[DeepSeek Harness restarted while you were working\]/)
+  assert.match(text(own), /^DeepSeek Harness restarted while you were working/)
+  assert.match(text(own), /Check what is already done/)
+  assert.doesNotMatch(text(request), /Draft the plan/, 'continue without replaying the original instructions')
   const state = JSON.parse(readFileSync(join(home, 'state.json'), 'utf8'))
   assert.equal(state.exchanges.length, 0)
 })
@@ -246,22 +276,26 @@ test('when only DS Bot restarts, a turn still running or finished meanwhile is n
   t.mock.timers.enable({ apis: ['setTimeout'] })
   const home = freshHome(t)
   const first = await start(home)
-  run(first, 'b', 1, { content: [{ type: 'text', text: '[Message from Chief]\nDraft the plan' }], source: { kind: 'bot', form: 'relay', role: 'request', exchangeId: 'x1', senderName: 'Chief', senderSessionId: 'a', hop: 0 } })
-  run(first, 'a', 1, { content: [{ type: 'text', text: 'hello' }], source: { kind: 'user' } })
+  const requestInput = { content: [{ type: 'text', text: '[Message from Chief]\nDraft the plan' }], source: { kind: 'bot', form: 'relay', role: 'request', exchangeId: 'x1', senderName: 'Chief', senderSessionId: 'a', hop: 0 } }
+  run(first, 'b', 1, requestInput)
+  const ownInput = { content: [{ type: 'text', text: 'hello' }], source: { kind: 'user' } }
+  run(first, 'a', 1, ownInput)
   rt.noteFailure({ source: 'prompt', sessionId: 'b', text: 'prompt rejected' })
   rt.noteFailure({ source: 'prompt', sessionId: 'a', text: 'prompt rejected' })
-  await settle(() => inflight().b?.trigger !== undefined && inflight().a !== undefined)
+  await settle(() => inflight().b?.trigger !== undefined && rt.coordDb.getForegroundWork('a')?.meta?.directTurn?.turn === 1)
   await first.stop()
 
   // DSH went on: Writer is still at work, and Chief's turn ends before the pick-up.
-  const second = await start(home)
-  second.agentOf('b').status = 'running'
+  const second = await start(home, new Map([['b', interruptedLog(requestInput).slice(0, 2)]]), {
+    preloadAgents: ['b'],
+    agentSetup(id, agent) { if (id === 'b') agent.status = 'running' },
+  })
   second.emit('a', 'turn/end', { turn: 1, reason: { kind: 'completed' } })
   t.mock.timers.tick(3000)
   // One read per check: two reads can see the old notes and the cleared ones.
   await settle(() => {
     const noted = inflight()
-    return noted.b?.trigger?.exchangeId === 'x1' && noted.a === undefined
+    return noted.b?.trigger?.exchangeId === 'x1' && rt.coordDb.getForegroundWork('a').meta?.directTurn === undefined
   })
   await new Promise(resolve => setImmediate(resolve))
   assert.deepEqual([second.agentOf('a').calls.length, second.agentOf('b').calls.length], [0, 0])
@@ -269,7 +303,7 @@ test('when only DS Bot restarts, a turn still running or finished meanwhile is n
   // Writer's turn stays noted, so a real restart still picks it up.
   second.emit('b', 'turn/end', { turn: 1, reason: { kind: 'aborted', reason: { kind: 'disposed' } } })
   await second.stop()
-  const third = await start(home)
+  const third = await start(home, new Map([['b', interruptedLog(requestInput)]]))
   t.mock.timers.tick(3000)
   await settle(() => third.agentOf('b').calls.length === 1)
   assert.deepEqual([third.agentOf('b').calls[0].source.exchangeId, third.agentOf('a').calls.length], ['x1', 0])

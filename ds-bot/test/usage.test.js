@@ -729,7 +729,7 @@ test('usage incrementally syncs a session on turn/end into usage.sqlite without 
       return {
         records: [
           { event: { ...header('openai-chatgpt', 'gpt-6.2-sol'), seq: 0 } },
-          { event: { ...message(1, 0, { inputTokens: 10_000, cacheReadTokens: 9_800, outputTokens: 120 }, HOUR), seq: 1 } },
+          { event: { ...message(1, 0, { inputTokens: 10_000, cacheReadTokens: 9_800, outputTokens: 120 }, Date.now()), seq: 1 } },
         ],
         hasMore: false,
       }
@@ -784,6 +784,15 @@ test('usage incrementally syncs a session on turn/end into usage.sqlite without 
   while (inFlightCalls < 2 && Date.now() < deadline2) await new Promise(resolve => setTimeout(resolve, 10))
   await new Promise(resolve => setTimeout(resolve, 30))
   assert.equal(inFlightCalls, 2)
+
+  // Settings reads only recent slots. The two epoch-dated calls stay in
+  // the full ledger, and opening the overview must not enumerate Sessions.
+  let enumerations = 0
+  ctx.sessionController.list = async () => { enumerations++; return { items: [] } }
+  const overview = await rt.usageView({ timeZone: 'UTC', overview: true })
+  assert.equal(enumerations, 0)
+  assert.equal(inFlightCalls, 2)
+  assert.deepEqual(overview.rows.map(row => row.slice(4)), [[10_000, 9_800, 0, 120, 1]])
 
   const { DatabaseSync } = await import('node:sqlite')
   const db = new DatabaseSync(join(home, 'usage.sqlite'))

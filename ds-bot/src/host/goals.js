@@ -452,7 +452,7 @@ const DUTY_ACTIVE = [
 ].join(' ')
 const DUTY_PASSED = 'Every stage passed. Check the overall "done when", then call group_goal complete with the evidence and a summary for the user.'
 const DUTY_PAUSED = 'The user paused this goal. Do not hand out stage work or pass stages. Talk with the user, and write their corrections into the goal with group_goal revise. The user resumes it.'
-const DUTY_PAUSED_SYSTEM = 'DS Bot automatically paused this goal after repeated reworks or missing admin. Do not hand out stage work, pass stages, or resume it yourself. Wait for the user to review and resume it.'
+const DUTY_PAUSED_SYSTEM = 'Cluster-Bot automatically paused this goal after repeated reworks or missing admin. Do not hand out stage work, pass stages, or resume it yourself. Wait for the user to review and resume it.'
 const dutyOf = goal => (goal.status === 'paused'
   ? (goal.pausedBy === 'system' ? DUTY_PAUSED_SYSTEM : DUTY_PAUSED)
   : goal.stages[goal.current] === undefined ? DUTY_PASSED : DUTY_ACTIVE)
@@ -463,7 +463,7 @@ const DUTY_DRAFT = [
   '2. List the decisions only the user can make. Ask them in one message, numbered, each with your recommended answer, so the user can reply "as recommended". Skip this when nothing is open.',
   '3. Then call group_goal start: the objective, how to check it is done (commands, tests, files, evidence), the rules to keep, and the stages in order, each with its own check and its tasks for named members.',
 ].join('\n')
-const NUDGE_LINE = 'Goal check from DS Bot: nothing is running in this group and the goal is not finished. Use delegate_work to assign pending tasks, check a stage whose members have reported, or complete the goal if every stage passed. If you are waiting for the user, reply [PASS].'
+const NUDGE_LINE = 'Goal check from Cluster-Bot: nothing is running in this group and the goal is not finished. Use delegate_work to assign pending tasks, check a stage whose members have reported, or complete the goal if every stage passed. If you are waiting for the user, reply [PASS].'
 const RESUME_LINE = 'The user resumed the goal. Take the next step now.'
 
 export function install(rt) {
@@ -557,7 +557,7 @@ export function install(rt) {
     if (names.length === 0) return
 
     goal.reminder = { count: count + 1, at: now }
-    rt.logRoom(room, { who: 'DS Bot', kind: 'notice', reason: 'goal-reminder', text: `${names.join(', ')}: you have pending work on the goal "${goal.title}".` })
+    rt.logRoom(room, { who: 'Cluster-Bot', kind: 'notice', reason: 'goal-reminder', text: `${names.join(', ')}: you have pending work on the goal "${goal.title}".` })
     await rt.save()
   }
 
@@ -590,7 +590,7 @@ export function install(rt) {
   // Every non-task change is a group event: a notice the members read, which the
   // group chat shows as a goal row.
   const announce = (room, reply) => {
-    rt.logRoom?.(room, { who: 'DS Bot', kind: 'notice', reason: 'goal', ...reply })
+    rt.logRoom?.(room, { who: 'Cluster-Bot', kind: 'notice', reason: 'goal', ...reply })
   }
 
   // A goal message into the room's own Session, which relays it as a new round:
@@ -782,7 +782,7 @@ export function install(rt) {
     // planWakes('goal/idle') is a separate deliver channel and must not
     // replace this path.
     try {
-      await queueGoalRelay(room, 'nudge', '[Goal check]', 'DS Bot', undefined, { stopGen: entryStopGen, goalId })
+      await queueGoalRelay(room, 'nudge', '[Goal check]', 'Cluster-Bot', undefined, { stopGen: entryStopGen, goalId })
     } catch (error) {
       rt.warn('ds-bot: goal check relay in %s failed: %s', room.name, error)
       goal.idle = true

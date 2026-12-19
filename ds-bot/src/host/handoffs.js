@@ -38,27 +38,16 @@ const forHowLong = since => {
 // A resume that did not get through is tried again once, this soon, before the next start sends it again.
 const RESUME_RETRY_MS = 1_000
 
-import { install as installSchedulerHandoffs } from './handoffs-scheduler.js'
+import { createSchedulerHandoffs } from './handoffs-scheduler.js'
 
 export function install(rt) {
   const legacyResultFolder = rt.coordinationPaths?.legacyResults ?? 'handoff-results'
   const sharedResults = legacyResultFolder === (rt.coordinationPaths?.schedulerResults ?? 'handoff-results')
-  const { pruneSchedulerResultFiles, legacyResultFileReferences } = installSchedulerHandoffs(rt, {
+  const { scheduler, pruneSchedulerResultFiles, legacyResultFileReferences } = createSchedulerHandoffs(rt, {
     sharedLegacyResultFiles: sharedResults
       ? () => new Set([...referencedInWorks(works()), ...createdBeforeStartupSweep])
       : undefined,
   })
-  const scheduler = Object.fromEntries([
-    'workOf', 'openWork', 'resolveWork', 'closedWorkOf', 'resumeWork', 'cancelWork',
-    'askBackWork', 'answerWork', 'workRefOf', 'workStateOf', 'markWorkWorked',
-    'setWorkTargetSession', 'closeWork', 'dropWork', 'takenWork', 'lateWork',
-    'answerMissed', 'waitsWork', 'workAsker', 'workImOrigin', 'mergeWorkImOrigin',
-    'rememberImReplyOrigin', 'imReplyOrigin', 'answerText', 'sameWork', 'settleSubWork',
-    'ownsWork', 'holdWork', 'hasHeldWork', 'abandonWork', 'abandonedWork', 'subWorkRun', 'nameSubWork', 'upstreamOf',
-    'needInputWorksFor', 'openWorksBetween', 'waitingView', 'pausedWorksView', 'statusOf', 'resetBotLoops',
-    'reconcileLostWorks',
-  ].map(key => [key, rt[key]]))
-
   const { ctx, state } = rt
   const works = () => (state.works ??= {})
   // What came back, whole; state.json keeps the start of each.
@@ -686,6 +675,9 @@ export function install(rt) {
   // holds until every result in it is taken.
   // Results a message of their own brings (a group's report, a background task, a subagent, another machine) are
   // not taken in: their message wakes the Bot, and the turn that reads it comes back here when it ends.
+  // A reload sweep can overlap a newly issued handback before DSH
+  // records it. Its existing sender owns all definite-rejection retries.
+  const issuedResumes = new WeakSet()
   function resumeWork(id) {
     const work = works()[id]
     const owner = ownerBotOfWork(work)
@@ -713,6 +705,7 @@ export function install(rt) {
     const names = [...new Set(unread.map(result => result.name))]
     const exchangeId = resumeId(id, ids)
     work.resume = ids
+    issuedResumes.add(ids)
     log('resume', id, { results: ids })
     save()
     const body = parts.join('\n\n')
@@ -785,6 +778,9 @@ export function install(rt) {
       if (artifacts.length) above.artifacts = mergeWorkArtifacts(above.artifacts, artifacts)
       // The whole result goes into a file of its own before the team file names it.
       const file = keepResult(id, text)
+      // A failed spill must not truncate the reply in this process. Only
+      // advertise a durable file after the atomic replacement succeeded.
+      if (!file && text.length > TEXT_KEPT) whole.set(id, text)
       const { artifacts: _artifacts, ...result } = extra
       above.results.push({ id, name, ...(work.to ? { from: work.to } : {}), text: headOf(text, TEXT_KEPT), ...(work.child ? { child: work.child } : {}), ...(text.length > TEXT_KEPT ? { length: text.length } : {}), ...(file ? { file } : {}), ...(above.progressiveReports && artifacts.length ? { artifacts } : {}), at: Date.now(), ...result })
     }
@@ -1255,6 +1251,7 @@ export function install(rt) {
       const owner = ownerBotOfWork(work)
       if (owner === undefined) continue
       const marker = work.resume
+      if (issuedResumes.has(marker)) continue
       const ids = Array.isArray(marker) ? marker : readyResultsOf(work).map(result => result.id)
       if (ids.length === 0) continue
       const bot = rt.botOf(owner)
@@ -1276,7 +1273,9 @@ export function install(rt) {
         const source = event?.data?.source
         return event?.type === 'user/message' && source?.role === 'results' && source.work === id && sameResultIds(source.results, ids)
       })
-      if (known || there) {
+      const queued = [...(agent.inbox?.nextTurn ?? []), ...(agent.inbox?.nextStep ?? [])]
+        .some(({ source }) => source?.role === 'results' && source.work === id && sameResultIds(source.results, ids))
+      if (known || there || queued) {
         // The session can commit first if the state write for the marker was still in flight.
         if (marker === undefined) {
           work.resume = ids
@@ -1410,7 +1409,23 @@ export function install(rt) {
     }
   }
 
+  // Only the combined dispatcher owns shared operations. Pair recorders
+  // supplied by the host must not be replaced when mounting the scheduler.
   Object.assign(rt, {
+    admitUserDelegation: scheduler.admitUserDelegation,
+    createCall: scheduler.createCall,
+    ensureForegroundWorkForBot: scheduler.ensureForegroundWorkForBot,
+    keepResultFile: scheduler.keepResultFile,
+    mergeDuplicateRevision: scheduler.mergeDuplicateRevision,
+    openCall: scheduler.openCall,
+    pauseWork: scheduler.pauseWork,
+    readResultFile: scheduler.readResultFile,
+    recordWorkProgress: scheduler.recordWorkProgress,
+    resolveWorkForSession: scheduler.resolveWorkForSession,
+    scanDuplicateAdmission: scheduler.scanDuplicateAdmission,
+    waitForResultPrunes: scheduler.waitForResultPrunes,
+    ...(scheduler.recordPairExchange ? { recordPairExchange: scheduler.recordPairExchange } : {}),
+    ...(scheduler.markPairExchangeDelivered ? { markPairExchangeDelivered: scheduler.markPairExchangeDelivered } : {}),
     workOf, openWork, openRootWork, isRootWork, resumeWork, workTurnEnded, noteWorkPart: notePart, closeWork, dropWork, cancelApiRootWork, restoreApiWorkSettlement,
     stopHandedOn, stopWaitingIn, isStoppedWork, chainOf, depthAfter, takenWork: taken, lateWork, answerMissed,
     ownsWork: owns, waitsWork: waits, holdWork: hold, workAsker: askedBy,

@@ -1193,13 +1193,16 @@ test('telemetry blocks noteError and marks private-member rooms and private arch
 })
 
 async function waitForPing(env, expectedCount, expectedDay) {
-  for (let i = 0; i < 60; i += 1) {
+  for (let i = 0; i < 400; i += 1) {
     if (env.sent.length >= expectedCount && env.rt.telemetry.status().lastPingDay === expectedDay) {
-      await new Promise(r => setTimeout(r, 10))
+      // lastPingDay is visible before the queued disk write releases pingInFlight.
+      // Drain that queue before advancing the clock or removing the test home.
+      await env.rt.telemetry.update({})
       return
     }
     await new Promise(r => setTimeout(r, 5))
   }
+  assert.fail(`telemetry ping ${expectedCount} for ${expectedDay} did not settle`)
 }
 
 test('prev_day settlement reports coarse non-private model usage and full turns for full post-consent days only', async () => {

@@ -470,12 +470,14 @@ export function install(rt, { fetchImpl = globalThis.fetch } = {}) {
   // The providers set up in DSH, with their models and key state, and the ones DSH
   // can add. A provider with no key and no models (DeepSeek's account route before a
   // sign-in) is left out.
-  async function providersView() {
+  async function providersView({ overview = false } = {}) {
     await repairRoutes()
     const found = seams()
     if (found === undefined) return { available: false }
     const map = sections(found.settings)
-    const catalog = await rt.catalog({ fresh: true })
+    // Overview can share startup's in-flight catalog and its short TTL.
+    // The model editor still refreshes immediately after changes.
+    const catalog = await rt.catalog({ fresh: !overview })
     const providers = []
     const addable = []
     const configuredIds = new Set()
@@ -586,7 +588,7 @@ export function install(rt, { fetchImpl = globalThis.fetch } = {}) {
     if (provider === XAI_PLAN_PROVIDER) throw invalid('Use SpaceXSI plan sign-in and sign-out to manage this connection, not an API key.')
     const ref = keyRefs().get(provider)
     if (ref === undefined) throw invalid(`${provider} takes no API key here`)
-    if ((await usable().credentials.describe(ref)).writable === false) throw invalid(`The API key for ${provider} is set outside DS Bot and cannot be changed here`)
+    if ((await usable().credentials.describe(ref)).writable === false) throw invalid(`The API key for ${provider} is set outside Cluster-Bot and cannot be changed here`)
     return ref
   }
 
@@ -625,7 +627,7 @@ export function install(rt, { fetchImpl = globalThis.fetch } = {}) {
     const key = typeof body.key === 'string' && body.key.trim() !== '' ? checkKey(body.key) : undefined
     const ref = keyRefFor(provider)
     const info = await credentials.describe(ref)
-    if (key !== undefined && info.writable === false) throw invalid(`The API key for ${provider} is set outside DS Bot and cannot be changed here`)
+    if (key !== undefined && info.writable === false) throw invalid(`The API key for ${provider} is set outside Cluster-Bot and cannot be changed here`)
     // A blank key keeps a key that is already there, else the provider's own sign-in.
     const keyed = key !== undefined || info.configured === true
     const protocols = protocolsOf(map.get(PI_AI))
@@ -1625,7 +1627,7 @@ export function install(rt, { fetchImpl = globalThis.fetch } = {}) {
         if (named === undefined) throw invalid(`${provider} has no stored API key`)
         const info = await credentials.describe(named)
         // Only a key DS Bot stored can be removed here; one from the environment stays.
-        if (info.writable === false || (info.source !== undefined && info.source !== 'file')) throw invalid(`The API key for ${provider} is set outside DS Bot and cannot be changed here`)
+        if (info.writable === false || (info.source !== undefined && info.source !== 'file')) throw invalid(`The API key for ${provider} is set outside Cluster-Bot and cannot be changed here`)
         dropRef = named
         // A catalog route that authenticates natively goes back to it once the key this
         // page derived is gone; any other reference stays for its environment fallback.
@@ -1636,7 +1638,7 @@ export function install(rt, { fetchImpl = globalThis.fetch } = {}) {
         const value = checkKey(body.key)
         const ref = named ?? keyRefFor(provider)
         const info = await credentials.describe(ref)
-        if (info.writable === false) throw invalid(`The API key for ${provider} is set outside DS Bot and cannot be changed here`)
+        if (info.writable === false) throw invalid(`The API key for ${provider} is set outside Cluster-Bot and cannot be changed here`)
         if (named === undefined) {
           if (family !== 'pi-ai') throw invalid(`${provider} takes no API key here`)
           ops.push({ op: 'set', path: sectionPath(entry, 'apiKeyEnv'), value: ref })

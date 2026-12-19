@@ -30,7 +30,7 @@ function delivery(target) {
     ensureCapabilities: async () => {},
     hideBotUnusedTools() {},
     save: async () => {},
-    handleJoinedTurn(message) { events.push('joined'); joined.push(message); return 'joined-turn' },
+    handleJoinedTurn(message) { events.push('joined'); joined.push(message); return message.exchangeId },
     handleRemoteTurn(message) { remote.push(message); return 'remote-turn' },
   }
   installDelivery(rt)
@@ -67,7 +67,7 @@ for (const role of ['request', 'default', 'mystery']) {
     const exchangeId = `joined-${role}`
     const book = `pair-${[w.sender.id, target.id].sort().join('-')}`
     const result = await w.rt.deliver({ fromId: w.sender.id, toId: target.id, text: 'go', role, exchangeId })
-    assert.equal(result, 'joined-turn')
+    assert.equal(result, exchangeId)
     assert.equal(w.joined.length, 1)
     assert.equal(w.joined[0].role, role)
     assert.equal(w.joined[0].exchangeId, exchangeId)

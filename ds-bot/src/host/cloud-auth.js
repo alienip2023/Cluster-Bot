@@ -97,22 +97,22 @@ function parseManualCallbackUrl(rawUrl, expectedRedirectUri) {
 function localizeCallbackOutcome({ ok, title, body }, lang) {
   if (lang !== 'zh') return { ok, title, body }
   if (ok) {
-    return { ok: true, title: '已登录 DS Bot', body: '你可以关闭此标签页并返回 DS Bot。' }
+    return { ok: true, title: '已登录 Cluster-Bot', body: '你可以关闭此标签页并返回 Cluster-Bot。' }
   }
   if (title === 'Sign-in could not be verified') {
-    return { ok: false, title: '无法验证本次登录', body: '请返回 DS Bot 重新发起登录。' }
+    return { ok: false, title: '无法验证本次登录', body: '请返回 Cluster-Bot 重新发起登录。' }
   }
   if (title === 'Sign-in not completed') {
     return {
       ok: false,
       title: '未完成登录',
-      body: body === 'This sign-in attempt was cancelled.' ? '本次登录已取消，可返回 DS Bot 重试。' : '你可以关闭此标签页并返回 DS Bot。',
+      body: body === 'This sign-in attempt was cancelled.' ? '本次登录已取消，可返回 Cluster-Bot 重试。' : '你可以关闭此标签页并返回 Cluster-Bot。',
     }
   }
   return {
     ok: false,
     title: '登录失败',
-    body: body === 'You can close this tab and return to DS Bot.' ? '你可以关闭此标签页并返回 DS Bot。' : '请返回 DS Bot 重试。',
+    body: body === 'You can close this tab and return to Cluster-Bot.' ? '你可以关闭此标签页并返回 Cluster-Bot。' : '请返回 Cluster-Bot 重试。',
   }
 }
 
@@ -208,7 +208,7 @@ export function install(rt, { env = process.env, fetchFn, devicePollIntervalMs }
     await rt.secretEndpoint('secret-set', {
       name: REFRESH_SECRET,
       value,
-      purpose: 'DS Bot account session',
+      purpose: 'Cluster-Bot account session',
       ...(exists ? {} : { scope: [] }),
     })
   }
@@ -352,7 +352,7 @@ export function install(rt, { env = process.env, fetchFn, devicePollIntervalMs }
             accessIssuer = null
             accessExpiresAt = 0
             sessionExpired = true
-            lastError = 'Your DS Bot session expired. Sign in again.'
+            lastError = 'Your Cluster-Bot session expired. Sign in again.'
             await deleteRefreshToken()
             read()
             delete data.user
@@ -445,7 +445,7 @@ export function install(rt, { env = process.env, fetchFn, devicePollIntervalMs }
 
   const finishLoopbackCallback = async (expectedPending, { returnedState, returnedCode, returnedError }) => {
     if (!pending || pending !== expectedPending || !constantEqual(returnedState, expectedPending.state)) {
-      return { ok: false, status: 400, title: 'Sign-in could not be verified', body: 'Return to DS Bot and try signing in again.' }
+      return { ok: false, status: 400, title: 'Sign-in could not be verified', body: 'Return to Cluster-Bot and try signing in again.' }
     }
 
     const { base, redirectUri, codeVerifier, epoch } = expectedPending
@@ -456,7 +456,7 @@ export function install(rt, { env = process.env, fetchFn, devicePollIntervalMs }
         lastError = returnedError === 'access_denied' ? 'Sign-in was cancelled.' : 'Sign-in failed. Please try again.'
         notifyView()
       }
-      return { ok: false, status: 200, title: 'Sign-in not completed', body: 'You can close this tab and return to DS Bot.' }
+      return { ok: false, status: 200, title: 'Sign-in not completed', body: 'You can close this tab and return to Cluster-Bot.' }
     }
 
     if (!returnedCode) {
@@ -464,7 +464,7 @@ export function install(rt, { env = process.env, fetchFn, devicePollIntervalMs }
         lastError = 'Missing authorization code.'
         notifyView()
       }
-      return { ok: false, status: 400, title: 'Sign-in failed', body: 'You can close this tab and return to DS Bot.' }
+      return { ok: false, status: 400, title: 'Sign-in failed', body: 'You can close this tab and return to Cluster-Bot.' }
     }
 
     let sessionTouched = false
@@ -489,14 +489,14 @@ export function install(rt, { env = process.env, fetchFn, devicePollIntervalMs }
       if (!outcome.applied) {
         return { ok: false, status: 400, title: 'Sign-in not completed', body: 'This sign-in attempt was cancelled.' }
       }
-      return { ok: true, status: 200, title: 'Signed in to DS Bot', body: 'You can close this tab and return to DS Bot.' }
+      return { ok: true, status: 200, title: 'Signed in to Cluster-Bot', body: 'You can close this tab and return to Cluster-Bot.' }
     } catch {
       if (epoch === authEpoch) {
         lastError = 'Could not finish signing in. Check your network and try again.'
         if (sessionTouched) notifyChanged()
         else notifyView()
       }
-      return { ok: false, status: 500, title: 'Sign-in failed', body: 'Return to DS Bot and try again.' }
+      return { ok: false, status: 500, title: 'Sign-in failed', body: 'Return to Cluster-Bot and try again.' }
     }
   }
 

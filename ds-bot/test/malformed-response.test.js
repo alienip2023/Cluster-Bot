@@ -10,6 +10,9 @@ import { PiAiAdapter } from '@deepseek-ai/dsh-llm-pi-ai'
 import { SessionId } from '@deepseek-ai/dsh-session'
 import { assembleLlmStream, install } from '../src/host/models.js'
 
+// DSH 0.3 pi-ai distinguishes malformed tool arguments from other
+// malformed responses. Both must follow the same bounded retry path.
+const toolFailure = /^(?:INVALID_TOOL_ARGUMENTS|MALFORMED_RESPONSE)$/
 const piApi = '@earendil-works/pi-ai/api/openai-completions.lazy'
 const adapterUrl = import.meta.resolve('@deepseek-ai/dsh-llm-pi-ai')
 const googleApi = '@earendil-works/pi-ai/api/google-generative-ai.lazy'
@@ -85,7 +88,7 @@ async function boot(t, recover, provider = openAI, { retryPolicy } = {}) {
   ctx.llm.registerAdapter(['mock'], new PiAiAdapter({ profiles: () => profiles, resolveApiKey: async () => 'mock-key', auth: { credentials: { read: async () => undefined }, authContext: { getEnv: () => undefined } } }))
   const failures = []
   if (recover) install({ ctx, state: { bots: {} }, isBotSession: () => true, warn() {} })
-  if (retryPolicy) ctx.plugin(llmRetry)
+  if (retryPolicy || recover) ctx.plugin(llmRetry)
   ctx.on('agent/request-error', async (payload, next) => { failures.push(payload.failure); return next() }, { prepend: true })
   const harness = await mountAgentLoopTestHarness(ctx)
   const agent = await harness.create(SessionId('malformed'), { provider: 'mock', model: 'mock' })
@@ -105,7 +108,7 @@ async function probeMalformedStream(t) {
     t.skip('The bundled adapter accepts the same-index stream without MALFORMED_RESPONSE')
     return undefined
   }
-  assert.equal(result.failures[0]?.code, 'MALFORMED_RESPONSE')
+  assert.match(result.failures[0]?.code, toolFailure)
   return result
 }
 
@@ -113,14 +116,14 @@ test('the real pi-ai malformed stream reaches agent/request-error as MALFORMED_R
   const result = await probeMalformedStream(t)
   if (result === undefined) return
   assert.equal(result.attempts, 1, JSON.stringify(result.failures))
-  assert.equal(result.failures[0]?.code, 'MALFORMED_RESPONSE')
+  assert.match(result.failures[0]?.code, toolFailure)
   assert.equal(result.events.findLast(event => event.type === 'turn/end').data.reason.kind, 'error')
 })
 
 test('a Bot retries the malformed stream and completes on the next response', async t => {
   if (await probeMalformedStream(t) === undefined) return
   const result = await boot(t, true)
-  assert.equal(result.failures[0]?.code, 'MALFORMED_RESPONSE')
+  assert.match(result.failures[0]?.code, toolFailure)
   assert.equal(result.attempts, 2)
   assert.equal(result.events.findLast(event => event.type === 'turn/end').data.reason.kind, 'completed')
 })
@@ -149,7 +152,8 @@ function assertRecoveredWithOneTool(result, hints) {
   const turnEnd = result.events.findLast(event => event.type === 'turn/end')
   assert.equal(turnEnd.data.reason.kind, 'completed', JSON.stringify({ hints, attempts: result.attempts, failures: result.failures }))
   assert.deepEqual(hints, [false, true, false])
-  assert.deepEqual(result.failures.map(failure => failure.code), ['MALFORMED_RESPONSE'])
+  assert.equal(result.failures.length, 1)
+  assert.match(result.failures[0].code, toolFailure)
   const toolCalls = result.events.find(event => event.type === 'assistant/message').data.message.content.filter(block => block.type === 'tool-call')
   assert.deepEqual(toolCalls.map(({ id, name, arguments: args }) => [id, name, JSON.parse(args)]), [
     ['call_A', 'bash', { command: 'ls', description: 'a' }],
@@ -160,13 +164,13 @@ const fastBackoff = { initialDelayMs: 1, maxDelayMs: 1, jitterRatio: 0 }
 
 test('a Bot recovers when the provider repeats malformed parallel calls unless advised to use one tool', async t => {
   const hints = []
-  const result = await boot(t, true, parallelCalls(hints), { retryPolicy: { mode: 'normal', maxRetries: 2 } })
+  const result = await boot(t, true, parallelCalls(hints), { retryPolicy: { mode: 'normal', maxRetries: 2, retryableCodes: ['TRANSPORT'] } })
   assertRecoveredWithOneTool(result, hints)
   assert.equal(result.events.some(event => event.type === 'llm/retry'), false)
 })
 
 for (const [retryPolicy, expectedLlmRetries] of [
-  [{ mode: 'normal', maxRetries: 2, retryableCodes: ['MALFORMED_RESPONSE'], backoff: fastBackoff }, 1],
+  [{ mode: 'normal', maxRetries: 2, retryableCodes: ['MALFORMED_RESPONSE', 'INVALID_TOOL_ARGUMENTS'], backoff: fastBackoff }, 1],
   [{ mode: 'always', backoff: fastBackoff }, 0],
 ]) {
   test(`a Bot asks for one tool call when a ${retryPolicy.mode} policy retries malformed parallel calls`, async t => {
@@ -179,7 +183,7 @@ for (const [retryPolicy, expectedLlmRetries] of [
 
 test('a malformed response keeps one retry budget when the policy already retries MALFORMED_RESPONSE', async t => {
   const hints = []
-  const retryPolicy = { mode: 'normal', maxRetries: 1, retryableCodes: ['MALFORMED_RESPONSE'], backoff: fastBackoff }
+  const retryPolicy = { mode: 'normal', maxRetries: 1, retryableCodes: ['MALFORMED_RESPONSE', 'INVALID_TOOL_ARGUMENTS'], backoff: fastBackoff }
   const result = await boot(t, true, parallelCalls(hints, { ignoreHint: true }), { retryPolicy })
   assert.equal(result.attempts, 2, JSON.stringify(hints))
   assert.deepEqual(hints, [false, true])
@@ -190,7 +194,7 @@ for (const finishReason of ['MALFORMED_FUNCTION_CALL', 'UNEXPECTED_TOOL_CALL', '
   test(`a Bot retries a Gemini ${finishReason} stop and completes on the next response`, async t => {
     const unrecovered = await boot(t, false, gemini(finishReason))
     assert.equal(unrecovered.failures.length, 1)
-    assert.equal(unrecovered.failures[0].code, 'PI_AI_ERROR')
+    assert.match(unrecovered.failures[0].code, finishReason === 'MALFORMED_RESPONSE' ? /^(?:PI_AI_ERROR|SERVER)$/ : /^PI_AI_ERROR$/)
     assert.ok(unrecovered.failures[0].message.includes(finishReason), unrecovered.failures[0].message)
     const result = await boot(t, true, gemini(finishReason))
     assert.equal(result.attempts, 2)
@@ -290,7 +294,7 @@ test('a retry decided downstream asks for one tool call only after malformed too
 
 test('malformed responses leave the retry to a normal policy that already retries MALFORMED_RESPONSE', async () => {
   const { run, warnings } = handler()
-  assert.equal(await run({ ...payload(), retryPolicy: { mode: 'normal', maxRetries: 1, retryableCodes: ['MALFORMED_RESPONSE'] } }, next), undefined)
+  assert.equal(await run({ ...payload(), retryPolicy: { mode: 'normal', maxRetries: 1, retryableCodes: ['MALFORMED_RESPONSE', 'INVALID_TOOL_ARGUMENTS'] } }, next), undefined)
   assert.equal(warnings.length, 0)
   assert.deepEqual(await run({ ...payload(), retryPolicy: { mode: 'normal', maxRetries: 1, retryableCodes: ['TIMEOUT'] } }, next), { kind: 'retry' })
 })

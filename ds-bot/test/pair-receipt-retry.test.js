@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, readFileSync, renameSync, rmdirSync, rmSync } f
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
-import { install as installHandoffs } from '../src/host/handoffs-scheduler.js'
+import { install as installHandoffs } from '../src/host/handoffs.js'
 import { bookFile, install as installLedger, parseBook } from '../src/host/ledger.js'
 
 test('an unwritten pair receipt can retry in the same host and concurrent retries share the write', async (t) => {

@@ -580,6 +580,7 @@ async function checkDeferredRecovery(t, rejectedBeforeAccept) {
 
   // A steered request is recovered in both cases; the primary has its own replay guard.
   const cMsgs = host.agents.get('dm-c').calls.map(([, m]) => m)
+  assert.equal(cMsgs.some(m => m.source?.exchangeId?.startsWith('coord:handoff:w_cut_primary:')), false)
   const primary = cMsgs.filter(m => m.source?.exchangeId === 'w_cut_primary')
   assert.equal(primary.length, rejectedBeforeAccept ? 1 : 0)
   if (rejectedBeforeAccept) assert.equal(primary[0].source.resumed, true)

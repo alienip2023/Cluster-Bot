@@ -19,17 +19,20 @@ const TEAM_SLOTS = 6
 
 // `loaded`: the first answer came, or failed; until then Overview cannot tell which bar a
 // keyless Bot needs.
-function useProviders(actions) {
+function useProviders(actions, wanted) {
   const [view, setView] = useState(null)
   const [loaded, setLoaded] = useState(actions.providers === undefined)
   useEffect(() => {
-    if (actions.providers === undefined) return
-    void translated(actions.providers())
-      .then((next) => { if (next?.providers) setView(next) })
+    if (!wanted || actions.providers === undefined) return undefined
+    let stopped = false
+    setLoaded(false)
+    void translated(actions.providers({ overview: true }))
+      .then((next) => { if (!stopped && next?.providers) setView(next) })
       .catch(() => {})
-      .finally(() => setLoaded(true))
-  }, [])
-  return [view, setView, loaded]
+      .finally(() => { if (!stopped) setLoaded(true) })
+    return () => { stopped = true }
+  }, [wanted, actions.providers])
+  return [wanted ? view : null, setView, !wanted || loaded]
 }
 
 // The last seven days of tokens, from the same rows as the Usage page. Phone width shows
@@ -40,7 +43,7 @@ function useWeek(actions, wanted) {
     if (!wanted || typeof actions.usage !== 'function') return undefined
     let stopped = false
     let timer
-    const load = () => Promise.resolve(actions.usage()).then((view) => {
+    const load = () => Promise.resolve(actions.usage({ overview: true })).then((view) => {
       if (stopped || !view?.rows) return
       const range = RANGES.find(entry => entry.id === '7d')
       const sum = summarize(view, range)
@@ -224,7 +227,9 @@ function HomeList({ groups, icons, status, onOpen }) {
 }
 
 export function OverviewPage({ roster, actions, run, icons, hasProviders, needsModel, keyMissing = false, narrow = false, homeGroups, homeStatus, onHomeOpen, onNavigate, onSearch }) {
-  const [view, setView, loaded] = useProviders(actions)
+  // A healthy roster already contains every label the overview uses.
+  // Do not enumerate providers or read credential metadata just to open it.
+  const [view, setView, loaded] = useProviders(actions, keyMissing || needsModel || (roster.bots ?? []).some(bot => bot.blocked !== undefined))
   return [
     h('button', { key: 'search', type: 'button', className: 'bt-ov-search', 'data-tour': 'search', onClick: onSearch }, h(SearchIcon), h('span', null, t('Search'))),
     h(Attention, { key: 'attention', roster, actions, run, view, setView, loaded, needsModel, keyMissing, onNavigate }),

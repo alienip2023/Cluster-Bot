@@ -17,7 +17,7 @@ import { availableParallelism, cpus } from 'node:os'
 import { join } from 'node:path'
 import { openSessions } from './threads.js'
 import { isLocalAgentRoute } from './local-agents/engines.js'
-import { serviceOf } from './services.js'
+import { canReadSessionEvents, readSessionEvents, serviceOf } from './services.js'
 import { clearPendingSentRequests, clearPendingSentRequestsByOwner, noteSentRequest, releaseSentRequests, settleSentRequests } from './cache-prefix.js'
 
 const LEDGER_VERSION = 5
@@ -364,6 +364,7 @@ export function sqliteLedger(DatabaseSync, path) {
     const allKinds = db.prepare('SELECT session, kind FROM kinds')
     const putKind = db.prepare('INSERT OR REPLACE INTO kinds (session, kind) VALUES (?, ?)')
     const grouped = db.prepare('SELECT session, provider, model, kind, slot, input, cache_read AS cacheRead, cache_write AS cacheWrite, output, calls FROM call_slots ORDER BY session, provider, model, kind, slot')
+    const recent = db.prepare('SELECT slot, SUM(input) AS input, SUM(cache_read) AS cacheRead, SUM(cache_write) AS cacheWrite, SUM(output) AS output, SUM(calls) AS calls FROM call_slots WHERE slot >= ? GROUP BY slot')
     const groupedInSlots = db.prepare('SELECT session, provider, SUM(input) AS input, SUM(cache_read) AS cacheRead, SUM(cache_write) AS cacheWrite, SUM(output) AS output, SUM(calls) AS calls FROM call_slots WHERE slot >= ? AND slot < ? GROUP BY session, provider')
     const insert = (row, live) => put.run(row.key, row.session, row.time, row.provider, row.model, row.kind, live ? 1 : 0, row.input, row.cacheRead, row.cacheWrite, row.output, callCount(row.calls))
     const decodeMark = row => ({ through: row.through, fold: JSON.parse(row.fold), sealed: row.sealed === 1, listed: row.listed ?? null, revision: row.revision ?? null })
@@ -432,6 +433,7 @@ export function sqliteLedger(DatabaseSync, path) {
       setOwner: (session, owner) => putOwner.run(session, owner.owner, owner.name),
       kinds: () => new Map(allKinds.all().map(row => [row.session, row.kind])),
       setKind: (session, kind) => putKind.run(session, kind),
+      recent: slot => recent.all(slot),
       groups: () => grouped.all().map(row => ({ ...row, slot: Number(row.slot) })),
       groupsInSlots: (startSlot, endSlot) => groupedInSlots.all(startSlot, endSlot).map(row => ({
         session: row.session,
@@ -831,7 +833,7 @@ export function install(rt) {
     let beforeSeq
     for (let reached = false; !reached;) {
       if (disposed || book !== ledger) return
-      const page = await ctx.sessionController.page({
+      const page = await readSessionEvents(ctx.sessionController, {
         address,
         throughSeq: through,
         ...(beforeSeq === undefined ? {} : { beforeSeq }),
@@ -1158,8 +1160,10 @@ export function install(rt) {
   }
 
   // Tokens per hour, owner, model, and use, for the browser to sum by day, week, or month.
-  async function usageView({ timeZone } = {}) {
-    if (!disposed) {
+  async function usageView({ timeZone, overview = false } = {}) {
+    // Overview reads the incrementally maintained ledger, never enumerates
+    // every Session. The full Usage page still reconciles cold histories.
+    if (!disposed && !overview) {
       const job = scan().catch(error => rt.warn('ds-bot: usage scan failed: %s', error))
       let timer
       await Promise.race([job, new Promise((resolve) => { timer = setTimeout(resolve, viewWaitMs) })])
@@ -1167,9 +1171,19 @@ export function install(rt) {
     }
     const opened = disposed ? memoryLedger() : await openLedger()
     const book = (disposed || opened !== ledger) ? memoryLedger() : opened
+    const hourOf = hourKeys(typeof timeZone === 'string' ? timeZone : undefined)
+    if (overview) {
+      // Leave a day of margin for the local midnight boundary and DST.
+      const now = Date.now()
+      const first = Math.floor((now - 8 * 86_400_000) / SLOT_MS)
+      const groups = book.recent?.(first) ?? book.groups().filter(row => row.slot >= first)
+      return {
+        now: hourOf(now), scanning: scanning !== undefined,
+        rows: groups.map(row => [hourOf(row.slot * SLOT_MS), 0, 0, 0, row.input, row.cacheRead, row.cacheWrite, row.output, row.calls]),
+      }
+    }
     const stored = book.owners()
     const live = liveOwners(listed, stored)
-    const hourOf = hourKeys(typeof timeZone === 'string' ? timeZone : undefined)
     // A deleted Bot or group keeps the name it had when its calls were last read.
     const describe = (key, name) => {
       if (key === 'other') return { key, kind: 'other' }
@@ -1396,7 +1410,7 @@ export function install(rt) {
   const scheduleTurnSync = (sessionId) => {
     if (disposed || rt.readOnly?.() !== undefined || typeof sessionId !== 'string' || sessionId === '') return
     const hasReader = typeof optionalService('sessionQuery')?.observeSession === 'function'
-      || (typeof ctx.sessionController?.projections === 'function' && typeof ctx.sessionController?.page === 'function')
+      || (typeof ctx.sessionController?.projections === 'function' && canReadSessionEvents(ctx.sessionController))
     if (!hasReader) return
     if (unreadable.has(sessionId)) return
     if (turnSyncing.has(sessionId)) {

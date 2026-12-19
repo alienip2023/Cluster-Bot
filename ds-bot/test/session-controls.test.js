@@ -1405,19 +1405,24 @@ test('Batch 3 host: Chinese command aliases, todos/goal/context projections, ses
 
   const beforeUploads = h.uploadedFiles.length
   const payload = new TextEncoder().encode('streamed binary payload')
-  const streamRes = await uploadRoute.fetch(new Request('http://localhost/api/bot/upload', {
+  const upload = (sessionId) => uploadRoute.fetch(new Request('http://localhost/api/bot/upload', {
     method: 'POST',
     headers: {
       'x-file-name': encodeURIComponent('report 报告.txt'),
       'x-upload-kind': 'file',
       'x-media-type': 'text/plain',
-      'x-session-id': 'classic-1',
+      'x-session-id': sessionId,
+      'x-upload-idempotency-key': 'stream-retry',
     },
     body: payload,
   }))
-  const streamBody = await streamRes.json()
+  const streamBody = await (await upload('classic-1')).json()
   assert.equal(streamBody.ok, true)
   assert.equal(typeof streamBody.value.id, 'string')
+  assert.deepEqual(await (await upload('classic-1')).json(), streamBody)
+  const unbound = await (await upload('')).json()
+  assert.ok(unbound.ok)
+  assert.notEqual(unbound.value.id, streamBody.value.id)
   assert.equal(h.uploadedFiles.length, beforeUploads + 1, 'streaming upload writes straight to fileUploads.uploadStream')
   assert.equal(h.uploadedFiles.at(-1).name, 'report 报告.txt')
   assert.equal(h.uploadedFiles.at(-1).sessionId, 'classic-1')

@@ -7,6 +7,7 @@ import { test } from 'node:test'
 import { Context } from '@deepseek-ai/cordis'
 import { createToolResultMessage, LlmError, ToolCallId } from '@deepseek-ai/dsh-llm'
 import { Session } from './session-fixture.js'
+import { mountPromptDependencies } from './session-test-plugins.js'
 import SystemPrompt, { renderPrompt } from '@deepseek-ai/dsh-system-prompt'
 import ToolRuntime, { defineTool } from '@deepseek-ai/dsh-tools'
 import { mountBrowserPlugin } from '../src/host/browser/mount.js'
@@ -345,6 +346,7 @@ test('P0-2: side.js plugin unload between persist() and complete() returns entry
 test('P1-2: real DSH SystemPrompt places shared bot-team-rules (640) and DSH static sections (800..10200) ahead of per-Bot tail (10300..10320)', async (t) => {
   const home = mkdtempSync(join(tmpdir(), 'dsb-p12-order-'))
   const ctx = new Context()
+  await mountPromptDependencies(ctx)
   await ctx.plugin(SystemPrompt)
   t.after(async () => {
     await ctx.fiber.dispose()
@@ -451,6 +453,7 @@ test('P1-2: real DSH SystemPrompt places shared bot-team-rules (640) and DSH sta
 test('P1-2: capabilities feature-packs catalog stays byte-identical across MCP mounts with zero volatile tool counts', async (t) => {
   const home = mkdtempSync(join(tmpdir(), 'dsb-p12-caps-'))
   const ctx = new Context()
+  await mountPromptDependencies(ctx)
   await ctx.plugin(SystemPrompt)
   t.after(async () => {
     await ctx.fiber.dispose()
@@ -507,6 +510,28 @@ test('P1-2: capabilities feature-packs catalog stays byte-identical across MCP m
 // -----------------------------------------------------------------------------
 // P1-3 + P2-2: Cold chat-index reads, messages_session_time index, CJK fallback
 // -----------------------------------------------------------------------------
+test('cold history supports events-only hosts and does not retry a failed events read via page (#4244)', async () => {
+  const signal = AbortSignal.timeout(5000)
+  const controller = {
+    async events(request, received) {
+      assert.equal(this, controller)
+      assert.equal(received, signal)
+      assert.equal(request.address.sessionId, 'cold')
+      if (request.beforeSeq === undefined) return { records: [{ event: { seq: 9 } }], cursor: 9, hasMore: true }
+      assert.equal(request.beforeSeq, 9)
+      assert.equal(request.throughSeq, 9)
+      return { records: [{ event: { seq: 8 } }], hasMore: false }
+    },
+  }
+  const rt = { ctx: { sessionController: controller, effect() {} }, home: tmpdir() }
+  installChatIndex(rt)
+  const history = () => Array.fromAsync(rt.eventsBackwards('cold', signal), event => event.seq)
+  assert.deepEqual(await history(), [9, 8])
+  controller.page = () => assert.fail('must not mask a history error')
+  controller.events = async () => { throw new Error('read failed') }
+  await assert.rejects(history(), /read failed/)
+})
+
 test('P1-3: eventsBackwards reads archived multi-page sessions cold via sessionController.page without calling resolveAgent, and handles session/not-found cleanly', async (t) => {
   const home = mkdtempSync(join(tmpdir(), 'dsb-p13-cold-'))
   const allEvents = Array.from({ length: 450 }, (_, seq) => ({
@@ -772,6 +797,7 @@ test('P2-1: time-context.js scans eventsBackwards at most once on cold miss, ref
 
 test('P2-1: browser/mount.js skips already-checked surface nodes in O(1) AND still fixes mid-array surfaceOp:replace nodes', async (t) => {
   const ctx = new Context()
+  await mountPromptDependencies(ctx)
   await ctx.plugin(SystemPrompt)
   await ctx.plugin(ToolRuntime)
   t.after(async () => { await ctx.fiber.dispose() })

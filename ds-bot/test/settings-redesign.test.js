@@ -324,7 +324,7 @@ test('New Bots settings save, reset, and show refusals for the team Agent preset
     refusal = ''
     await reset()
     assert.equal(saves.at(-1).defaultBotPreset, null)
-    assert.match(presetButton(draw()).props['aria-label'], /^Agent preset: DSH default/)
+    assert.equal(presetButton(draw()).props['aria-label'], 'Agent preset: Default (DSH default)')
     harness.unmount()
   })
 })
@@ -363,7 +363,7 @@ test('Create Bot shows the inherited preset but only submits an explicit overrid
     trigger.props.ref.current = { getBoundingClientRect: () => ({ top: 80, right: 360, bottom: 112, width: 200 }) }
     trigger.props.onClick()
     draw()
-    findAll(draw(), n => n.props.role === 'menuitemradio' && textOf(n).startsWith('DS Bot default'))[0].props.onClick()
+    findAll(draw(), n => n.props.role === 'menuitemradio' && textOf(n).startsWith('Cluster-Bot default'))[0].props.onClick()
     create(draw())
     assert.equal(saves[1].agentPreset, null)
     harness.unmount()
@@ -398,7 +398,7 @@ test('Create Bot shows the host default when the inherited preset is unavailable
       await new Promise(resolve => setImmediate(resolve))
       const tree = draw()
       const field = presetField(tree)
-      assert.ok(findAll(field, n => n.type === 'button' && n.props['aria-label'] === 'Agent preset: DS Bot default (Standard)').length)
+      assert.ok(findAll(field, n => n.type === 'button' && n.props['aria-label'] === 'Agent preset: Cluster-Bot default (Standard)').length)
       const hint = findAll(field, n => n.props?.className?.startsWith('bt-note'))[0]
       if (note === null) {
         assert.equal(hint, undefined)
@@ -494,7 +494,7 @@ test('SettingsDialog opens on Overview, lists 10 nav groups, and switches discre
     const nav = findAll(home, n => n.type === 'nav' && n.props?.className === 'bt-settings-nav')[0]
     const labels = findAll(nav, n => n.props?.className === 'bt-settings-label').map(textOf)
     // This fork adds a Bot Market group after Team.
-    assert.deepEqual(labels, ['Overview', 'General', 'Appearance', 'Models', 'Team', 'Bot Market', 'Connect', 'Tools', 'Plugins', 'Usage', 'About DS Bot'])
+    assert.deepEqual(labels, ['Overview', 'General', 'Appearance', 'Models', 'Team', 'Bot Market', 'Connect', 'Tools', 'Plugins', 'Usage', 'About Cluster-Bot'])
     // Team shows its count; About shows an update when one is out.
     assert.equal(textOf(findAll(nav, n => n.props?.className === 'bt-settings-count')[0]), '2')
     assert.equal(textOf(findAll(nav, n => n.props?.className === 'bt-settings-chip')[0]), 'Update')
@@ -535,9 +535,9 @@ test('SettingsDialog opens on Overview, lists 10 nav groups, and switches discre
       ['capabilities', 'Tools', 'Capabilities'],
       ['secrets', 'Tools', 'Secrets'],
       ['credentials', 'Tools', 'Credentials'],
-      ['about', 'About DS Bot', 'About'],
-      ['privacy', 'About DS Bot', 'Privacy'],
-      ['feedback', 'About DS Bot', 'Feedback'],
+      ['about', 'About Cluster-Bot', 'About'],
+      ['privacy', 'About Cluster-Bot', 'Privacy'],
+      ['feedback', 'About Cluster-Bot', 'Feedback'],
     ]
     for (const [page, expectedGroup, expectedPart] of routes) {
       const tree = renderPage(page)
@@ -613,7 +613,7 @@ test('SettingsDialog opens on Overview, lists 10 nav groups, and switches discre
       n => n.props?.className === 'bt-settings-label',
     ).map(textOf)
     assert.deepEqual(accountNavLabels.slice(0, 3), ['Overview', 'Account', 'General'])
-    assert.deepEqual(accountNavLabels.slice(-2), ['Agent presets', 'About DS Bot'])
+    assert.deepEqual(accountNavLabels.slice(-2), ['Agent presets', 'About Cluster-Bot'])
     assert.equal(textOf(findAll(accountTree, n => n.type === 'h2')[0]), 'Account')
     const accountCall = desktopSlotCalls.find(c => c.name === 'settings.section' && c.opts.only === 'account')
     assert.ok(accountCall, 'Account renders its settings.section slot')
@@ -1296,7 +1296,7 @@ test('PhonePage supports 4 connection modes, one-click Turn on & pair, and relay
     assert.match(textOf(pairTree), /Only use a Server you trust/)
     const download = findAll(pairTree, n => n.type === 'a' && textOf(n) === 'Download')
     assert.equal(download.length, 1)
-    assert.equal(download[0].props.href, 'https://github.com/Fei-Craft/DS-Bot/releases/latest')
+    assert.equal(download[0].props.href, 'https://github.com/alienip2023/Cluster-Bot/releases/latest')
     assert.equal(findAll(pairTree, n => n.props?.['aria-label'] === 'Pairing QR code').length, 1)
     harness.unmount()
   })
@@ -1360,6 +1360,34 @@ test('BrowserPage collapses Allow an action form behind Allow action toggle and 
     assert.equal(findAll(tree, n => n.type === 'button' && textOf(n) === '1 hour')[0].props['aria-pressed'], true)
     assert.equal(findAll(tree, n => n.type === 'button' && textOf(n) === 'Permanent')[0].props['aria-pressed'], false)
     harness.unmount()
+  })
+})
+
+test('Overview skips the provider lookup for a healthy model catalog', async () => {
+  const code = await loadBundle("export { SettingsDialog } from './src/client/settings.js'")
+  await withGlobals(async () => {
+    const harness = makeStatefulReact()
+    const mod = { exports: {} }
+    new Function('module', 'exports', 'require', code)(mod, mod.exports, id => (
+      id === '@deepseek-ai/dsh-client-ui-primitives' ? primitivesStub : id === 'react-dom' ? { createPortal: el => el } : harness.React
+    ))
+    const { SettingsDialog } = mod.exports
+    let calls = 0
+    const actions = {
+      providers: async () => { calls++; return { providers: [] } },
+      usage: async () => ({ rows: [] }),
+      schedules: async () => ({ tasks: [] }),
+      openSettings() {},
+      closeSettings() {},
+    }
+    const draw = () => harness.render(harness.React.createElement(SettingsDialog, {
+      page: 'overview', roster: baseRoster, actions, useUpdate: sel => sel({}),
+    }))
+    draw()
+    await new Promise(resolve => setTimeout(resolve, 0))
+    const tree = draw()
+    assert.match(textOf(tree), /Chief/)
+    assert.equal(calls, 0)
   })
 })
 

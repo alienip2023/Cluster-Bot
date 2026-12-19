@@ -169,9 +169,10 @@ async function mapLimited(items, limit, work) {
 export function install(rt) {
   const { ctx, config, home, state } = rt
 
+  const fileMemoryTools = new Set(['bot_remember', 'bot_forget', 'bot_recall'])
   if (config.memory === false) {
     Object.assign(rt, {
-      memoryEnabled: false,
+      memoryEnabled: false, fileMemoryTools, fileMemoryFor: () => false,
       renewMemory: () => {},
       freshMemoryView: () => undefined,
       archiveBotMemory: async () => {},
@@ -188,15 +189,21 @@ export function install(rt) {
 
   const reviewOn = () => config.memoryReview !== false && state.prefs.memoryReview !== false
   const root = join(home, 'memory')
-  const registerLegacyMounts = () => {
+  const registerLegacyMounts = async () => {
+    // Read the legacy directory once instead of blocking the host once per Bot.
+    const entries = await readdir(join(root, 'bots'), { withFileTypes: true }).catch(error => {
+      if (error?.code !== 'ENOENT') rt.warn('Cluster-Bot: cannot enumerate legacy memory folders')
+      return []
+    })
+    if (!entries.length || snapshotPruneStopped) return
+    const legacy = new Set(entries.filter(entry => entry.isDirectory()).map(entry => entry.name))
     for (const bot of Object.values(state.bots)) {
       if (typeof bot.clusterBotId === 'string' && bot.clusterBotId !== ''
-        && existsSync(scopeDir(root, { kind: 'bot', botId: bot.id }))) {
+        && legacy.has(legacySafeId(bot.id))) {
         registerBotScopeMount(root, bot.clusterBotId, bot.id)
       }
     }
   }
-  registerLegacyMounts()
   const journalPath = join(root, 'journal.jsonl')
   // The half-written row of the change log, kept beside it as the evidence it is.
   const tornPath = join(root, 'journal.torn')
@@ -250,7 +257,7 @@ export function install(rt) {
   // writing over what could not be read, the way store.js treats a broken state.json.
   const unreadable = (path, error) => {
     rt.warn('ds-bot: unreadable memory file %s: %s', path, error)
-    throw Object.assign(new Error(`Memory file ${path} could not be read (${error?.code ?? error?.message}). DS Bot leaves it as it is; fix or move the file.`), { code: 'memory/unreadable' })
+    throw Object.assign(new Error(`Memory file ${path} could not be read (${error?.code ?? error?.message}). Cluster-Bot leaves it as it is; fix or move the file.`), { code: 'memory/unreadable' })
   }
   const readText = (path) => {
     try {
@@ -1376,7 +1383,8 @@ export function install(rt) {
   ctx.effect(() => {
     void rt.load().then(async () => {
       if (snapshotPruneStopped) return
-      registerLegacyMounts()
+      await registerLegacyMounts()
+      if (snapshotPruneStopped) return
       await recover()
       if (snapshotPruneStopped) return
       await pruneInBackground()
@@ -1811,7 +1819,7 @@ export function install(rt) {
     for (const sessionId of sessions) renewMemory(sessionId)
     forgetBotReview?.(sessions)
     forgetTidyScope?.(scopeKey(scope))
-    const dir = dirOf(scope)
+    let dir = dirOf(scope)
     summaries.delete(botId)
     summaryFailures.delete(botId)
     news.delete(botId)
@@ -1827,6 +1835,11 @@ export function install(rt) {
       await recoverPending()
       assertWriteLease(lease, 'memory/archive')
       await unlink(join(root, 'summaries', `${safeId(botId)}.json`)).catch(() => {})
+      // A newly assigned cluster identity can still have only the original
+      // Session directory. Never take another node's or another Bot's mount.
+      if (scope.kind === 'clusterBot' && !await existsAsync(dir)) {
+        dir = dirOf({ kind: 'bot', botId })
+      }
       if (!await existsAsync(dir)) {
         mainCache.delete(dir)
         recallCache.delete(dir)
@@ -1841,7 +1854,7 @@ export function install(rt) {
       mainCache.delete(dir)
       recallCache.delete(dir)
       tailsRead.delete(join(dir, 'journal.jsonl'))
-      await pruneSnapshotsAsync()
+      await pruneInBackground()
       // The memory is in the archive from here: a log row that cannot be written must not
       // hide where it went, which the privacy guard needs to keep a private archive closed.
       await journalRow({ id: randomUUID(), time: nextRowTime(), op: 'archive', scope: scopeKey(scope), ...logPlaceOf(scope), actor: 'user', actorName: 'user', botName: bot?.name, to: `archive/${name}` }, lease)
@@ -2226,7 +2239,14 @@ export function install(rt) {
     return { time: latestTime, ids }
   }
 
-  const usesFederatedMemory = bot => bot?.memoryConfig?.backend === 'federation'
+  const backendOf = bot => {
+    const selected = bot?.memoryConfig?.backend
+    if (['file', 'mneme', 'none', 'federation'].includes(selected)) return selected
+    if (['file', 'mneme', 'none'].includes(config.memoryBackend)) return config.memoryBackend
+    return ctx.get?.('mneme') ? 'mneme' : 'file'
+  }
+  const usesFederatedMemory = bot => backendOf(bot) === 'federation'
+  const usesBotMemory = bot => ['file', 'federation'].includes(backendOf(bot))
 
   function federatedSegment(text, truncated) {
     if (!truncated || text.endsWith(SNAPSHOT_TRUNCATED)) return text
@@ -2258,6 +2278,7 @@ ${unavailable}`
     if (sessionId === undefined) return ''
     const bot = rt.botOf(rt.selfOf(sessionId))
     if (bot === undefined) return ''
+    if (!usesBotMemory(bot)) return ''
     if (usesFederatedMemory(bot) && roomIdOf(sessionId) === undefined) return federatedSection(bot)
     // The system prompt carries only the static memory rules so every Session of
     // this Bot (own chat, group chats, background tasks, new parts) shares one
@@ -2301,6 +2322,7 @@ ${unavailable}`
     if (sessionId === undefined) return ''
     const bot = rt.botOf(rt.selfOf(sessionId))
     if (bot === undefined) return ''
+    if (!usesBotMemory(bot)) return ''
     if (usesFederatedMemory(bot) && roomIdOf(sessionId) === undefined) return federatedSection(bot)
     const marks = [memoryRules(reviewOn()), teamRule(rt.isMain(bot.id), writesTeam(bot.id), rt.isPrivate(bot.id))]
     const holds = text => marks.every(mark => text.includes(mark))
@@ -2550,7 +2572,7 @@ ${unavailable}`
     await rt.load()
     const roomId = roomIdOf(agent.id)
     const bot = rt.botOf(rt.selfOf(agent.id))
-    if (bot === undefined) return decision
+    if (bot === undefined || !usesBotMemory(bot)) return decision
     if (usesFederatedMemory(bot) && roomId === undefined) {
       const federatedRoom = bot.remoteGroupRooms?.[agent.id]
       if (typeof federatedRoom !== 'string' || federationUnavailable() !== undefined) return decision
@@ -3033,7 +3055,11 @@ ${unavailable}`
   const callerOf = (exec) => {
     const sessionId = exec.agent?.id
     const bot = rt.botOf(rt.selfOf(sessionId))
-    return bot === undefined ? undefined : { bot, sessionId, roomId: roomIdOf(sessionId) }
+    if (bot === undefined) return undefined
+    const backend = backendOf(bot)
+    if (backend === 'none') throw refused('Memory is turned off for this Bot.')
+    if (backend === 'mneme') throw refused('This Bot keeps its memory in dsh-mneme.')
+    return { bot, sessionId, roomId: roomIdOf(sessionId) }
   }
 
   // Resolves background task ownership for active tasks, recently settled tasks
@@ -4282,7 +4308,6 @@ ${unavailable}`
     return await memoryView(panelBody(panel))
   }
 
-  const backendOf = bot => ['federation', 'mneme', 'none'].includes(bot?.memoryConfig?.backend) ? bot.memoryConfig.backend : 'file'
   const { memoryReviews, memoryReviewChanged, forgetBotReview, forgetGroupReview } = installReview(rt, { backendOf, root, reviewOn, mainLimit, TEAM, ownScope, groupScope, keeperOf, writesTeam, labelOf, fileName, today, writeText, settled, loadScope, loadScopeAsync, addEntry, replaceEntry, removeEntry, entryProblem, secretEntry, reviewShot, languageNow, taskOwnerOf, groupMemoryMask })
 
   const { tidyViewAsync, undoTidy, tidyNow, tidyTick, forgetScope: forgetTidyScope } = installTidy(rt, { TEAM, ownScope, groupScope, keeperOf, scopeKey, dirOf, today, queued, recoverPending, writable, settled, loadScope, loadScopeAsync, searchEntries, searchEntriesAsync, publish, writeStep, removeStep, appendStep, truncateStep, writeText, botShot, languageNow, allEntries, entryProblem, USER, changedSince, changedSinceAsync, noteWindow, windowUsable, groupMemoryMask, readdGuarded: readdGuardedAsync })
@@ -4325,6 +4350,7 @@ ${unavailable}`
   }
 
   async function learningMemoryLines(botId, budget = 3_000) {
+    if (backendOf(rt.botOf(botId)) !== 'file') return []
     if (budget <= 0 || rt.botOf(botId) === undefined) return []
     const day = today()
     const [ownMain, teamMain] = await Promise.all([
@@ -4360,8 +4386,11 @@ ${unavailable}`
   }
 
   Object.assign(rt, {
+    fileMemoryTools,
+    fileMemoryFor: bot => usesBotMemory(typeof bot === 'string' ? rt.botOf(bot) : bot),
     memoryEnabled: true, renewMemory, freshMemoryView, archiveBotMemory, archiveGroupMemory, memoryEndpoint, memoryReviews, learningMemoryLines,
     memoryHost: Object.freeze({
+      backendOf,
       TEAM,
       ownScope,
       groupScope,

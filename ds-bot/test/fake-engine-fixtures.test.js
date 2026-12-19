@@ -1,6 +1,6 @@
 // DS-3 carryover criterion 1: every tracked fake-engine fixture runs through a real
 // LocalAgentAdapter and engine with zero validation warnings, and its ordered chunk
-// sequence equals the oracle captured at d841f6f4 (before screenEvent existed; capture
+// sequence includes the separator before [Current input], adapted from the oracle captured at d841f6f4 (before screenEvent existed; capture
 // script and output kept outside the repo, sha256 of the capture
 // 4855e244eb29a2ebc13f5608a5434cf0aad458df4f619ea3a2f1eac0ea0eb8a8). Fixtures that need
 // scenario arguments beyond the defaults are covered by local-agents.test.js.
@@ -19,9 +19,13 @@ import { ClaudeEngine } from '../src/host/local-agents/claude.js'
 const DIR = fileURLToPath(new URL('./fixtures/', import.meta.url))
 const tmp = () => mkdtempSync(join(tmpdir(), 'dsb-fx-'))
 // Not engines: listed so a new fixture cannot be skipped silently.
-const NOT_ENGINES = { 'echo-argv-env': 'argv/env echo helper', 'echo-mcp-server': 'stdio MCP server helper', 'gateway-egress': 'gateway egress probe server', 'self-signed': 'TLS certificate helper', 'im-view-crash': 'IM view crash helper' }
+const NOT_ENGINES = {
+  'echo-acp-pid': 'ACP process identity probe', 'env-report-acp': 'child environment probe',
+  'expires-first-driver': 'login expiry driver', 'hang-acp': 'cancellation gate',
+  'stubborn-oauth-login': 'OAuth lifecycle probe', 'stubborn-tree-login': 'process tree cancellation probe',
+  'login-cli-core': 'shared account login harness', 'echo-argv-env': 'argv/env echo helper', 'echo-mcp-server': 'stdio MCP server helper', 'gateway-egress': 'gateway egress probe server', 'self-signed': 'TLS certificate helper', 'im-view-crash': 'IM view crash helper' }
 // OpenCode has a separate protocol and model-discovery oracle in local-agents-2479-2564.test.js.
-const SEPARATE_ENGINE_TESTS = ['fake-opencode-acp']
+const SEPARATE_ENGINE_TESTS = ['fake-opencode-acp', 'fake-claude-login', 'fake-codex-login', 'fake-grok-login']
 // fixture -> [engine kind, route, default args]
 const ROUTES = {
   'counting-acp': ['acp', 'local-acp-fake', () => [join(tmp(), 'count')]],
@@ -74,14 +78,14 @@ const ORACLE = {
    {
     "type": "text-delta",
     "index": 1,
-    "text": "ok: The conversation so far (oldest first):\n\nUser: hello there"
+    "text": "ok: The conversation so far (oldest first):\n\nUser: hello there\n\n"
    },
    {
     "type": "block-end",
     "index": 1,
     "block": {
      "type": "text",
-     "text": "ok: The conversation so far (oldest first):\n\nUser: hello there"
+     "text": "ok: The conversation so far (oldest first):\n\nUser: hello there\n\n"
     }
    },
    {
@@ -138,14 +142,14 @@ const ORACLE = {
    {
     "type": "text-delta",
     "index": 1,
-    "text": "ok: The conversation so far (oldest first):\n\nUser: hello there"
+    "text": "ok: The conversation so far (oldest first):\n\nUser: hello there\n\n"
    },
    {
     "type": "block-end",
     "index": 1,
     "block": {
      "type": "text",
-     "text": "ok: The conversation so far (oldest first):\n\nUser: hello there"
+     "text": "ok: The conversation so far (oldest first):\n\nUser: hello there\n\n"
     }
    },
    {
@@ -197,14 +201,14 @@ const ORACLE = {
    {
     "type": "text-delta",
     "index": 1,
-    "text": "ok: The conversation so far (oldest first):\n\nUser: hello there"
+    "text": "ok: The conversation so far (oldest first):\n\nUser: hello there\n\n"
    },
    {
     "type": "block-end",
     "index": 1,
     "block": {
      "type": "text",
-     "text": "ok: The conversation so far (oldest first):\n\nUser: hello there"
+     "text": "ok: The conversation so far (oldest first):\n\nUser: hello there\n\n"
     }
    },
    {
@@ -235,14 +239,14 @@ const ORACLE = {
    {
     "type": "text-delta",
     "index": 0,
-    "text": "ok: The conversation so far (oldest first):\n\nUser: hello there resume=none"
+    "text": "ok: The conversation so far (oldest first):\n\nUser: hello there\n\n resume=none"
    },
    {
     "type": "block-end",
     "index": 0,
     "block": {
      "type": "text",
-     "text": "ok: The conversation so far (oldest first):\n\nUser: hello there resume=none"
+     "text": "ok: The conversation so far (oldest first):\n\nUser: hello there\n\n resume=none"
     }
    },
    {
@@ -270,14 +274,14 @@ const ORACLE = {
    {
     "type": "text-delta",
     "index": 0,
-    "text": "ok: The conversation so far (oldest first):\n\nUser: hello there resume=none"
+    "text": "ok: The conversation so far (oldest first):\n\nUser: hello there\n\n resume=none"
    },
    {
     "type": "block-end",
     "index": 0,
     "block": {
      "type": "text",
-     "text": "ok: The conversation so far (oldest first):\n\nUser: hello there resume=none"
+     "text": "ok: The conversation so far (oldest first):\n\nUser: hello there\n\n resume=none"
     }
    },
    {
@@ -351,7 +355,7 @@ const ORACLE = {
    {
     "type": "text-delta",
     "index": 1,
-    "text": "ok: The conversation so far (oldest first):\n\nUser: hello there effort=none"
+    "text": "ok: The conversation so far (oldest first):\n\nUser: hello there\n\n effort=none"
    },
    {
     "type": "usage",
@@ -366,7 +370,7 @@ const ORACLE = {
     "index": 1,
     "block": {
      "type": "text",
-     "text": "ok: The conversation so far (oldest first):\n\nUser: hello there effort=none"
+     "text": "ok: The conversation so far (oldest first):\n\nUser: hello there\n\n effort=none"
     }
    },
    {

@@ -213,7 +213,7 @@ export function install(rt) {
     }
     const path = rt.defaultTeamFolder()
     await mkdir(path, { recursive: true })
-    const workspace = await ctx.workspaceRegistry.resolveByPath(path) ?? await ctx.workspaceRegistry.create(path, 'DS Bot')
+    const workspace = await ctx.workspaceRegistry.resolveByPath(path) ?? await ctx.workspaceRegistry.create(path, 'Cluster-Bot')
     state.workspaceId = workspace.id
     await rt.save()
     return workspace.id
@@ -267,12 +267,12 @@ export function install(rt) {
         context?.name === MINIMAL_BOT_CONTEXT && context.text === MINIMAL_BOT_CONTEXT
       ))
       if (hasIdentity || hasMinimalContext) return { fits: true }
-      return { fits: false, reason: 'DS Bot needs the Bot\'s own prompt, which this preset replaces' }
+      return { fits: false, reason: 'Cluster-Bot needs the Bot\'s own prompt, which this preset replaces' }
     } catch (error) {
       // The probe exists but failed: the preset cannot be verified, so it is refused
       // rather than offered and possibly replacing the Bot's own prompt.
       rt.warn('ds-bot: the agent preset "%s" could not be checked for a Bot: %s', id, error?.message ?? error)
-      return { fits: false, reason: 'DS Bot could not verify that it keeps the Bot\'s own prompt' }
+      return { fits: false, reason: 'Cluster-Bot could not verify that it keeps the Bot\'s own prompt' }
     } finally {
       try {
         await lease?.[Symbol.asyncDispose]?.()
@@ -454,7 +454,7 @@ export function install(rt) {
     if (typeof id !== 'string' || id === '') return undefined
     const effective = await presetUsability(id, await agentPresetRows())
     if (effective.usable) return effective.id
-    rt.warn('ds-bot: the default agent preset for new Bots "%s" cannot be used (%s); the new Bot starts on DS Bot\'s default. Pick another one in DS Bot settings.', id, effective.reason)
+    rt.warn('ds-bot: the default agent preset for new Bots "%s" cannot be used (%s); the new Bot starts on Cluster-Bot\'s default. Pick another one in Cluster-Bot settings.', id, effective.reason)
     return undefined
   }
   // What a new Session of a Bot runs. Under the PTC preset (DSH Desktop's default) a
@@ -1229,7 +1229,7 @@ export function install(rt) {
         const memory = cleanMemoryConfig(patch.memoryConfig)
         if (memory !== undefined) bot.memoryConfig = memory
       }
-      if (bot.memoryConfig?.backend !== before) rt.refreshBotTools?.(rt.chatOf(id))
+      if (bot.memoryConfig?.backend !== before) rt.refreshToolScopeForSession?.(rt.chatOf(id))
     }
     if (browserGrants !== undefined) {
       if (browserGrants === null) delete bot.browserGrants
@@ -2310,6 +2310,7 @@ export function install(rt) {
       const closedArchive = bot.private === true ? {
         id: bot.id,
         name: bot.name,
+        ...(bot.clusterBotId ? { clusterBotId: bot.clusterBotId } : {}),
         ...(bot.workDir === undefined ? {} : { workDir: bot.workDir }),
         sessionIds: [...parts, ...rt.groupSessionsOf(id), ...retiredTaskSessionIds(bot)],
         archiving: true,

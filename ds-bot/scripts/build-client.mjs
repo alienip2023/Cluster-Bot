@@ -34,9 +34,10 @@ export async function bundleClient() {
     platform: 'browser',
     target: 'es2022',
     external: PLATFORM_MODULES,
-    // Every source declaration ships, used or not, as in the hand-written bundle.
-    treeShaking: false,
-    // Readable for debugging in the browser: no minification, and Chinese text stays text.
+    // Keep public names and readable text; omit unused declarations and
+    // whitespace from the classic script parsed on every DSH page load.
+    treeShaking: true,
+    minifyWhitespace: true,
     charset: 'utf8',
     write: false,
     logLevel: 'silent',

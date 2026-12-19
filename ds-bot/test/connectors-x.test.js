@@ -555,7 +555,7 @@ test('X connector lifecycle: connect, request_connector settle hint, query tools
           data: {
             handle: 'Fei2411',
             name: 'FeiZ',
-            bio: 'Building DS Bot',
+            bio: 'Building Cluster-Bot',
             followers: '12.3K',
             following: '2.8K',
             verified: true,
@@ -587,7 +587,7 @@ test('X connector lifecycle: connect, request_connector settle hint, query tools
       return {
         data: {
           summary: 'Latest DeepSeek discussions on X.',
-          posts: [null, { author: 'Fei', handle: 'Fei2411', text: 'Shipping DS Bot X connector!', url: 'https://x.com/Fei2411/status/12345678', date: '2026-12-09' }],
+          posts: [null, { author: 'Fei', handle: 'Fei2411', text: 'Shipping Cluster-Bot X connector!', url: 'https://x.com/Fei2411/status/12345678', date: '2026-12-09' }],
           citations: ['https://x.com/Fei2411/status/12345678'],
         },
         text: '',
@@ -674,21 +674,21 @@ test('X connector lifecycle: connect, request_connector settle hint, query tools
   assert.deepEqual(rt.connectorOffFor('m1'), [])
 
   // 6. Authorized bot (m1) executes x_search_posts, x_get_user, and x_get_thread.
-  const out = await searchTool.execute({ query: 'DS Bot', handles: ['@Fei2411'] }, { agent: { id: 'm1' } })
-  assert.match(out, /Shipping DS Bot X connector/)
+  const out = await searchTool.execute({ query: 'Cluster-Bot', handles: ['@Fei2411'] }, { agent: { id: 'm1' } })
+  assert.match(out, /Shipping Cluster-Bot X connector/)
   assert.match(out, /https:\/\/x\.com\/Fei2411\/status\/12345678/)
   assert.equal(calls.length, 1)
   assert.equal(calls[0].model, 'grok-4.7')
 
   const userOut = await userTool.execute({ handle: '@Fei2411' }, { agent: { id: 'm1' } })
   assert.match(userOut, /FeiZ \(@Fei2411\)/)
-  assert.match(userOut, /Building DS Bot/)
+  assert.match(userOut, /Building Cluster-Bot/)
 
   const threadOut = await threadTool.execute({ url_or_id: 'https://x.com/Fei2411/status/12345678' }, { agent: { id: 'm1' } })
   assert.match(threadOut, /1\/ Thread start/)
 
   // 7. Excluded bot (b2) is denied by offFor defense-in-depth.
-  const blocked = await searchTool.execute({ query: 'DS Bot' }, { agent: { id: 'b2' } })
+  const blocked = await searchTool.execute({ query: 'Cluster-Bot' }, { agent: { id: 'b2' } })
   assert.match(blocked, /turned off for you/i)
   assert.equal(calls.length, 3)
 
@@ -1143,7 +1143,7 @@ test('X Platform API v2 client validates tokens, pins api.x.com, refuses redirec
   assert.deepEqual(verified, { ok: true, account: 'X Platform API', authType: 'app-bearer' })
   assert.equal(seen[0].redirect, 'manual')
 
-  const searchRes = await searchPostsViaApi({ token: 'AAAA%2B1', query: 'DS Bot', handles: ['@Fei2411'], sort: 'top', limit: 5, fetchImpl: fakeFetch })
+  const searchRes = await searchPostsViaApi({ token: 'AAAA%2B1', query: 'Cluster-Bot', handles: ['@Fei2411'], sort: 'top', limit: 5, fetchImpl: fakeFetch })
   assert.equal(searchRes.data.posts.length, 1)
   assert.equal(searchRes.data.posts[0].url, 'https://x.com/Fei2411/status/123456')
   assert.match(searchRes.data.posts[0].metrics, /10 likes/)
@@ -1152,17 +1152,17 @@ test('X Platform API v2 client validates tokens, pins api.x.com, refuses redirec
   // Date filters must reach the X API as start_time/end_time — validateDateRange
   // returns { fromDate, toDate }, and reading the wrong keys silently dropped them.
   const before = seen.length
-  await searchPostsViaApi({ token: 'AAAA%2B1', query: 'DS Bot', fromDate: '2026-12-01', toDate: '2026-12-09', fetchImpl: fakeFetch })
+  await searchPostsViaApi({ token: 'AAAA%2B1', query: 'Cluster-Bot', fromDate: '2026-12-01', toDate: '2026-12-09', fetchImpl: fakeFetch })
   const dated = new URL(seen[before].url)
   assert.equal(dated.searchParams.get('start_time'), '2026-12-01T00:00:00Z')
   assert.equal(dated.searchParams.get('end_time'), '2026-12-09T23:59:59Z')
 
-  await searchPostsViaApi({ token: 'AAAA%2B1', query: 'DS Bot', fromDate: '2026-12-05', fetchImpl: fakeFetch })
+  await searchPostsViaApi({ token: 'AAAA%2B1', query: 'Cluster-Bot', fromDate: '2026-12-05', fetchImpl: fakeFetch })
   const fromOnly = new URL(seen[before + 1].url)
   assert.equal(fromOnly.searchParams.get('start_time'), '2026-12-05T00:00:00Z')
   assert.equal(fromOnly.searchParams.get('end_time'), null)
 
-  await searchPostsViaApi({ token: 'AAAA%2B1', query: 'DS Bot', fetchImpl: fakeFetch })
+  await searchPostsViaApi({ token: 'AAAA%2B1', query: 'Cluster-Bot', fetchImpl: fakeFetch })
   const undated = new URL(seen[before + 2].url)
   assert.equal(undated.searchParams.get('start_time'), null)
   assert.equal(undated.searchParams.get('end_time'), null)

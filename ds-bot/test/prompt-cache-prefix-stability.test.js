@@ -52,10 +52,27 @@ function chatGPTCacheHook() {
     listener(request, () => { rewritten.push(request); return 'passed' })
     return request
   }
-  return { rt, rewritten, invoke }
+  return { rt, rewritten, invoke, listener }
 }
 
 const longRoot = `parent-${'x'.repeat(90)}`
+
+test('direct adapters see the real session, while configured gateways retain cache affinity (#3380)', () => {
+  const { rt, invoke, listener } = chatGPTCacheHook()
+  const directory = [{ provider: 'gateway' }]
+  rt.ctx.llm.listConfigurableProviders = () => directory
+  rt.ctx.llm.listProviders = () => [{ id: 'bridge' }, { id: 'gateway' }]
+  const options = { provider: 'bridge', sessionId: 'child' }
+  assert.equal(invoke(options).sessionId, 'child')
+  const frozen = Object.freeze(options)
+  assert.equal(listener(frozen, () => 'original'), 'original')
+  assert.equal(invoke({ ...options, provider: 'gateway' }).sessionId, stableCacheKey('session', 'parent'))
+  assert.equal(invoke({ ...options, purpose: 'session-title' }).sessionId, stableCacheKey('title', 'child'))
+  directory.push({ provider: 'bridge' })
+  assert.equal(invoke(options).sessionId, stableCacheKey('session', 'parent'))
+  directory.length = 0
+  assert.equal(invoke(options).sessionId, stableCacheKey('session', 'parent'))
+})
 
 test('cache affinity isolates titles, inherits aside only for explicit prefix-preserving compaction, and clamps rewritten keys', () => {
   const { rt, rewritten, invoke } = chatGPTCacheHook()

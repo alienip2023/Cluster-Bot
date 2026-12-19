@@ -129,7 +129,11 @@ export const ZH_TW_OVERRIDES = {
 
 export function convertDict(dict) {
   const out = {}
-  for (const [k, v] of Object.entries(dict)) out[k] = DICT_OVERRIDES[k] ?? toTraditional(v)
+  const converted = new Map()
+  for (const [k, v] of Object.entries(dict)) {
+    if (!converted.has(v)) converted.set(v, toTraditional(v))
+    out[k] = DICT_OVERRIDES[k] ?? converted.get(v)
+  }
   return out
 }
 

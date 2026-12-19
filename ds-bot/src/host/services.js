@@ -14,6 +14,22 @@ export function serviceOf(ctx, name) {
   }
 }
 
+// DSH renamed page to events and removed the alias. Only fall back on
+// absence: retrying a failed read could mask a real session or permission error.
+function historyMethod(controller) {
+  return typeof controller?.events === 'function' ? controller.events : controller?.page
+}
+
+export function canReadSessionEvents(controller) {
+  return typeof historyMethod(controller) === 'function'
+}
+
+export async function readSessionEvents(controller, request, signal) {
+  const read = historyMethod(controller)
+  if (typeof read !== 'function') throw Object.assign(new Error('Session history is unavailable'), { code: 'bot/unavailable' })
+  return read.call(controller, request, signal)
+}
+
 const CORDIS_ROOT = Symbol.for('cordis.root')
 const CORDIS_ORIGINAL = Symbol.for('cordis.original')
 
@@ -130,4 +146,41 @@ export function watchServices(rt, names, reconcile) {
     request()
     scope?.effect?.(() => request, 'ds-bot: service removed')
   })
+}
+
+// Listeners can be attached before joined-prompt mounts. Never replace the
+// disposal or task sets while requests are in flight.
+export const joinedLateOf = rt => (rt.joinedLate ??= new Set())
+export const joinedPromptTasksOf = rt => (rt.joinedPromptTasks ??= new Set())
+
+// Legacy coordination can also be installed by itself. Prefer the adapter
+// when both are present, independent of module installation order.
+export function provideSessionEvidence(rt, reader, { fallback = false } = {}) {
+  if (!fallback || rt.readSessionEvidence === undefined) rt.readSessionEvidence = reader
+}
+
+// Local, joined-node and steer cards share the same public endpoints. Install
+// a stable dispatcher per operation; a later hook gets the preceding handler,
+// not a mutable reference back to itself. A host may supply its own endpoints.
+const cardRoutes = new WeakMap()
+export function mountCardRoutes(rt, local = rt) {
+  function mount(handler) {
+    if (cardRoutes.has(handler)) return handler
+    let current = handler
+    function dispatch(...args) { return current.apply(this, args) }
+    cardRoutes.set(dispatch, wrap => { current = wrap(current) })
+    return dispatch
+  }
+  if (typeof local.approvalsView === 'function') rt.approvalsView = mount(local.approvalsView)
+  if (typeof local.learningView === 'function') rt.learningView = mount(local.learningView)
+  if (typeof local.answerView === 'function') rt.answerView = mount(local.answerView)
+  if (typeof local.answerApproval === 'function') rt.answerApproval = mount(local.answerApproval)
+  if (typeof local.answerQuestion === 'function') rt.answerQuestion = mount(local.answerQuestion)
+  if (typeof local.learningEndpoint === 'function') rt.learningEndpoint = mount(local.learningEndpoint)
+  if (typeof local.stopTask === 'function') rt.stopTask = mount(local.stopTask)
+  if (typeof local.deliverToTask === 'function') rt.deliverToTask = mount(local.deliverToTask)
+}
+
+export function extendCardRoute(dispatch, wrap) {
+  cardRoutes.get(dispatch)?.(wrap)
 }

@@ -64,7 +64,9 @@ export function eventProblem(event) {
     case 'compaction':
       return event.status === 'started' || event.status === 'completed' ? undefined : 'compaction status is not recognized'
     case 'context':
-      return typeof event.used === 'number' && Number.isFinite(event.used)
+      // Claude sends the model window separately, after its usage sample.
+      return (event.used !== undefined || event.size !== undefined)
+        && (event.used === undefined || Number.isFinite(event.used))
         && (event.size === undefined || (typeof event.size === 'number' && Number.isFinite(event.size)))
         ? undefined : 'context values are invalid'
     case 'effort':
@@ -143,7 +145,7 @@ const NO_TOOLS = 'Tools are not available for this request. Answer with text onl
 // access comes only through LoopbackMcp.
 const LOCAL_BRIDGE_RULES = [
   '',
-  '## Working inside DS Bot',
+  '## Working inside Cluster-Bot',
   '- The tools of the user\'s team reach you through the MCP server named "dsbot". If they are not listed up front, discover and activate them with your tool-search facilities (such as search_tool/use_tool) before assuming they are missing.',
   '- Scheduled tasks, reminders and recurring automation for the user are created ONLY with the dsbot tools schedule_create / schedule_list / schedule_view / schedule_edit, or group_schedule_create to post to the current group. Never use your own built-in scheduler, cron, reminder, tasks or automation tools for them: those run outside the user\'s team, and the user can neither see nor manage what they create.',
 ].join('\n')
@@ -197,8 +199,67 @@ function titleChunk(text) {
 }
 
 // A compaction request neither: a deterministic digest of the newest messages.
-function digestChunks(messages) {
-  const text = buildCompactDigest(messages?.filter(keepCliMessage))
+export function digestChunks(messages) {
+  return digestResponse(buildCompactDigest(messages?.filter(keepCliMessage)))
+}
+
+export const COMPACTION_FOLD_BUDGET = 8 * 1024
+
+// Local compaction cannot ask the live CLI for a summary: it may be waiting
+// for this very step. Keep the last two exchanges and the pending request
+// intact, then fill the remaining byte budget with a contiguous history tail.
+function foldHistory(history) {
+  const header = '[Earlier conversation, condensed]'
+  const budget = COMPACTION_FOLD_BUDGET - Buffer.byteLength(header) - 1 - 64
+  const lines = []
+  let used = 0
+  let omitted = 0
+  let exchanges = 0
+  let needsQuestion = false
+  let pending = true
+  for (let i = history.length - 1; i >= 0; i--) {
+    const message = history[i]
+    if (message.role === 'system' || !keepCliMessage(message)) continue
+    const raw = textOf(message.content)
+    if (!raw.trim()) continue
+    const user = message.role === 'user'
+    const answer = message.role === 'assistant'
+    const protect = (user && pending) || (exchanges < 2 && ((answer && !needsQuestion) || (user && needsQuestion)))
+    if (answer) needsQuestion = true
+    if (user && needsQuestion) { exchanges++; needsQuestion = false }
+    if (user || answer) pending = false
+    // Never split a citation or path mid-token. If the next whole line
+    // cannot fit, evict it and all older unprotected lines together.
+    const line = `${message.role}: ${protect ? raw : raw.replace(/\s+/g, ' ').trim()}`
+    const cost = Buffer.byteLength(line) + 1
+    if (!protect && (omitted || used + cost > budget)) { omitted++; continue }
+    lines.push({ line, protect })
+    used += cost
+  }
+  const overflow = used > budget
+  const kept = lines.reverse().filter(entry => !overflow || entry.protect)
+  const marker = overflow ? '[digest: protected text exceeds budget; earlier history omitted]'
+    : omitted ? `[digest: ${omitted} earlier lines omitted]` : ''
+  return [header, marker, ...kept.map(entry => entry.line)].filter(Boolean).join('\n')
+}
+
+export function compactionChunks(messages = []) {
+  // DSH appends the synthetic checkpoint instruction after the history.
+  const tail = messages.at(-1)
+  const hasPrompt = tail?.role === 'user' && tail.source == null && messages.length > 1
+  const history = hasPrompt ? messages.slice(0, -1) : messages
+  const prompt = hasPrompt ? textOf(tail.content).replace(/\s+/g, ' ').trim().slice(0, 300) : ''
+  let digest
+  try {
+    digest = foldHistory(history)
+  } catch {
+    process.emitWarning('Using the local fallback digest', { code: 'DS_DIGEST_FALLBACK' })
+    digest = buildCompactDigest(history.filter(keepCliMessage))
+  }
+  return digestResponse(prompt ? `${digest}\nuser: ${prompt}` : digest)
+}
+
+function digestResponse(text) {
   return [
     { type: 'block-start', index: 0, blockType: 'text' },
     { type: 'text-delta', index: 0, text },
@@ -394,7 +455,7 @@ export class LocalAgentAdapter extends LlmAdapter {
       if (cache !== undefined && entry?.epoch !== epoch) {
         if (!spec.modelScopedThoughtLevels) return this.listModels(route)
         const wanted = target === undefined ? cache.map(entry => entry.id) : cache.some(entry => entry.id === target) ? [target] : []
-        if (this.engines.get(route)?.hasProbedThoughtOptions(workspace, wanted)) return this.listModels(route)
+        if (this.engines.get(route)?.hasProbedThoughtOptions?.(workspace, wanted)) return this.listModels(route)
       }
       if (entry === undefined || entry.epoch !== epoch) {
         entry = { epoch, target, promise: undefined }
@@ -426,7 +487,7 @@ export class LocalAgentAdapter extends LlmAdapter {
     const probes = this.workspaceProbesFor(route)
     const key = `${cwd}\u0000${model}`
     if (probes.has(key)) return probes.get(key)
-    if (cwd === this.modelCatalogCwds.get(route) && this.engines.get(route)?.hasProbedThoughtOptions(cwd, [model])) {
+    if (cwd === this.modelCatalogCwds.get(route) && this.engines.get(route)?.hasProbedThoughtOptions?.(cwd, [model])) {
       const cached = this.modelCache.get(route)
       if (cached?.some(entry => entry.id === model)) return Promise.resolve(cached)
     }
@@ -730,7 +791,13 @@ export class LocalAgentAdapter extends LlmAdapter {
       sessionId, route, spec, engine, secrets, dead: false,
       record: sameRouteRecord,
       cliSessionId: sameRouteRecord?.cliSessionId,
-      handed: sameRouteRecord?.handedId,
+      // A cursor belongs to one CLI session, not just to the DSH part.
+      // Older records have no explicit binding; preserve their paired id.
+      handed: (sameRouteRecord?.route === undefined && spec.kind !== 'acp')
+        || (sameRouteRecord?.handedCliSessionId != null && sameRouteRecord.handedCliSessionId !== sameRouteRecord.cliSessionId)
+        ? undefined : sameRouteRecord?.handedId,
+      unresolvedMessageIds: new Set(Array.isArray(record?.unresolvedMessageIds) ? record.unresolvedMessageIds : []),
+      unresolvedCallIds: new Set(Array.isArray(record?.unresolvedCallIds) ? record.unresolvedCallIds : []),
       promptHash: sameRouteRecord?.promptHash,
       defaultEffort: sameRouteRecord?.model === model ? sameRouteRecord?.defaultEffort : undefined,
       effort: sameRouteRecord?.effort,
@@ -931,6 +998,9 @@ export class LocalAgentAdapter extends LlmAdapter {
         // sign-in, for one): the cached bridge is dead, so the next call starts a
         // new process instead of writing into the one that is gone.
         if (existing.engineSession?.dead === true) {
+          if (existing.spec.kind === 'claude' && existing.pending.size > 0) {
+            this.quarantineResume(existing, [existing.handed], 'after-accept')
+          }
           this.rollbackUnread(existing, sessionId)
           existing.engineSession = undefined
           existing.pumpToken = {}
@@ -1058,6 +1128,9 @@ export class LocalAgentAdapter extends LlmAdapter {
       cliSessionId: live.cliSessionId,
       cwd: live.cwd,
       handedId: live.handed,
+      ...(live.handed && live.cliSessionId ? { handedCliSessionId: live.cliSessionId } : {}),
+      ...(live.unresolvedMessageIds?.size ? { unresolvedMessageIds: [...live.unresolvedMessageIds] } : {}),
+      ...(live.unresolvedCallIds?.size ? { unresolvedCallIds: [...live.unresolvedCallIds] } : {}),
       promptHash: live.promptHash,
       model: live.model,
       ...(live.defaultEffort === undefined ? {} : { defaultEffort: live.defaultEffort }),
@@ -1370,7 +1443,7 @@ export class LocalAgentAdapter extends LlmAdapter {
         this.live.delete(key)
         await this.closeLive(live, { idle: true, releaseMcp: true })
         for (const engine of this.engines.values()) {
-          if (engine !== live.engine && engine.closeRetainedSession !== undefined) {
+          if (engine !== live.engine && typeof engine.closeRetainedSession === 'function') {
             await engine.closeRetainedSession(key).catch(() => {})
           }
         }
@@ -1380,7 +1453,7 @@ export class LocalAgentAdapter extends LlmAdapter {
       if (live !== undefined) return
       if (prev.length > 0) await Promise.allSettled(prev)
       for (const engine of this.engines.values()) {
-        if (engine.closeRetainedSession !== undefined) await engine.closeRetainedSession(key).catch(() => {})
+        if (typeof engine.closeRetainedSession === 'function') await engine.closeRetainedSession(key).catch(() => {})
       }
     })()
     const wrapped = this.registerClosingSession(key, run)
@@ -1479,6 +1552,22 @@ export class LocalAgentAdapter extends LlmAdapter {
   // Restores handed cursor, promptHash, and staged context when a turn fails
   // before the CLI confirms or accepts it (pre-init exit on Claude, immediate
   // RPC rejection on Codex/ACP), while never replaying a turn that already ran.
+  // A failed resume can have executed the input even without an init frame.
+  // Keep only ids, never the prompt or a permission decision, across restarts.
+  quarantineResume(live, ids, classification) {
+    live.resumeClass = classification
+    live.resumeLost = false
+    live.cliSessionId = undefined
+    live.promptHash = undefined
+    for (const id of ids) if (id) live.unresolvedMessageIds.add(id)
+    for (const [id, pending] of live.pending) {
+      live.unresolvedCallIds.add(id)
+      pending.resolve({ isError: true, text: 'The local agent exited.' })
+    }
+    live.pending.clear()
+    this.deps.saveRecord(live.sessionId, this.recordOf(live))
+  }
+
   rollbackUnread(live, sessionId) {
     const restoreContext = () => {
       if (Array.isArray(live.flushedContext) && live.flushedContext.length > 0) {
@@ -1515,7 +1604,7 @@ export class LocalAgentAdapter extends LlmAdapter {
           this.deps.saveRecord(sessionId, this.recordOf(live))
           return
         }
-        if (session.resumeMissing === true) {
+        if (session.resumeMissing === true && session.resumeClass === 'before-accept') {
           if (this.deps.switchOnResumeLost?.(sessionId) === true) {
             live.handed = live.handedBefore
             if (Object.hasOwn(live, 'promptHashBefore')) live.promptHash = live.promptHashBefore
@@ -1769,7 +1858,7 @@ export class LocalAgentAdapter extends LlmAdapter {
       return
     }
     if (options.purpose === 'compaction') {
-      yield* digestChunks(options.messages)
+      yield* compactionChunks(options.messages)
       return
     }
     // A part-switch handoff note degrades to the same one-shot digest rather than ever
@@ -1860,7 +1949,19 @@ export class LocalAgentAdapter extends LlmAdapter {
 
     // What the request carries past the last handed message. When the marker is
     // gone the CLI session is stale or new: it gets a replay instead of a delta.
-    const messages = effectiveOptions.messages ?? []
+    const history = effectiveOptions.messages ?? []
+    const rebuilding = live.cliSessionId === undefined && live.unresolvedMessageIds.size > 0
+    // Results directly following an unresolved input also belong to the lost
+    // turn, even when the CLI died before we could record the call id.
+    let lostTurn = false
+    const messages = live.unresolvedMessageIds.size || live.unresolvedCallIds.size
+      ? history.filter(message => {
+        if (message.role === 'user' && !isContextOnlyMessage(message)) lostTurn = live.unresolvedMessageIds.has(message.id)
+        return !lostTurn && !live.unresolvedCallIds.has(message.toolCallId)
+          && !(message.role === 'assistant' && Array.isArray(message.content)
+            && message.content.some(block => block.type === 'tool-call' && live.unresolvedCallIds.has(block.id)))
+      })
+      : history
     const queuedDelivery = live.queue.at(-1)?.delivery
     const handed = queuedDelivery?.id ?? live.handed
     const at = handed === undefined ? -1 : messages.findIndex(message => message.id === handed)
@@ -1906,7 +2007,8 @@ export class LocalAgentAdapter extends LlmAdapter {
     const remaining = []
     let answered = openCall === undefined
     for (const message of users) {
-      if (!answered && openCall !== undefined) {
+      // A teammate's message cannot answer a pending question for the user.
+      if (!answered && openCall !== undefined && (!message.source || message.source.kind === 'user')) {
         const [id, pending] = openCall
         live.pending.delete(id)
         const answer = textOf(message.content)
@@ -1966,6 +2068,9 @@ export class LocalAgentAdapter extends LlmAdapter {
       this.deps.saveRecord(sessionId, this.recordOf(live))
     }
     const priorCliId = live.cliSessionId
+    const resumeInputs = () => (fresh ? messages.slice(-1) : remaining).filter(message => message.role === 'user').map(message => message.id)
+    const unknownOutcome = () => new LlmError('Local agent resume outcome is unknown. Verify the operation before retrying; tool results may not be carried over.', 'LOCAL_AGENT_EXIT')
+    if (rebuilding && (lostTurn || (!fresh && remaining.length === 0))) throw unknownOutcome()
     const freshCli = priorCliId === undefined
     let freshMemory
     let memoryRefreshed = false
@@ -2025,6 +2130,10 @@ export class LocalAgentAdapter extends LlmAdapter {
         system: live.spec.kind === 'claude' ? instructions : undefined,
       }), {
         onOpenError: async (error) => {
+          if (live.spec.kind === 'claude' && priorCliId && !isForkOpen && !options.signal?.aborted) {
+            this.quarantineResume(live, resumeInputs(), 'unknown')
+            throw unknownOutcome()
+          }
           if (live.spec.kind === 'codex' || error?.code === 'LOCAL_AGENT_SESSION_LOST') await this.closeLive(live)
         },
       })
@@ -2102,7 +2211,7 @@ export class LocalAgentAdapter extends LlmAdapter {
     }
 
     const startedFreshCli = freshCli || resumeDropped
-    const needsReplay = fresh || resumeDropped
+    const needsReplay = fresh || resumeDropped || rebuilding
     const canSteer = live.engine.canSteer?.(live.engineSession) !== false
     const willDispatchNow = needsReplay || remaining.length > 0 || (settled.length > 0 && !canSteer)
     const supportsImages = live.spec.kind !== 'acp' || live.engine.supportsImages?.(live.engineSession) !== false
@@ -2192,7 +2301,14 @@ export class LocalAgentAdapter extends LlmAdapter {
     const hasUserSteer = remaining.some(message => message.role === 'user' && message.source?.kind === 'user')
       && !settled.some(entry => entry.name === APPROVE_TOOL)
     if (promptBlocks.length > 0) {
-      await this.sendInput(live, promptBlocks, options.signal, options.reasoningEffort, settledText, flushedContext, { interruptAcp: hasUserSteer })
+      try {
+        await this.sendInput(live, promptBlocks, options.signal, options.reasoningEffort, settledText, flushedContext, { interruptAcp: hasUserSteer })
+      } catch (error) {
+        // An engine can report acceptance and exit during prompt(), before drain().
+        if (live.spec.kind !== 'claude' || !priorCliId || live.engineSession?.resumeClass !== 'after-accept') throw error
+        this.quarantineResume(live, resumeInputs(), 'after-accept')
+        throw unknownOutcome()
+      }
       if (sentInstructions) nextPromptHash = promptHash
       // ACP only counts instructions once they reach the agent with a prompt.
       if (live.spec.kind === 'acp' && (startedFreshCli || sentInstructions)) nextPromptHash = promptHash
@@ -2235,6 +2351,13 @@ export class LocalAgentAdapter extends LlmAdapter {
       // The caller sees the failure now: a start that died before accepting its
       // prompt must not count as delivered, in case the host retries or restarts next.
       this.rollbackUnread(live, sessionId)
+      const failed = live.engineSession
+      if (live.spec.kind === 'claude' && priorCliId && !options.signal?.aborted
+        && (failed?.resumeClass === 'after-accept'
+          || (failed?.dead && !failed.initialized && failed.resumeId === priorCliId && failed.resumeClass !== 'before-accept'))) {
+        this.quarantineResume(live, resumeInputs(), failed.resumeClass)
+        throw unknownOutcome()
+      }
       if (
         (live.spec.kind === 'acp' || error?.cancelRecovery === true)
         && hadWarmEngineSession
@@ -2768,7 +2891,7 @@ export class LocalAgentAdapter extends LlmAdapter {
           // The preset answers what it already decides, also on an agent with no
           // matching mode of its own: full access allows, read-only refuses a change.
           const preset = this.deps.presetFor(live.sessionId)
-          const answer = preset === 'danger-full-access'
+          const answer = preset === 'danger-full-access' && !this.deps.reviewFor?.(live.sessionId)
             ? optionOf(event.options, 'allow')
             : this.deps.reviewFor?.(live.sessionId) && preset !== 'read-only' ? undefined : presetAnswer(preset, event)
           if (answer !== undefined) {

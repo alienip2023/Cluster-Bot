@@ -1,3 +1,4 @@
+import { mountCardRoutes } from './services.js'
 // Learning from work. After a long turn a Bot's chat is marked for review. When the
 // team has been idle for a while, and at most every few hours, one background pass
 // reads what was said since the last pass and asks whether it taught a skill worth
@@ -305,7 +306,7 @@ export function skillProblem(proposal, { skills, learned, editable, limit = LEAR
   const existing = Object.hasOwn(skills, name) ? skills[name] : undefined
   if (action === 'create') {
     if (existing !== undefined) return `${name} already exists`
-    if (Object.hasOwn(BUILTIN_CAPABILITIES, name)) return `${name} is a built-in DS Bot capability`
+    if (Object.hasOwn(BUILTIN_CAPABILITIES, name)) return `${name} is a built-in Cluster-Bot capability`
     if (learned.length >= limit) return `the Bot already keeps ${limit} learned skills`
   } else {
     if (existing === undefined || existing.kind !== 'skill' || !learned.includes(name)) return `${name} is not a learned skill of this Bot`
@@ -326,10 +327,13 @@ export function install(rt) {
   const enabled = () => available && state.prefs?.learning !== false
   const view = () => ({})
   if (!available) {
-    Object.assign(rt, {
-      learningView: view, learningSettledView: view,
-      learningEnabled: () => false, learningAvailable: () => false, learningChanged: () => {},
+    mountCardRoutes(rt, {
+      learningView: view,
       learningEndpoint: async () => { throw new Error('Learning is turned off on this host') },
+    })
+    Object.assign(rt, {
+      learningSettledView: view,
+      learningEnabled: () => false, learningAvailable: () => false, learningChanged: () => {},
       learningRun: async () => 0, learningDue: () => false,
     })
     return
@@ -1024,12 +1028,12 @@ export function install(rt) {
       if (current === undefined || hashOf(`${current.description}\n${current.content}`) !== proposal.base) throw new Error(`${proposal.name} changed since this was proposed`)
       // A user-approved proposal is an explicit authorization to update this exact version,
       // even when another Bot already has the skill mounted. The base hash above prevents stale writes.
-      const item = await rt.capabilitySave({ name: proposal.name, kind: 'skill', description: proposal.description, content: proposal.content }, { botId: bot.id, ui: true })
+      const item = await rt.capabilitySave({ name: proposal.name, kind: 'skill', description: proposal.description, content: proposal.content, teamReusable: teamReusable === true }, { botId: bot.id, ui: true, learnedBase: current })
       store.learned[bot.id] = [...new Set([...(store.learned[bot.id] ?? []), item.name])]
       await persist()
     }
     if (!(bot.capabilities ?? []).includes(proposal.name)) await rt.capabilityEndpoint('bot-capability', { botId: bot.id, name: proposal.name, attached: true })
-    if (teamReusable === true) await rt.capabilitySave({ name: proposal.name, kind: 'skill', description: proposal.description, content: proposal.content, teamReusable: true }, { ui: true })
+    if (teamReusable === true && proposal.action === 'create') await rt.capabilitySave({ name: proposal.name, kind: 'skill', description: proposal.description, content: proposal.content, teamReusable: true }, { ui: true })
   }
 
   async function learningEndpoint(endpoint, body) {
@@ -1126,5 +1130,6 @@ export function install(rt) {
     return result
   }
 
-  Object.assign(rt, { learningView, learningSettledView, learningEnabled: enabled, learningAvailable: () => available, learningChanged, learningEndpoint, learningRun: run, learningDue: due })
+  mountCardRoutes(rt, { learningView, learningEndpoint })
+  Object.assign(rt, { learningSettledView, learningEnabled: enabled, learningAvailable: () => available, learningChanged, learningRun: run, learningDue: due })
 }

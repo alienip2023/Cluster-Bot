@@ -350,13 +350,12 @@ export function install(rt) {
   }
   // On the hub: a key was shared or unshared, or changed: every node hears of it (the catalog frame carries the new
   // fingerprint).
-  const secretsChanged = rt.secretsChanged
   let lastRev = rt.secretsRev?.()
-  rt.secretsChanged = (...args) => {
-    secretsChanged?.(...args)
+  const changed = () => {
     const rev = rt.secretsRev?.()
     if (rev !== lastRev) { lastRev = rev; if (onHubSide(rt)) rt.markPeerRosterDirty?.() }
   }
+  rt.sharedSecretsChanged = changed
   attach()
   watchServices(rt, ['remote-agent:bot-network'], attach)
   const timer = setInterval(attach, 5_000)
@@ -376,7 +375,7 @@ export function install(rt) {
     runtimeConfigs.clear()
     off?.()
     unlisten?.()
-    rt.secretsChanged = secretsChanged
+    if (rt.sharedSecretsChanged === changed) rt.sharedSecretsChanged = undefined
     rt.capabilityProxy = undefined
     rt.pushSharedCatalog = undefined
   }, 'ds-bot: shared capabilities')

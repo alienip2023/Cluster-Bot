@@ -310,7 +310,10 @@ export function install(rt) {
   }
 
   const settingsDir = homeOf(rt)
-  rt.warn?.('ds-bot: settings and credentials from %s', settingsDir)
+  // Successful startup is not a diagnostic failure. warn also writes a
+  // durable diagnostic record; avoid three writes on every host start.
+  const info = ctx?.logger?.info?.bind(ctx.logger) ?? rt.warn
+  info?.('ds-bot: settings and credentials from %s', settingsDir)
 
   let configBatch
   const withConfigBatch = (push) => {
@@ -401,7 +404,7 @@ export function install(rt) {
       gwHost = host ?? '127.0.0.1'
       gwLoopback = loopback
       const gwPort = typeof port === 'number' ? port : 4387
-      rt.warn?.('ds-bot: gateway config host=%s port=%s from=%s', host ?? '(default)', port ?? '(default)', from)
+      info?.('ds-bot: gateway config host=%s port=%s from=%s', host ?? '(default)', port ?? '(default)', from)
       const providersFn = () => {
         const origin = `http://${gwHost}:${actualPort ?? gwPort}`
         return readUpstreamProviders(listGatewayProviders(rt), origin)
@@ -409,7 +412,7 @@ export function install(rt) {
       gwServer = createGatewayServer({ gatewayHost: gwHost, gatewayPort: gwPort, secrets, store: tokenStore, providers: providersFn, rt })
       actualPort = await gwServer.start()
       if (!disposed && actualPort !== null) {
-        rt.warn?.('ds-bot: gateway listening on %s:%d', gwHost, actualPort)
+        info?.('ds-bot: gateway listening on %s:%d', gwHost, actualPort)
         let svc
         try { svc = ctx?.get?.('remote-agent:config-sync') } catch { svc = undefined }
         if (svc && svc === binding?.service) {

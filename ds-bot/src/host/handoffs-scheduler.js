@@ -39,7 +39,7 @@ const forHowLong = (since) => {
   return `for ${days} day${days === 1 ? '' : 's'}`
 }
 
-export function install(rt, { sharedLegacyResultFiles } = {}) {
+export function createSchedulerHandoffs(rt, { sharedLegacyResultFiles } = {}) {
   if (typeof rt.resolveLogicalSession !== 'function') installThreads(rt)
 
   const { ctx, state } = rt
@@ -1882,7 +1882,11 @@ export function install(rt, { sharedLegacyResultFiles } = {}) {
       for (const work of activeWorks) {
         if (work.originKind === 'request_dedup') continue
         if (work.status === 'paused' || work.status === 'needs_verification') {
-          lines.push(`paused work ${work.workRef ?? work.workId} (${work.pauseReason ?? work.status}; use cancel_work to drop it if no longer needed)`)
+          if (work.status === 'needs_verification' && work.kind === 'task') {
+            lines.push(`interrupted work ${work.workRef ?? work.workId} (needs verification: ${work.pauseReason ?? work.status}; verify the outcome before resuming or using cancel_work)`)
+          } else {
+            lines.push(`paused work ${work.workRef ?? work.workId} (${work.pauseReason ?? work.status}; use cancel_work to drop it if no longer needed)`)
+          }
           continue
         }
         const openWaits = db.listWaits({ workId: work.workId, status: 'open', limit: 20 })
@@ -2182,7 +2186,7 @@ export function install(rt, { sharedLegacyResultFiles } = {}) {
     }
   }, 'ds-bot: scheduler hand-offs')
 
-  Object.assign(rt, {
+  const scheduler = {
     workOf,
     openCall: createCall,
     createCall,
@@ -2373,8 +2377,9 @@ export function install(rt, { sharedLegacyResultFiles } = {}) {
     },
     ...(typeof rt.recordPairExchange === 'function' ? {} : { recordPairExchange }),
     ...(typeof rt.markPairExchangeDelivered === 'function' ? {} : { markPairExchangeDelivered }),
-  })
+  }
   return {
+    scheduler,
     pruneSchedulerResultFiles: pruneOrphanResultFiles,
     legacyResultFileReferences: () => resultFileReferences({ legacyDirectory: true }),
   }

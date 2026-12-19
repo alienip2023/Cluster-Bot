@@ -37,7 +37,21 @@ async function createRealMessageFeedbackHost({ maxNoteBytes = 32 } = {}) {
   }
 
   const ctx = new Context()
-  ctx.provide('sessions', { get: () => undefined, flush: async () => false })
+  ctx.provide('sessions', {
+    get(id) {
+      const log = logs.get(id)
+      if (!log) return undefined
+      return {
+        id, header: log.header, snapshotEvents: () => log.events,
+        append(type, data) {
+          const event = { type, data, seq: log.events.length, time: Date.now() }
+          log.events.push(event)
+          return event
+        },
+      }
+    },
+    flush: async () => true,
+  })
   ctx.provide('sessionPersistence', {
     async stat(sessionId) {
       const entry = logs.get(sessionId)
@@ -60,6 +74,13 @@ async function createRealMessageFeedbackHost({ maxNoteBytes = 32 } = {}) {
       }
     },
   })
+  ctx.provide('sessionProjections', {
+    register(unit) {
+      return { stateOf(session) {
+        return session.snapshotEvents().reduce((state, event) => unit.apply(state, event), unit.init(session.header, 0))
+      } }
+    },
+  })
   const fiber = ctx.plugin(MessageFeedbackService, { maxNoteBytes })
   await fiber
   await new Promise(resolve => setImmediate(resolve))
@@ -70,6 +91,7 @@ test('message-feedback bridge matches the real @deepseek-ai/dsh-message-feedback
   const { ctx, fiber, seedSession } = await createRealMessageFeedbackHost({ maxNoteBytes: 32 })
   try {
     seedSession('classic-1', ['msg-1'])
+    seedSession('brand-new-classic', [])
     let readOnlyReason = null
     const rt = {
       ctx,

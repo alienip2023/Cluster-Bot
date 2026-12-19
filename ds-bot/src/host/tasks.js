@@ -190,7 +190,7 @@ export function install(rt) {
       const mine = task.botId === self ? ' (yours)' : ''
       const progress = task.progress === '' ? '' : `\n  progress: ${task.progress}`
       const scopes = task.scopes?.length ? `\n  scopes: ${task.scopes.join(', ')}` : ''
-      const blocked = task.blocked === undefined ? '' : `\n  blocked by DS Bot: ${blockedLine(task.blocked)}`
+      const blocked = task.blocked === undefined ? '' : `\n  blocked by Cluster-Bot: ${blockedLine(task.blocked)}`
       return `- ${task.id} · ${bot?.name ?? task.botId} · ${task.status} · ${task.goal}${mine}${progress}${scopes}${blocked}`
     })
     const past = pastTasksOf(room_)

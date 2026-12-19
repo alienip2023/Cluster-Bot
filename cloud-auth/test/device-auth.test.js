@@ -204,7 +204,7 @@ test('full remote device flow requires user-entered code, avoids CSP form-action
   }), env, { nowMs: nowMs + 5_000, fetchFn: mockFetch })
   assert.equal(cbRes.status, 200)
   const cbHtml = await cbRes.text()
-  assert.match(cbHtml, /Signed in to DS Bot/)
+  assert.match(cbHtml, /Signed in to Cluster-Bot/)
   assert.match(cbHtml, /id="dsb-whale"/)
   assert.match(cbHtml, /mark-badge-ok/)
   const cspMatch = (cbRes.headers.get('content-security-policy') ?? '').match(/script-src 'nonce-([A-Za-z0-9_-]{16,64})'/)
@@ -347,7 +347,7 @@ test('enforces fail-closed CSRF, cookie-bound csrf_token, brute-force attempt li
     headers: { cookie: txCookie2 },
   }), env, { nowMs, fetchFn: mockFetch })
   assert.equal(cb1.status, 200)
-  assert.match(await cb1.text(), /Signed in to DS Bot/)
+  assert.match(await cb1.text(), /Signed in to Cluster-Bot/)
 
   // Start another device session for the same user, approve it, then revoke everything via /v1/logout { all: true }.
   const firstTokens = await (await handleRequest(new Request(`${ISSUER}/v1/token`, {

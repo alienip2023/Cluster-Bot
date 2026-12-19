@@ -6002,7 +6002,7 @@ export function install(rt) {
     const args = exec.arguments ?? {}
     const name = exec.name
     const folder = () => rt.sessionFolder(exec.agent?.session ?? exec.agent)
-    const closedApi = () => new Error('Bots cannot read or modify DS Bot API token, audit, or telemetry consent files.')
+    const closedApi = () => new Error('Bots cannot read or modify Cluster-Bot API token, audit, or telemetry consent files.')
     const cache = execCache ?? createExecCache()
     if (name in FILE_TOOLS) {
       const path = args[FILE_TOOLS[name]]
@@ -6172,7 +6172,7 @@ export function install(rt) {
     const args = exec.arguments ?? {}
     const name = exec.name
     const folder = () => rt.sessionFolder(exec.agent?.session ?? exec.agent)
-    const closedHost = () => new Error('Bots cannot read or modify DS Bot host state, secret store, credential, or database files.')
+    const closedHost = () => new Error('Bots cannot read or modify Cluster-Bot host state, secret store, credential, or database files.')
     const cache = execCache ?? createExecCache()
     if (name in FILE_TOOLS) {
       const path = args[FILE_TOOLS[name]]

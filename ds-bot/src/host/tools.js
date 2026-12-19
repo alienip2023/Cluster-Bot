@@ -756,7 +756,7 @@ export function install(rt) {
   }
 
   // Dispatches a delegated work request in a single atomic SQLite transaction + `rt.kickScheduler()`.
-  async function dispatchDelegation({ sender, target, text, fromSessionId, fromPart, parentWorkId, imOrigin, follows, toUser = false, when = 'now', request }) {
+  async function dispatchDelegation({ sender, target, text, fromSessionId, fromPart, parentWorkId, imOrigin, follows, toUser = false, when = 'now', allowBusy = false, request }) {
     const status = rt.statusOf(target.id)
     const long = await rt.attachLong(text, `Work from ${sender.name}.txt`)
     if (long === undefined) {
@@ -916,6 +916,7 @@ export function install(rt) {
               ...(long.length !== undefined ? { length: long.length, ...(Number.isFinite(long.displayLength) ? { displayLength: long.displayLength } : {}) } : {}),
               ...(follows ? { follows } : {}),
               when,
+              ...(allowBusy ? { allowBusy: true } : {}),
               exchangeId,
               pairExchange: { id: exchangeId, from: sender.id, to: target.id, work: exchangeId },
             },
@@ -1391,7 +1392,7 @@ export function install(rt) {
       const answer = (outcome) => {
         if (outcome.status === 'replay') return outcome.receipt
         if (outcome.status === 'conflict') refuse(`Not sent: request_id "${name}" was already used for a different request. A request_id names one request; send this one under a new name.`)
-        if (outcome.status === 'uncertain') refuse(`Not sent again: the outcome of request_id "${name}" is not known (the delivery failed, or DS Bot restarted while it was in flight), so it was not sent again. Check whether ${target.name} got it before sending it under a new name.`)
+        if (outcome.status === 'uncertain') refuse(`Not sent again: the outcome of request_id "${name}" is not known (the delivery failed, or Cluster-Bot restarted while it was in flight), so it was not sent again. Check whether ${target.name} got it before sending it under a new name.`)
         if (outcome.status === 'expired') return `Nothing was sent again: request_id "${name}" was admitted before, but its receipt is no longer kept, so only the fact that it was sent is left. Send the work under a new request_id if it must be done again.`
         if (outcome.status === 'readonly') refuse(`Not sent: this window cannot save the Bot team, so it cannot record the request_id "${name}". Send it from the window that owns the team, or leave the request_id out.`)
         return outcome.receipt
@@ -1659,7 +1660,7 @@ export function install(rt) {
       when: {
         type: 'string',
         enum: ['now', 'queue'],
-        description: 'Applies to work delegated from a Bot chat that returns to you. "now" (default) delivers promptly when the receiving Bot is available. "queue" schedules the work at background priority.',
+        description: 'Applies to work delegated from a Bot chat that returns to you. By default, waits for the receiving Bot to be available. Explicit "now" can enqueue the next turn while it is busy. "queue" schedules the work at background priority.',
       },
       request_id: {
         type: 'string',
@@ -1705,7 +1706,7 @@ export function install(rt) {
       const answer = (outcome) => {
         if (outcome.status === 'replay') return outcome.receipt
         if (outcome.status === 'conflict') refuse(`Not sent: request_id "${name}" was already used for a different request. A request_id names one request; send this one under a new name.`)
-        if (outcome.status === 'uncertain') refuse(`Not sent again: the outcome of request_id "${name}" is not known (the delivery failed, or DS Bot restarted while it was in flight), so it was not sent again. Check whether ${target.name} got it before sending it under a new name.`)
+        if (outcome.status === 'uncertain') refuse(`Not sent again: the outcome of request_id "${name}" is not known (the delivery failed, or Cluster-Bot restarted while it was in flight), so it was not sent again. Check whether ${target.name} got it before sending it under a new name.`)
         if (outcome.status === 'expired') return `Nothing was sent again: request_id "${name}" was admitted before, but its receipt is no longer kept, so only the fact that it was sent is left. Send the work under a new request_id if it must be done again.`
         if (outcome.status === 'readonly') refuse(`Not sent: this window cannot save the Bot team, so it cannot record the request_id "${name}". Send it from the window that owns the team, or leave the request_id out.`)
         return outcome.receipt
@@ -1772,6 +1773,8 @@ export function install(rt) {
           follows: followUp || undefined,
           toUser,
           when,
+          // Admit into nextTurn, never nextStep, during a long tool call.
+          allowBusy: args.when === 'now' || (args.when === undefined && rt.live.get(rt.chatOf(target.id))?.calls?.size > 0),
           request,
         })
       }
@@ -2221,7 +2224,7 @@ export function install(rt) {
       role: { type: 'string', required: true, description: `Short role label shown under the name; at most ${ROLE_MAX} characters` },
       instructions: { type: 'string', required: true, description: 'What this Bot is responsible for and how it should work' },
       brief: { type: 'string', description: 'Why the user wants it, passed to the new Bot as its first context' },
-      model: { type: 'string', description: 'Model the Bot runs on, as provider/model or a model id. Only when the user names one; otherwise the team default model from DS Bot settings, or the model you run on.' },
+      model: { type: 'string', description: 'Model the Bot runs on, as provider/model or a model id. Only when the user names one; otherwise the team default model from Cluster-Bot settings, or the model you run on.' },
       effort: { type: 'string', description: 'Thinking level for the model, as list_bot_models shows it. Only when the user names one.' },
       work_dir: WORK_DIR_PARAM,
       section: SECTION_PARAM,
@@ -2262,7 +2265,7 @@ export function install(rt) {
       instructions: { type: 'string', description: 'Replacement instructions' },
       color: { type: 'string', description: `One of ${[...COLORS, ...EXTRA_COLORS].join(', ')}` },
       avatar: { ...AVATAR_PARAM, description: `${AVATAR_PARAM.description} An empty string removes the photo and shows the Bot's character again.` },
-      model: { type: 'string', description: 'Move the Bot to another model, as provider/model or a model id. It stays on what it runs on: only the user moves a Bot between DS Bot models and a local agent CLI, or between two CLIs, in its settings.' },
+      model: { type: 'string', description: 'Move the Bot to another model, as provider/model or a model id. It stays on what it runs on: only the user moves a Bot between Cluster-Bot models and a local agent CLI, or between two CLIs, in its settings.' },
       effort: { type: 'string', description: 'Thinking level for the Bot\'s model, as list_bot_models shows; an empty string returns to the model\'s default' },
       work_dir: { ...WORK_DIR_PARAM, description: `${WORK_DIR_PARAM.description}; an empty string returns it to the team workspace` },
       extra_dirs: EXTRA_DIRS_PARAM,
@@ -2900,7 +2903,7 @@ export function install(rt) {
     description: `${showViewDescription({ where: 'your own chat or an IM-origin group' })} IM forms and multi-select views show instructions for replying with !card <code> and typed values. Group replies must mention the Bot. Bare codes never answer cards.`,
     parameters: {
       ...showViewParameters,
-      report_issue: { type: 'string', description: 'Only for DS Bot issue approval: use the exact arguments from prepare_ds_bot_issue' },
+      report_issue: { type: 'string', description: 'Only for Cluster-Bot issue approval: use the exact arguments from prepare_ds_bot_issue' },
     },
     output,
     async execute(args, exec) {
@@ -3032,12 +3035,13 @@ export function install(rt) {
     const route = rt.engineOfBot?.(rt.botOf(rt.selfOf(id)))
     return (splitProfileRoute(route)?.baseRoute ?? route) === 'local-codex-cli'
   }
+  const fileMemoryVisible = id => rt.fileMemoryFor?.(rt.selfOf(id)) !== false
   const scopeKeyOf = (id) => {
     const s = scopeOf(id)
     const hideTaskTools = s.isTask && !s.preserveTaskPrefix
     const canScheduleInGroup = rt.canScheduleInGroup?.(id)
     const canScriptSchedule = rt.canScriptSchedule?.(id)
-    return `${s.main ? 1 : 0}:${s.main && mainGroupToolsAvailable(id, s) ? 1 : 0}:${s.inRoom ? 1 : 0}:${(s.isGroup || s.hasTaskRoom) ? 1 : 0}:${hideTaskTools ? 1 : 0}:${hideTaskTools && s.hasTaskRoom ? 1 : 0}:${s.hasPacks ? 1 : 0}:${groupVaultShell(id) ? 1 : 0}:${canScheduleInGroup ? 1 : 0}:${canScriptSchedule ? 1 : 0}`
+    return `${s.main ? 1 : 0}:${s.main && mainGroupToolsAvailable(id, s) ? 1 : 0}:${s.inRoom ? 1 : 0}:${(s.isGroup || s.hasTaskRoom) ? 1 : 0}:${hideTaskTools ? 1 : 0}:${hideTaskTools && s.hasTaskRoom ? 1 : 0}:${s.hasPacks ? 1 : 0}:${groupVaultShell(id) ? 1 : 0}:${canScheduleInGroup ? 1 : 0}:${canScriptSchedule ? 1 : 0}:${fileMemoryVisible(id) ? 1 : 0}`
   }
 
   const groupVaultShell = id => rt.groupOwners.has(id) && rt.isLocalAgentSession?.(id) !== true
@@ -3046,6 +3050,7 @@ export function install(rt) {
     if (!rt.isBotSession(id)) return hidden
     const s = scopeOf(id)
     hidden.add(RELAY_ONLY_TOOL)
+    if (!fileMemoryVisible(id)) for (const name of rt.fileMemoryTools) hidden.add(name)
     if (!rt.canScheduleInGroup?.(id)) hidden.add('group_schedule_create')
     if (!rt.canScriptSchedule?.(id)) hidden.add('schedule_script')
     if (!groupVaultShell(id)) hidden.add(VAULT_SHELL_TOOL)
@@ -3063,7 +3068,10 @@ export function install(rt) {
     }
     if (s.isTask && !s.preserveTaskPrefix) {
       for (const name of TASK_HIDDEN_TEAM_TOOLS) hidden.add(name)
-      if (s.hasTaskRoom) hidden.add('delegate_work')
+      if (s.hasTaskRoom) {
+        hidden.add('delegate_work')
+        hidden.add('message_bot')
+      }
     }
     if (!s.hasPacks) {
       for (const name of CATALOG_PACK_TOOLS) hidden.add(name)
@@ -3428,15 +3436,18 @@ export function install(rt) {
     withToolMutation(id, () => {
       const owns = rt.isBotSession(id)
       const relayOnly = !owns && isRoomRelaySession(id)
-      const wanted = owns || relayOnly
-      let held = scoped.get(id)
       const self = owns ? rt.botOf(rt.selfOf(id)) : undefined
+      // A joined shadow displays its remote session; host masks still apply
+      // but local team tools must not be registered for it.
+      const displayOnly = joinedShadow(self)
+      const wanted = relayOnly || owns
+      let held = scoped.get(id)
       const localBot = rt.isLocalAgentRef?.(self?.model ?? self?.appliedModel) === true
-      if (held !== undefined && (!wanted || held.agent !== agent || held.relay !== relayOnly || (held.tools === true && held.local !== localBot))) {
+      if (held !== undefined && (!wanted || held.agent !== agent || held.relay !== relayOnly || (held.tools === true && (displayOnly || held.local !== localBot)))) {
         unscope(id)
         held = undefined
       }
-      if (!wanted) return
+      if (!wanted || displayOnly) return
       if (held === undefined) {
         held = { agent, relay: relayOnly, tools: false, hiddenChecked: false, hiddenDenied: new Set(), hiddenPending: new Set(), disposers: [], unlisted: new Set() }
         scoped.set(id, held)
@@ -4164,7 +4175,7 @@ export function install(rt) {
     // mid-swap host cannot always give — this guard denies execution even when
     // the schema never left the model's list.
     if (botId && isConnectorDeniedTool(botId, exec.name)) {
-      return `Tool "${exec.name}" is disabled for this Bot: its connector is switched off in DS Bot settings.`
+      return `Tool "${exec.name}" is disabled for this Bot: its connector is switched off in Cluster-Bot settings.`
     }
     if (rt.taskOwners?.has(exec.agent?.id)) {
       if (exec.name === 'browser_handoff') return 'Background tasks cannot hand the browser to the user. Report back to your own chat so it can ask the user to take over.'
@@ -4201,32 +4212,110 @@ export function install(rt) {
   })
 
   const systemPrompt = ctx.get?.('systemPrompt') ?? ctx.systemPrompt
-  const assemblyToolSets = new WeakMap()
-  // DSH reads the assembly's tool set after prompt variables and before the
-  // presentation waterfall. Keep registered names intact for toolOrder.
-  systemPrompt?.variable?.('ds_bot_connector_scope', (context) => {
-    const { agent, scope } = context
-    const previous = assemblyToolSets.get(context)
-    const toolSet = previous?.filtered === context.toolSet ? previous?.original : context.toolSet
-    if (previous !== undefined) {
-      context.toolSet = toolSet
-      assemblyToolSets.delete(context)
+  const assemblyOverrides = new WeakMap()
+  const canAssignProp = (obj, prop) => {
+    let cur = obj
+    while (cur !== null && cur !== undefined) {
+      const desc = Object.getOwnPropertyDescriptor(cur, prop)
+      if (desc !== undefined) {
+        if ('get' in desc || 'set' in desc) return false
+        return desc.writable === true && (cur === obj || Object.isExtensible(obj))
+      }
+      cur = Object.getPrototypeOf(cur)
     }
+    return Object.isExtensible(obj)
+  }
+  const restoreAssemblyTools = (context, expected) => {
+    if (context === null || typeof context !== 'object') return { toolSet: undefined, toolStep: undefined }
+    const previous = assemblyOverrides.get(context)
+    if (expected !== undefined && previous !== expected) {
+      return { toolSet: context.toolSet, toolStep: context.toolStep }
+    }
+    const toolSet = previous?.set !== undefined && previous.set.filtered === context.toolSet
+      ? previous.set.original
+      : context.toolSet
+    const toolStep = previous?.step !== undefined && previous.step.filtered === context.toolStep
+      ? previous.step.original
+      : context.toolStep
+    if (previous !== undefined) {
+      if (previous.set !== undefined && previous.set.filtered === context.toolSet) {
+        if (previous.set.hadOwn) context.toolSet = toolSet
+        else delete context.toolSet
+      }
+      if (previous.step !== undefined && previous.step.filtered === context.toolStep) {
+        if (previous.step.hadOwn) context.toolStep = toolStep
+        else delete context.toolStep
+      }
+      assemblyOverrides.delete(context)
+    }
+    return { toolSet, toolStep }
+  }
+  // DSH reads the assembly's toolSet (0.2.2) or toolStep (0.3.0) synchronously
+  // right after prompt variables and before the presentation waterfall, and
+  // keeps `tools` provider-owned (ignoring waterfall mutations). Each override
+  // is owned by its own entry token and restored on the microtask boundary (or
+  // at the start of any synchronous re-entry) so concurrent assemblies reusing
+  // one `context` object never clobber a newer assembly's filter. Keep
+  // registered names intact for toolOrder.
+  systemPrompt?.variable?.('ds_bot_connector_scope', (context) => {
+    if (context === null || typeof context !== 'object') return
+    const { agent, scope } = context
+    const { toolSet, toolStep } = restoreAssemblyTools(context)
     const id = scope?.session?.id ?? agent?.session?.id ?? agent?.id
     if (scope === undefined || !rt.isBotSession(id)) return
+    flushPendingToolMasks()
     const prefixes = connectorPrefixesFor(rt.selfOf(id))
-    if (!prefixes.some(Boolean)) return
-    if (typeof ctx.tools.definitions !== 'function') return
-    const filtered = {
-      dispose() {},
-      view(viewScope) {
-        if (viewScope !== scope) return new Map()
-        const tools = ctx.tools.definitions(scope, toolSet)
-        return new Map(tools.filter(tool => !matchesConnectorPrefix(tool.name, prefixes)).map(tool => [tool.name, tool]))
-      },
+    const hasConnectorOff = prefixes.some(Boolean)
+    let setRecord
+    let stepRecord
+    if (hasConnectorOff && typeof ctx.tools?.definitions === 'function' && canAssignProp(context, 'toolSet')) {
+      const hadOwn = Object.hasOwn(context, 'toolSet')
+      const filtered = {
+        dispose() {},
+        view(viewScope) {
+          if (viewScope !== scope) return new Map()
+          const tools = ctx.tools.definitions(scope, toolSet)
+          return new Map(tools.filter(tool => !matchesConnectorPrefix(tool.name, prefixes)).map(tool => [tool.name, tool]))
+        },
+      }
+      setRecord = { original: toolSet, filtered, hadOwn }
     }
-    context.toolSet = filtered
-    assemblyToolSets.set(context, { original: toolSet, filtered })
+    const hasStep = toolStep !== null && toolStep !== undefined
+      && toolStep.agent === scope && Array.isArray(toolStep.declarations)
+    if (hasStep || (hasConnectorOff && typeof ctx.tools?.getAll === 'function')) {
+      let declarations
+      if (hasStep) {
+        declarations = toolStep.declarations
+      } else {
+        try {
+          declarations = ctx.tools.getAll(scope)
+        } catch {
+          declarations = undefined
+        }
+      }
+      if (Array.isArray(declarations)) {
+        const hidden = new Set([...HIDDEN_TOOLS, ...hiddenSessionTools(id)])
+        const dropName = name => hidden.has(name) || (hasConnectorOff && matchesConnectorPrefix(name, prefixes))
+        const kept = declarations.filter(tool => !dropName(tool?.name))
+        if (kept.length < declarations.length && canAssignProp(context, 'toolStep')) {
+          const hadOwn = Object.hasOwn(context, 'toolStep')
+          const keptByName = new Map(kept.map(tool => [tool.name, tool]))
+          const filtered = {
+            agent: scope,
+            declarations: kept,
+            declares: definition => definition !== undefined && keptByName.get(definition.name) === definition,
+          }
+          stepRecord = { original: toolStep, filtered, hadOwn }
+        }
+      }
+    }
+    if (setRecord !== undefined || stepRecord !== undefined) {
+      const entry = { set: setRecord, step: stepRecord }
+      if (setRecord !== undefined) context.toolSet = setRecord.filtered
+      if (stepRecord !== undefined) context.toolStep = stepRecord.filtered
+      assemblyOverrides.set(context, entry)
+      queueMicrotask(() => restoreAssemblyTools(context, entry))
+    }
   })
 
   const filterAssembled = (agent, id, assembled) => {
@@ -4236,13 +4325,17 @@ export function install(rt) {
     const bridged = localCli ? new Set([...rt.teamTools.map(def => def.name), 'approve_agent_action']) : undefined
     const scopedTools = scoped.get(id)?.added
     const hasBridgedTool = name => bridged?.has(name) && !hidden.has(name) && scopedTools?.has(name) === true
-    const dropTool = tool => hidden.has(tool?.name)
+    // 0.3 hosts may snapshot tools before a nested tools/change completes.
+    // Apply the same connector boundary to prompt schemas and instructions.
+    const deniedPrefixes = connectorPrefixesFor(rt.selfOf(id))
+    const excluded = name => hidden.has(name) || matchesConnectorPrefix(name, deniedPrefixes)
+    const dropTool = tool => excluded(tool?.name)
     const dropSection = (section) => {
       const name = section?.name
       if (HIDDEN_SECTIONS.has(name)) return true
       if (typeof name === 'string' && name.startsWith('tool:')) {
         const toolName = name.slice(5)
-        return hidden.has(toolName) || (bridged !== undefined && !bridged.has(toolName))
+        return excluded(toolName) || (bridged !== undefined && !bridged.has(toolName))
       }
       // Plugins can contribute tool instructions outside the tool: namespace.
       // Local CLIs need only DS Bot context and prose for bridged tools.
@@ -4469,7 +4562,7 @@ export function install(rt) {
         if (body.kind === 'mcp' && share_with_nodes !== undefined) body.share = share_with_nodes
         const item = await rt.capabilitySave(body, { botId: self })
         const approval = item.kind === 'mcp' && item.transport === 'stdio' && !item.approved
-          ? ' The user must allow this MCP server in DS Bot settings before it can work.'
+          ? ' The user must allow this MCP server in Cluster-Bot settings before it can work.'
           : ''
         return `Saved ${item.name}. Bots with it attached use the change from their next message.${approval}`
       } catch (error) { return error.message }
@@ -4512,7 +4605,7 @@ export function install(rt) {
             : attached ? [attached] : []
           const approvals = members
             .filter(item => item.kind === 'mcp' && item.transport === 'stdio' && item.approved !== true)
-            .map(item => ` The user must allow ${item.name} in DS Bot settings before it can work.`)
+            .map(item => ` The user must allow ${item.name} in Cluster-Bot settings before it can work.`)
             .join('')
           if (endpoint === 'detach') {
             // An honest answer (#2576): a no-op detach or a capability that stays

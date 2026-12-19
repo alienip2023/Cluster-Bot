@@ -32,7 +32,18 @@ function hostExports() {
     const body = source.slice(start, source.indexOf('},Symbol.toStringTag', start))
     return new Set([...body.matchAll(/(?:\{__proto__:null,|,)([A-Za-z_$][\w$]*):/g)].map(match => match[1]))
   }
-  return undefined
+  // DSH 0.3 distributes the browser module separately. The node entry is
+  // only a plugin manifest; read the public client export declarations.
+  const types = join(harness, 'node_modules/@deepseek-ai/dsh-client-ui-primitives/lib/types/client/index.d.ts')
+  if (!existsSync(types)) return undefined
+  const declarations = readFileSync(types, 'utf8')
+  const names = new Set([...declarations.matchAll(/export \{([^}]+)\}/g)].flatMap(([, list]) =>
+    list.split(',').map(key => key.trim()).filter(key => key && !key.startsWith('type ')).map(key => key.split(/\s+as\s+/).at(-1))))
+  if (declarations.includes("export * from './icons/index.tsx'")) {
+    const icons = readFileSync(join(types, '../icons/index.d.ts'), 'utf8')
+    for (const [, name] of icons.matchAll(/export declare (?:const|function) (\w+)/g)) names.add(name)
+  }
+  return names
 }
 
 // `import * as ui from '…primitives'` then `ui.Name`, and `import { Name } from '…primitives'` or `export { Name } from '…primitives'`.

@@ -744,7 +744,7 @@ function httpsGetPinned(urlText, { dnsLookup = lookup, signal, maxBytes = MAX_RE
       headers: {
         Host: parsed.host,
         Accept: 'application/json',
-        'User-Agent': 'DS-Bot-Plugin-Catalog/1',
+        'User-Agent': 'Cluster-Bot-Plugin-Catalog/1',
       },
       signal,
     }, (res) => {
@@ -812,7 +812,7 @@ async function fetchJsonWithGuard(rawUrl, { fetchImpl = globalThis.fetch, dnsLoo
     const response = await fetchImpl(currentUrl, {
       method: 'GET',
       redirect: 'manual',
-      headers: { Accept: 'application/json', 'User-Agent': 'DS-Bot-Plugin-Catalog/1' },
+      headers: { Accept: 'application/json', 'User-Agent': 'Cluster-Bot-Plugin-Catalog/1' },
       signal: combined,
     })
     if (response.status >= 300 && response.status < 400) {

@@ -1030,7 +1030,7 @@ export async function testRelayServer(rawUrl, { fetchFn = fetch } = {}) {
         const authIssuer = typeof json.authIssuer === 'string' ? json.authIssuer : null
         return { ok: true, url: normalized, latencyMs, authMode: json.authMode, authIssuer, status: authRes.status }
       }
-      return { ok: false, url: normalized, latencyMs, status: authRes.status, error: 'Server did not return valid DS Bot relay auth info' }
+      return { ok: false, url: normalized, latencyMs, status: authRes.status, error: 'Server did not return valid Cluster-Bot relay auth info' }
     }
     await authRes.body?.cancel?.().catch(() => {})
     // Older self-hosted relay servers without /v1/auth-info still answer /healthz with "ok".
@@ -1045,7 +1045,7 @@ export async function testRelayServer(rawUrl, { fetchFn = fetch } = {}) {
       if (text !== null && text.trim().toLowerCase() === 'ok') {
         return { ok: true, url: normalized, latencyMs: healthLatency, authMode: 'off', authIssuer: null, status: healthRes.status }
       }
-      return { ok: false, url: normalized, latencyMs: healthLatency, status: healthRes.status, error: 'Server did not answer as a DS Bot relay' }
+      return { ok: false, url: normalized, latencyMs: healthLatency, status: healthRes.status, error: 'Server did not answer as a Cluster-Bot relay' }
     }
     await healthRes.body?.cancel?.().catch(() => {})
     return { ok: false, url: normalized, latencyMs: healthLatency, status: healthRes.status, error: `Server answered HTTP ${healthRes.status}` }

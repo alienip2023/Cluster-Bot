@@ -1,3 +1,4 @@
+import { mountCardRoutes } from './services.js'
 import { createHash, randomUUID } from 'node:crypto'
 import { isAbsolute, join, sep } from 'node:path'
 import { AsyncLocalStorage } from 'node:async_hooks'
@@ -926,5 +927,6 @@ export function install(rt) {
       return false
     }
   }
-  Object.assign(rt, { approvalsView, approvalById, approvalReviewsView, waitsForApproval, hasPendingApproval, answerApproval, cancelApprovals, cancelApprovalReviews, onApproval, requestActionApproval, isPrivacyApproval })
+  mountCardRoutes(rt, { approvalsView, answerApproval })
+  Object.assign(rt, { approvalById, approvalReviewsView, waitsForApproval, hasPendingApproval, cancelApprovals, cancelApprovalReviews, onApproval, requestActionApproval, isPrivacyApproval })
 }

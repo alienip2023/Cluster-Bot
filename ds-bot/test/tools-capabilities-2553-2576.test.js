@@ -942,7 +942,8 @@ test('#2553 P1-5 real DSH PtcExecutor root: local-agent bridge discovers and exe
           try {
             let value
             if (format === 'function-body') {
-              value = await new AsyncFunction('tools', 'console', spec.program)(bindings, console_)
+              const inspect = spec.discardCompletion ? v => logs.push(typeof v === 'string' ? v : JSON.stringify(v)) : undefined
+              value = await new AsyncFunction('tools', 'console', 'inspect', spec.program)(bindings, console_, inspect)
             } else {
               // Mirror the real node-runtime REPL contract faithfully: a bare
               // top-level `return` is a parse error, a `return` nested inside a
@@ -951,6 +952,7 @@ test('#2553 P1-5 real DSH PtcExecutor root: local-agent bridge discovers and exe
               try {
                 replServer.context.tools = bindings
                 replServer.context.console = console_
+                if (spec.discardCompletion) replServer.context.inspect = v => logs.push(typeof v === 'string' ? v : JSON.stringify(v))
                 value = await new Promise(resolve => replServer.eval(`${spec.program}\n`, replServer.context, 'ptc-repl', (error, result) => {
                   if (error) resolve({ error })
                   else resolve({ result })
@@ -961,7 +963,7 @@ test('#2553 P1-5 real DSH PtcExecutor root: local-agent bridge discovers and exe
                 replServer.close()
               }
             }
-            return { logs, ...(value === undefined ? {} : { value }) }
+            return { logs, output: logs.map(text => ({ type: 'text', text })), ...(value === undefined ? {} : { value }) }
           } catch (error) {
             return { logs, error: { kind: 'exception', message: error.message } }
           }
@@ -1031,6 +1033,7 @@ test('#2553 P1-5 real DSH PtcExecutor root: local-agent bridge discovers and exe
           get: name => (name === 'agents' ? { get: id => (id === 'ptc-bot' ? agent : undefined), list: () => [agent] } : ctx.get(name)),
           tools: {
             getAll: () => [{ name: 'run_code', description: 'PTC', parameters: {} }],
+            registered: (name, scope) => ctx.tools.registered(name, scope),
             get: (name, scope) => ctx.tools.get(name, scope),
           },
         }
@@ -1265,6 +1268,7 @@ test('#2576 R2b real PtcExecutor partial sandbox output still allows Allow once 
         const value = await new AsyncFunction('tools', 'console', spec.program)(bindings, { log: value => logs.push(String(value)) })
         return {
           logs,
+          output: logs.map(text => ({ type: 'text', text })),
           ...(value === undefined ? {} : { value }),
           sandbox: { mode: 'workspace-write', denied: false, enforcement: 'partial' },
         }

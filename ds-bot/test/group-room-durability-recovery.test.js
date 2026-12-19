@@ -1483,23 +1483,12 @@ test('PR #3128 R21 P1-1: sibling pending ledger dispatch never suppresses orphan
 
     await Promise.race([enteredMaint.promise, delay(5000).then(() => assert.fail('maint not entered'))])
 
-    // If cBeforeB, seed C's durable pending ledger record with a seq LOWER than B's session:true seq.
+    // Reserve C's sequence here but inject the legacy crash snapshot only
+    // after B reaches the gate. Publishing C first in a live room now blocks
+    // the drain by design (strict FIFO), so B would never reach the EIO hook.
     const liveRoom = host.rt.roomOf(room.id)
     let seqC
-    if (cBeforeB) {
-      liveRoom.seq += 1
-      seqC = liveRoom.seq
-      host.rt.ledger.append(book, {
-        seq: seqC,
-        who: 'User',
-        text: textC,
-        rpcId: ridC,
-        messageId: randomUUID(),
-        dispatch: 'pending',
-        time: Date.now(),
-      })
-      await host.rt.ledger.flush()
-    }
+    if (cBeforeB) seqC = ++liveRoom.seq
 
     assert.deepEqual((await host.postBot('send', { sessionId: room.id, requestId: ridB, text: textB })).body, { ok: true, value: true })
     round.nudge()
@@ -1515,19 +1504,16 @@ test('PR #3128 R21 P1-1: sibling pending ledger dispatch never suppresses orphan
 
     const bSessionRow = host.rt.ledger.records(book).find(r => r.event === undefined && r.session === true && r.rpcId === ridB)
     assert.ok(bSessionRow, 'B must have a persisted session:true row from joinRound')
-    if (!cBeforeB) {
-      liveRoom.seq += 1
-      seqC = liveRoom.seq
-      host.rt.ledger.append(book, {
-        seq: seqC,
-        who: 'User',
-        text: textC,
-        rpcId: ridC,
-        messageId: randomUUID(),
-        dispatch: 'pending',
-        time: Date.now(),
-      })
-    }
+    if (!cBeforeB) seqC = ++liveRoom.seq
+    host.rt.ledger.append(book, {
+      seq: seqC,
+      who: 'User',
+      text: textC,
+      rpcId: ridC,
+      messageId: randomUUID(),
+      dispatch: 'pending',
+      time: Date.now(),
+    })
     assert.equal(cBeforeB ? seqC < bSessionRow.seq : seqC > bSessionRow.seq, true)
 
     assert.equal(await host.root.sessions.flush(agent.session), true)

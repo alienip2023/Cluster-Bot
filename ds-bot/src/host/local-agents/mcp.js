@@ -118,18 +118,18 @@ const summarizeDescription = (description) => {
 
 const CALL_META_TOOL = {
   name: META_CALL_TOOL,
-  description: 'Invoke a deferred DS Bot team tool by exact name and JSON arguments object. Use dsbot_list_tools first if you need its schema.',
+  description: 'Invoke a deferred Cluster-Bot team tool by exact name and JSON arguments object. Use dsbot_list_tools first if you need its schema.',
   inputSchema: {
     type: 'object',
     properties: {
-      name: { type: 'string', description: 'Exact DS Bot tool name to invoke' },
+      name: { type: 'string', description: 'Exact Cluster-Bot tool name to invoke' },
       arguments: { type: 'object', description: 'JSON object of arguments for the tool' },
     },
     required: ['name'],
   },
 }
 
-const LIST_TOOL_BASE_DESC = 'List deferred DS Bot team tools or inspect a tool\'s full JSON schema before calling dsbot_call_tool.'
+const LIST_TOOL_BASE_DESC = 'List deferred Cluster-Bot team tools or inspect a tool\'s full JSON schema before calling dsbot_call_tool.'
 
 function buildListMetaTool(deferredNames, maxToolBytes) {
   const schema = {
@@ -487,7 +487,7 @@ export class LoopbackMcp {
         String(tool?.name ?? '').toLowerCase().includes(needle)
         || String(tool?.description ?? '').toLowerCase().includes(needle))
       if (matches.length === 0) {
-        return { isError: false, text: `No DS Bot tools matched "${query}". Call ${META_LIST_TOOLS} without arguments to list available tools.` }
+        return { isError: false, text: `No Cluster-Bot tools matched "${query}". Call ${META_LIST_TOOLS} without arguments to list available tools.` }
       }
       if (matches.length <= LIST_QUERY_FULL_SCHEMA_LIMIT) {
         return {

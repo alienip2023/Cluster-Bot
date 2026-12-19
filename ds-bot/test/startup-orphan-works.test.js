@@ -186,8 +186,8 @@ test('restart skips answered legacy exchange shells but preserves unanswered del
       },
     }),
   })
+  host.agentOf('dm-b') // The live inbox exists before migration.
   await host.rt.adoptLiveWork()
-  await host.rt.reconcileOrphanWorks()
 
   const db = host.rt.coordDb
   assert.equal(db.getWork('handoff:ex-gone'), undefined, 'a deleted recipient cannot reply even when its ledger is gone')
@@ -1063,19 +1063,30 @@ test('non-empty inflight: the compatibility journal protects live work and retur
   host.agentOf('dm-b')
   await host.rt.adoptLiveWork()
 
-  // Fork recovery owns this journal and retains inflight.json as its compatibility mirror.
-  assert.equal(existsSync(join(home, 'inflight.json')), true)
-  assert.equal(host.rt.coordination.loadInitialState().turns['dm-b']?.trigger?.exchangeId, 'w-resumed')
+  // The compatibility snapshot is archived after SQLite takes ownership.
+  assert.equal(existsSync(join(home, 'inflight.json.migrated')), true)
+  const adopted = host.rt.coordDb.getWork('handoff:w-resumed')
+  assert.equal(adopted.status, 'running')
+  assert.equal(adopted.activeDeliveryKey, 'w-resumed')
+  assert.equal(host.rt.coordDb.getForegroundWork('b').status, 'idle')
   assert.ok(host.rt.resolveWork('w-resumed'), 'live running work stays open')
   assert.equal(host.agentOf('dm-b').calls.length, 0, 'live running turn must not be duplicated')
 
-  await host.rt.reconcileOrphanWorks()
-  const orphanReceipts = () => host.agentOf('dm-d').calls.filter(([, message]) => message.source?.results?.includes('w-orphan'))
+  await host.rt.adoptLiveWork()
+  // Scheduler replies use a durable call id, not the old results[] envelope.
+  const orphanReceipts = () => host.agentOf('dm-d').calls.filter(([, message]) =>
+    message.source?.role === 'reply' && message.source.coordWorkId === 'fg:d'
+    && textOf(message.content).includes('call:w-orphan'))
+  const orphanRows = () => host.rt.coordDb.listInbox('fg:d', { unreadOnly: false })
+    .filter(row => row.kind === 'result' && row.callId === 'call:w-orphan')
+  assert.equal(orphanRows().length, 1)
+  assert.equal(orphanRows()[0].payload.outcome, 'failed')
   await settle(() => orphanReceipts().length === 1)
   assert.equal(host.rt.resolveWork('w-orphan'), undefined)
   assert.match(textOf(orphanReceipts()[0][1].content), /did not complete before DeepSeek Harness restarted/)
-  await host.rt.reconcileOrphanWorks()
+  await host.rt.adoptLiveWork()
   assert.equal(orphanReceipts().length, 1)
+  assert.equal(orphanRows().length, 1)
   assert.equal(host.agentOf('dm-b').calls.length, 0)
 })
 

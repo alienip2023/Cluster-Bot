@@ -98,7 +98,7 @@ export function teamActions({ call, after, partFor, roster, ui, live, cards, hel
           }
           if (navigation?.isCurrent() === false) return false
           if (!ensured || await mirrorState(botId) !== 'listed') {
-            throw new Error(t('The mirror conversation file of this remote Bot is damaged or cannot be read, so it cannot be opened here. The conversation on the node is not affected. Ask the maintainer to rebuild the mirror (the cause is in the DS Bot log).'))
+            throw new Error(t('The mirror conversation file of this remote Bot is damaged or cannot be read, so it cannot be opened here. The conversation on the node is not affected. Ask the maintainer to rebuild the mirror (the cause is in the Cluster-Bot log).'))
           }
         }
       }
@@ -497,7 +497,7 @@ export function teamActions({ call, after, partFor, roster, ui, live, cards, hel
     agentModels: route => after(call('local-agent-models', { route })).catch(() => {}),
     efforts: ref => call('efforts', { ref }),
     // Model providers and their API keys; DSH keeps them, and a key only travels to the host.
-    providers: () => call('providers'),
+    providers: ({ overview } = {}) => overview ? call('providers', { overview: true }) : call('providers'),
     chatgpt: () => call('chatgpt'),
     chatgptSignIn: body => call('chatgpt-sign-in', body),
     chatgptCancel: () => call('chatgpt-cancel'),
@@ -768,7 +768,7 @@ export function teamActions({ call, after, partFor, roster, ui, live, cards, hel
     groupRelayReplies: (sessionId, preview) => call('group-relay-replies', { sessionId, preview }).catch(() => null),
     earlier: (sessionId, cursor, deliverables = false) => call('earlier', { sessionId, cursor: cursor ?? null, ...(deliverables ? { deliverables: true } : {}) }),
     // Hours come back in this browser's time zone, so days start at local midnight.
-    usage: () => call('usage', { timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone }),
+    usage: ({ overview } = {}) => call('usage', { ...(overview ? { overview: true } : {}), timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone }),
     // The details panel's status line: turns, speed, cache hits and context for one Bot.
     runStats: botId => call('run-stats', { botId }),
     // `summarize` starts a summary when the entries changed; `regenerate` always does.

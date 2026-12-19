@@ -1,6 +1,7 @@
 Cluster-Bot
 Derived from https://github.com/alienip2023/DS-Bot (deebb4368) and https://github.com/Fei-Craft/DS-Bot.
 Modified for Cluster-Bot distribution, branding and project links.
+Inbox dismissal controls, session interaction bridge, script schedules, stalled group work recovery, dialog / sidebar styles, section ordering, submenus and update buttons adapted from Fei-Craft/DS-Bot (473d9381a), Apache-2.0.
 
 DS Bot
 Copyright 2026 Fei2411 and the DS Bot contributors
@@ -9,7 +10,9 @@ This product is licensed under the Apache License, Version 2.0 (see LICENSE).
 
 This fork incorporates DS Bot fixes and regression tests from
 https://github.com/Fei-Craft/DS-Bot (PRs #2604, #2620, #2677, #2721, #2722,
-#2724, #2725, and #2727), under the same license.
+#2724, #2725, and #2727), plus staged upload retry handling from
+v0.4.15-alpha.1 and client translations, member-work island, connector scope and settings search changes
+from 473d9381a, under the same license.
 
 ==============================================================================
 Third-party code in this repository

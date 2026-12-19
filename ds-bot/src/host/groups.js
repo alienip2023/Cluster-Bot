@@ -54,7 +54,7 @@ import {
 import { createRoomReports } from './room-reports.js'
 import { isScheduleChangeNotice } from './schedules.js'
 import { redactDeep } from './secrets.js'
-import { ensureSessionInboxFlushed, markSessionInboxDirty } from './services.js'
+import { canReadSessionEvents, readSessionEvents, ensureSessionInboxFlushed, markSessionInboxDirty } from './services.js'
 import { escapeRegExp, excerpt, headOf, reminderPrompts, splitRef, stripReasoning, textOf } from './text.js'
 import { foregroundAddress, roomMemberAddress } from './threads.js'
 import { GROUP_REF, output } from './tools.js'
@@ -235,11 +235,11 @@ function legacyNoticeRecord(reply, time) {
   const botId = reply.botId
   if (reply.kind === 'goal') {
     const { who: _who, kind: _kind, seq: _seq, time: _time, about: _about, botId: _botId, name: _name, color: _color, ...fields } = reply
-    return { who: 'DS Bot', kind: 'notice', reason: 'goal', ...fields, ...time }
+    return { who: 'Cluster-Bot', kind: 'notice', reason: 'goal', ...fields, ...time }
   }
   if (reply.kind === 'paused') {
     return {
-      who: 'DS Bot', kind: 'notice', reason: 'paused',
+      who: 'Cluster-Bot', kind: 'notice', reason: 'paused',
       ...(reply.idle !== undefined ? { idle: reply.idle } : {}),
       ...(reply.name ? { from: reply.name } : {}),
       ...(botId ? { about: botId } : {}),
@@ -251,7 +251,7 @@ function legacyNoticeRecord(reply, time) {
   }
   if (reply.kind === 'failed') {
     return {
-      who: 'DS Bot', kind: 'notice', reason: 'failed',
+      who: 'Cluster-Bot', kind: 'notice', reason: 'failed',
       ...(reply.name ? { names: [reply.name] } : {}),
       ...(botId ? { about: botId } : {}),
       ...(reply.code !== undefined ? { code: reply.code } : {}),
@@ -262,7 +262,7 @@ function legacyNoticeRecord(reply, time) {
   }
   if (reply.kind === 'helper-failed') {
     return {
-      who: 'DS Bot', kind: 'notice', reason: 'helper-failed',
+      who: 'Cluster-Bot', kind: 'notice', reason: 'helper-failed',
       ...(reply.name ? { names: [reply.name] } : {}),
       ...(botId ? { about: botId } : {}),
       ...(reply.stopReason ? { stopReason: reply.stopReason } : {}),
@@ -273,7 +273,7 @@ function legacyNoticeRecord(reply, time) {
   }
   if (reply.kind === 'missed' || reply.kind === 'admin-passed') {
     return {
-      who: 'DS Bot', kind: 'notice', reason: reply.kind,
+      who: 'Cluster-Bot', kind: 'notice', reason: reply.kind,
       ...(reply.name ? { names: [reply.name] } : {}),
       ...(botId ? { about: botId } : {}),
       ...(reply.kind === 'missed' ? { minutes: reply.minutes ?? Math.round(ROOM_REPLY_TIMEOUT_MS / 60000) } : {}),
@@ -282,14 +282,14 @@ function legacyNoticeRecord(reply, time) {
   }
   if (reply.kind === 'folder') {
     return {
-      who: 'DS Bot', kind: 'notice', reason: 'folder',
+      who: 'Cluster-Bot', kind: 'notice', reason: 'folder',
       ...(reply.path ? { path: reply.path } : {}),
       ...(reply.text !== undefined ? { text: reply.text } : {}),
       ...time,
     }
   }
   return {
-    who: 'DS Bot', kind: 'notice', reason: reply.kind,
+    who: 'Cluster-Bot', kind: 'notice', reason: reply.kind,
     ...(reply.name ? { names: [reply.name] } : {}),
     ...(botId ? { about: botId } : {}),
     ...(reply.text !== undefined ? { text: reply.text } : {}),
@@ -631,7 +631,7 @@ export function install(rt) {
     const pages = []
     let beforeSeq
     for (;;) {
-      const page = await ctx.sessionController.page({
+      const page = await readSessionEvents(ctx.sessionController, {
         address: { kind: 'session', sessionId },
         ...(throughSeq === undefined ? {} : { throughSeq }),
         ...(beforeSeq === undefined ? {} : { beforeSeq }),
@@ -657,7 +657,7 @@ export function install(rt) {
       const oldestSeq = rt.ledger.firstSeq(book)
       if (oldestSeq !== undefined && oldestSeq <= since + 1) return
       if (oldestSeq === undefined && room.seq <= since) return
-      if (typeof ctx.sessionController?.page !== 'function') return
+      if (!canReadSessionEvents(ctx.sessionController)) return
       const partIds = [...(room.parts ?? []).map(segment => segment.sessionId), rt.sessionOfRoom(room)].filter(Boolean)
       const signal = AbortSignal.timeout(HISTORY_TIMEOUT_MS)
       const botNameOf = botId => rt.botOf(botId)?.name
@@ -815,7 +815,7 @@ export function install(rt) {
     const text = unsavedNotice(error)
     if (toldUnsaved(room, text)) return
     try {
-      say(room, { who: 'DS Bot', kind: 'notice', reason: 'unsaved', text })
+      say(room, { who: 'Cluster-Bot', kind: 'notice', reason: 'unsaved', text })
     } catch {}
   }
   // A line the book did not keep calls nobody: the caller hears the rejection (and closes its
@@ -3787,8 +3787,25 @@ export function install(rt) {
 
   const noteFailure = (room, member, failure) => {
     const { code, status, requestId, message } = failure
-    say(room, { who: 'DS Bot', kind: 'notice', reason: 'failed', names: [member.name], about: member.id, detail: failureLine(failure), code, ...(status ? { status } : {}), ...(requestId ? { requestId } : {}), message })
+    say(room, { who: 'Cluster-Bot', kind: 'notice', reason: 'failed', names: [member.name], about: member.id, detail: failureLine(failure), code, ...(status ? { status } : {}), ...(requestId ? { requestId } : {}), message })
   }
+
+  const noteGroupFailure = (roomId, botId, failure) => {
+    const room = rt.roomOf(roomId)
+    if (room === undefined || rt.deletingRooms?.has(roomId) || rt.readOnly?.() !== undefined) return false
+    if (botId !== undefined) {
+      const member = rt.botOf(botId)
+      if (member === undefined || !room.members.includes(botId)) return false
+      noteFailure(room, member, failure)
+      void rt.save().catch(() => {})
+      return true
+    }
+    const text = String(failure?.message ?? failure?.detail ?? failure?.code ?? 'Group conversation part rollover failed').slice(0, 300)
+    say(room, { who: 'Cluster-Bot', kind: 'notice', reason: 'unsaved', text })
+    void rt.save().catch(() => {})
+    return true
+  }
+  rt.noteGroupFailure = noteGroupFailure
 
   const noteHelperFailure = async (sessionId, { stopReason, helper, closing } = {}) => {
     if (rt.readOnly() !== undefined) return
@@ -3802,7 +3819,7 @@ export function install(rt) {
     const summary = `subagent ended (${reason})${cleanClosing ? `: ${cleanClosing}` : ''}`
     const detail = cleanHelper ? `${cleanHelper} — ${summary}` : summary
     say(room, {
-      who: 'DS Bot',
+      who: 'Cluster-Bot',
       kind: 'notice',
       reason: 'helper-failed',
       names: [member.name],
@@ -3819,7 +3836,7 @@ export function install(rt) {
     const room = rt.roomOf(roomId)
     if (room === undefined || folder === undefined || room.workDir !== folder || room.folderNotice === folder) return
     room.folderNotice = folder
-    say(room, { who: 'DS Bot', kind: 'notice', reason: 'folder', path: folder })
+    say(room, { who: 'Cluster-Bot', kind: 'notice', reason: 'folder', path: folder })
     await rt.save()
   }
   rt.roomFolderNotice = roomFolderNotice
@@ -4095,6 +4112,29 @@ export function install(rt) {
     if (handle === null || handle.isClosed?.()) return undefined
     const work = handle.getWork(workId)
     return isDelegationWork(work) && !TERMINAL_STATUSES.has(work.status) ? work : undefined
+  }
+
+  // Mid-work notes must be routed by assignment, not just by member. During
+  // upgrades both the original batch and a migrated member work can exist.
+  rt.pendingGroupAssignments = (roomId, botId, by) => {
+    const matches = new Map()
+    for (const batch of Object.values(rt.state.roomBatches ?? {})) {
+      if (batch.roomId === roomId && batch.by === by && batch.pending?.includes(botId)) matches.set(batch.key, batch)
+    }
+    for (const work of listActiveRoomWorks(roomId, { botId }).filter(isCallWork)) {
+      const parent = getRoomWork(work.parentWorkId)
+      if (parent?.botId !== by || parent.roomId !== roomId) continue
+      const key = work.meta?.migratedFrom === 'state.roomBatches' ? parent.workId.slice('room-batch:'.length) : work.workId
+      matches.set(key, { ...work, key, by })
+    }
+    return [...matches.values()]
+  }
+  rt.resolveGroupBatch = (roomId, botId, ref) => {
+    const work = getRoomWork(ref)
+    const batch = Object.hasOwn(rt.state.roomBatches ?? {}, ref) ? rt.state.roomBatches[ref] : undefined
+    const by = work && isCallWork(work) ? getRoomWork(work.parentWorkId)?.botId : batch?.by
+    if (by === undefined) return undefined
+    return rt.pendingGroupAssignments(roomId, botId, by).find(item => item.key === ref || item.workId === ref)
   }
 
   const DELEGATION_ACTIVE_LIMIT = 100
@@ -4854,7 +4894,7 @@ export function install(rt) {
       const fromBot = callerId ? rt.botOf(callerId) : undefined
       const toBot = calleeId ? rt.botOf(calleeId) : rt.botOf(work.botId)
       say(room, {
-        who: 'DS Bot',
+        who: 'Cluster-Bot',
         kind: 'notice',
         reason: 'paused',
         cause: 'no_progress',
@@ -5243,7 +5283,9 @@ export function install(rt) {
     return []
   })
 
-  const activeInRoom = (room, botId, ignoreTaskId) => {
+  rt.hasPendingRoomChildWork = hasPendingChildWork
+
+  const activeInRoom = (room, botId, ignoreTaskId, { ignoreSessionSwitch } = {}) => {
     if (room === undefined || !room.members.includes(botId)) return false
     const sessionId = room.sessions?.[botId]
     if (sessionId !== undefined) {
@@ -5252,7 +5294,24 @@ export function install(rt) {
       if (rt.hasSubagents?.(sessionId) === true) return true
     }
     if (rt.hasRoomTasks?.(room.id, botId, ignoreTaskId) === true) return true
-    if (sessionId !== undefined && (rt.unreadOf?.(sessionId) ?? []).some(args => !missedExchanges.has(args.exchangeId))) return true
+    if (sessionId !== undefined && (rt.unreadOf?.(sessionId) ?? []).some((args) => {
+      if (missedExchanges.has(args.exchangeId)) return false
+      const samePartStalled = rt.isSamePartStalledSwitch?.(sessionId) === true
+      // Direct `rt.deliver()` entries in `pendingDirectBySession` lack `workId`; once a
+      // same-part switch stalls before `user/message` clears the entry, ignore it so
+      // `activeInRoom` does not stay wedged forever.
+      if (args.workId === undefined && samePartStalled) return false
+      // Non-group coordDb work queued behind a same-part stalled switch (or an in-flight
+      // manual /new-part rotation off that part) is held in SQLite until the new part opens;
+      // it must not make the member appear busy and deadlock /new-part recovery.
+      if (args.workId !== undefined && (samePartStalled || ignoreSessionSwitch === sessionId)) {
+        const work = existingDb()?.getWork?.(args.workId)
+        if (work !== undefined && work.status === 'queued' && !(work.kind === 'room_work' && work.originKind === 'group')) {
+          return false
+        }
+      }
+      return true
+    })) return true
     if ([...rt.roomProgress.values()].some(round => round.roomId === room.id
       && round.slots.some(slot => slot.id === botId && (slot.status === 'waiting' || slot.status === 'speaking')))) return true
     return false
@@ -5262,8 +5321,30 @@ export function install(rt) {
   // work and its waiter have already settled, so do not reuse their exchange.
   const retryingRoomSessions = new Set()
 
-  const isRoomMemberActive = (roomId, botId) => {
-    const room = rt.roomOf(roomId)
+  const warnedWedgedRoomWorks = new Set()
+  const isLiveSessionWorkSignal = (sid, { ignoreSessionSwitch } = {}) => {
+    if (typeof sid !== 'string' || sid === '') return false
+    const liveEntry = rt.live.get(sid)
+    if (liveEntry?.turn !== undefined || liveEntry?.pending !== undefined) return true
+    if ((rt.runningJobs?.(sid)?.length ?? 0) > 0) return true
+    if (rt.waitsForApproval?.(sid) === true || rt.hasPendingApproval?.(sid) === true) return true
+    if (rt.hasSubagents?.(sid) === true) return true
+    if (rt.state?.questions?.[sid] !== undefined || rt.state?.views?.[sid] !== undefined) return true
+    if ((ignoreSessionSwitch !== sid && rt.isSwitchingPart?.(sid) === true) || rt.isHandingOff?.(sid) === true) return true
+    const workAgent = ctx.get?.('agents')?.get?.(sid)
+    if (workAgent !== undefined) {
+      if (workAgent.status === 'running') return true
+      const ignoreParkedInbox = ignoreSessionSwitch === sid || rt.isSamePartStalledSwitch?.(sid) === true
+      if (!ignoreParkedInbox
+        && ((workAgent.inbox?.nextStep?.length ?? 0) > 0
+          || (workAgent.inbox?.nextTurn?.length ?? 0) > 0)) {
+        return true
+      }
+    }
+    return false
+  }
+
+  const hasInFlightRoomMemberFence = (room, botId, options = {}) => {
     if (room === undefined || !room.members.includes(botId)) return false
     const memberSid = room.sessions?.[botId]
     if (memberSid !== undefined && retryingRoomSessions.has(memberSid)) return true
@@ -5285,10 +5366,45 @@ export function install(rt) {
       }
     }
     if ([...rt.roomProgress.values()].some(round => round.roomId === room.id && round.starting === true)) return true
-    if (activeInRoom(room, botId)) return true
+    if (activeInRoom(room, botId, undefined, options)) return true
     for (const waiter of rt.roomWaiters.values()) {
       if (waiter.roomId === room.id && waiter.botId === botId) return true
     }
+    return false
+  }
+
+  const isLiveRoomDelegationWork = (handle, room, botId, memberSid, work, options = {}) => {
+    if (!isDelegationWork(work) || isHeldRoomStatus(work.status)) return false
+    if (adoptedRoomMonitors.has(work.workId)) return true
+    if (rt.hasActiveWorkClaim?.(work.workId, work.claimToken) === true) return true
+    if (rt.isAdoptingLiveWork?.() === true) return true
+    if (typeof handle.listWaits === 'function' && handle.listWaits({ workId: work.workId, status: 'open', limit: 1 }).length > 0) {
+      return true
+    }
+    if (hasPendingChildWork(work.workId)) return true
+    if (typeof handle.listInbox === 'function' && handle.listInbox(work.workId, { unreadOnly: true, includeNotes: false, limit: 1 }).length > 0) {
+      return true
+    }
+    if (unreadChildResultsOf(work.workId).length > 0) return true
+    const { asking, answer } = pendingRoomClarification(handle, work.workId)
+    if (asking || answer !== undefined) return true
+    const workSids = new Set([work.sessionId, memberSid].filter(sid => typeof sid === 'string' && sid !== ''))
+    for (const sid of workSids) {
+      if (isLiveSessionWorkSignal(sid, options)) return true
+    }
+    if (!warnedWedgedRoomWorks.has(work.workId)) {
+      warnedWedgedRoomWorks.add(work.workId)
+      if (warnedWedgedRoomWorks.size > 200) warnedWedgedRoomWorks.delete(warnedWedgedRoomWorks.values().next().value)
+      rt.warn('ds-bot: ignoring wedged %s room_work %s for %s in %s with no live turn, waiter, or open waits', work.status, work.workId, botId, room.id)
+    }
+    return false
+  }
+
+  const isRoomMemberActive = (roomId, botId, options = {}) => {
+    const room = rt.roomOf(roomId)
+    if (room === undefined || !room.members.includes(botId)) return false
+    if (hasInFlightRoomMemberFence(room, botId, options)) return true
+    const memberSid = room.sessions?.[botId]
     const handle = existingDb()
     if (handle === null) {
       if (rt.hasExistingCoordDb?.() === true || rt.coordDbError?.() != null) {
@@ -5300,7 +5416,7 @@ export function install(rt) {
     } else {
       try {
         const works = handle.listWorks({ botId, kind: 'room_work', roomId: room.id, activeOnly: true, limit: null })
-        if (works.some(work => isDelegationWork(work) && !isHeldRoomStatus(work.status))) {
+        if (works.some(work => isLiveRoomDelegationWork(handle, room, botId, memberSid, work, options))) {
           return true
         }
       } catch (error) {
@@ -5313,6 +5429,55 @@ export function install(rt) {
     return false
   }
   rt.isRoomMemberActive = isRoomMemberActive
+
+  async function reconcileWedgedRoomWorks(roomId, botId, options = {}) {
+    const canReconcile = () => {
+      const currentRoom = rt.roomOf(roomId)
+      if (currentRoom === undefined || rt.deletingRooms?.has(roomId) || rt.readOnly?.() !== undefined) return undefined
+      if (!currentRoom.members.includes(botId)) return undefined
+      if (hasInFlightRoomMemberFence(currentRoom, botId, options)) return undefined
+      return currentRoom
+    }
+    const room = canReconcile()
+    if (room === undefined) return 0
+    const handle = existingWritableDb()
+    if (handle === null) return 0
+    const member = rt.botOf(botId)
+    let works
+    try {
+      works = handle.listWorks({ botId, kind: 'room_work', roomId: room.id, activeOnly: true, limit: null })
+    } catch {
+      return 0
+    }
+    let reconciled = 0
+    for (const snapshot of works) {
+      const liveRoom = canReconcile()
+      if (liveRoom === undefined) break
+      const memberSid = liveRoom.sessions?.[botId]
+      const work = handle.getWork(snapshot.workId)
+      if (!work || TERMINAL_STATUSES.has(work.status) || !isDelegationWork(work) || isHeldRoomStatus(work.status)) continue
+      if (isLiveRoomDelegationWork(handle, liveRoom, botId, memberSid, work, options)) continue
+      if (isCallWork(work)) {
+        if (typeof work.activeDeliveryKey === 'string' && work.activeDeliveryKey !== '') {
+          handle.pauseWork(work.workId, {
+            status: 'needs_verification',
+            reason: 'wedged_room_work_recovered',
+            detail: { sessionId: work.sessionId ?? memberSid ?? null },
+          })
+          reconciled += 1
+        } else {
+          await settleRoomCallWork(liveRoom, work.workId, 'stopped', { member })
+          reconciled += 1
+          if (canReconcile() === undefined) break
+        }
+      } else {
+        handle.stopWork(work.workId, { reason: 'Cleared wedged room work during recovery' })
+        reconciled += 1
+      }
+    }
+    return reconciled
+  }
+  rt.reconcileWedgedRoomWorks = reconcileWedgedRoomWorks
 
   async function retryRoomMember(room, member, sessionId) {
     const canRetry = () => rt.roomOf(room.id) === room && !rt.deletingRooms?.has(room.id)
@@ -7441,7 +7606,7 @@ export function install(rt) {
     const alone = round.soleAdmin !== undefined && round.slots.find(slot => slot.id === round.soleAdmin.id)?.status === 'passed'
     const answered = round.slots.some(slot => slot.waitingSecret || ['posted', 'working', 'waiting-approval', 'waiting-answer'].includes(slot.status))
     if (alone && !answered) {
-      say(room, { who: 'DS Bot', kind: 'notice', reason: 'admin-passed', names: [round.soleAdmin.name], about: round.soleAdmin.id })
+      say(room, { who: 'Cluster-Bot', kind: 'notice', reason: 'admin-passed', names: [round.soleAdmin.name], about: round.soleAdmin.id })
       await rt.save()
     }
   }
@@ -7617,7 +7782,7 @@ export function install(rt) {
       if ((final !== undefined && final.trim() !== '') || files.length > 0) {
         publish(final !== undefined && final.trim() !== '' ? final : '', liveSession, changes, { presented: files })
         if (detectDeferral(final) !== null) {
-          say(room, { who: 'DS Bot', kind: 'notice', reason: 'deferral', about: member.id, text: '现在做，或写明等什么。' })
+          say(room, { who: 'Cluster-Bot', kind: 'notice', reason: 'deferral', about: member.id, text: '现在做，或写明等什么。' })
           saveSoon()
         }
       } else if (changes !== undefined) {
@@ -7629,7 +7794,7 @@ export function install(rt) {
       round.passed.push(member.name)
       if (changes !== undefined) say(room, { who: member.name, botId: member.id, kind: 'done', text: '', changes })
       if (reply?.missed) {
-        say(room, { who: 'DS Bot', kind: 'notice', reason: 'missed', names: [member.name], about: member.id, minutes: Math.round(ROOM_REPLY_TIMEOUT_MS / 60000) })
+        say(room, { who: 'Cluster-Bot', kind: 'notice', reason: 'missed', names: [member.name], about: member.id, minutes: Math.round(ROOM_REPLY_TIMEOUT_MS / 60000) })
       }
     }
     // A result the admin asked for reports its goal task; a failed model call puts it back.
@@ -13067,7 +13232,7 @@ export function install(rt) {
       const declared = new Set((options.tools ?? []).map(tool => tool.name))
       if (!declared.has('group_relay') && !declared.has('run_code')) {
         rt.warn('ds-bot: group %s cannot relay: group_relay is not available in its Session', room.name)
-        const text = 'This group could not pass the message on: its relay tool is not available. Restart DS Bot; if it keeps happening, report it.'
+        const text = 'This group could not pass the message on: its relay tool is not available. Restart Cluster-Bot; if it keeps happening, report it.'
         yield { type: 'block-start', index: 0, blockType: 'text' }
         yield { type: 'text-delta', index: 0, text }
         yield { type: 'block-end', index: 0, block: { type: 'text', text } }

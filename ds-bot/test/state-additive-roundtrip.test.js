@@ -114,7 +114,7 @@ test('R-6 a version 3 file is refused by the old and the new loader alike', { sk
       const rt = { home: h, statePath: join(h, 'state.json'), ctx: { logger: { warn() {} }, effect(e) { const d = e(); if (typeof d === 'function') disposers.push(d) } }, autoRoomName: () => 'Room', retitleRoom: async () => {}, warn() {} }
       install(rt)
       await rt.load()
-      assert.match(rt.readOnly(), /saved by a newer DS Bot; update DS Bot/)
+      assert.match(rt.readOnly(), /saved by a newer Cluster-Bot; update Cluster-Bot/)
       await assert.rejects(rt.save({ required: true }))
       await Promise.all(disposers.splice(0).map(d => d()))
       assert.equal(fs.readFileSync(join(h, 'state.json'), 'utf8'), bytes)

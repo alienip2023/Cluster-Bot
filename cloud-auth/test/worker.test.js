@@ -642,7 +642,7 @@ test('mobile browser OAuth callback renders nonce-locked HTML handoff page with 
     assert.doesNotMatch(html, /http-equiv="refresh"/i, 'mobile handoff must not auto-navigate to custom scheme and clobber HarmonyOS page')
     assert.ok(html.includes(`<script nonce="${nonceMatch[1]}">`), 'script tag must carry matching CSP nonce')
     assert.equal((html.match(/<script\b/gi) ?? []).length, 1, 'only the single nonce-locked static script may be emitted')
-    assert.match(html, /打开 DS Bot/)
+    assert.match(html, /打开 Cluster-Bot/)
     assert.match(html, /鸿蒙 \/ 卓易通/)
     assert.match(html, /target="_blank" rel="noopener noreferrer"/, 'button must keep handoff tab intact on HarmonyOS NEXT')
 

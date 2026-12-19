@@ -101,7 +101,7 @@ const TEAM = () => ({
   revision: 0,
 })
 
-async function start({ platform = 'telegram', adapter, seed, home, services = {} } = {}) {
+async function start({ platform = 'telegram', adapter, seed, home, services = {}, completePrompts = false } = {}) {
   if (home === undefined) {
     home = mkdtempSync(join(tmpdir(), 'dsb-im-'))
     seed ??= TEAM()
@@ -150,6 +150,10 @@ async function start({ platform = 'telegram', adapter, seed, home, services = {}
           session.snapshotEvents = () => [...session.promptEvents]
         }
         session.promptEvents.push({ type: 'user/message', data: { content: request.content, source: { kind: 'user', rpcId: request.requestId } } })
+        if (completePrompts) {
+          emitEvent(request.sessionId, 'turn/start', { turn: prompts.length })
+          emitEvent(request.sessionId, 'turn/end', { turn: prompts.length, reason: { kind: 'completed' } })
+        }
         return { ok: true }
       },
       resolveAgent: async sessionId => ({ agent: agentOf(sessionId) }),
@@ -451,6 +455,7 @@ test('IM snapshots distinguish unnamed senders and groups without adding text to
     const aliases = text.match(/Sender "(participant [a-f0-9]{12})" in group chat "(group [a-f0-9]{12})"/)
     assert.ok(aliases, text)
     metadata.push(aliases.slice(1))
+    s.emitEvent('a', 'turn/end', { turn: index + 1, reason: { kind: 'completed' } })
   }
   assert.notEqual(metadata[0][0], metadata[1][0])
   assert.equal(metadata[0][1], metadata[1][1])
@@ -882,6 +887,7 @@ test('the sent store is bounded across chats so the runtime file cannot grow wit
     for (let at = 0; at < 20; at += 1) {
       s.emitEvent('a', 'assistant/message', { message: { content: [{ type: 'text', text: `Report ${chat}-${at} ${'x'.repeat(9_000)}` }] } })
     }
+    s.emitEvent('a', 'turn/end', { turn: chat + 1, reason: { kind: 'completed' } })
   }
   await s.flush()
   const runtimePath = join(s.home, 'im', `${conn.id}.json`)
@@ -1832,7 +1838,7 @@ test('pending legacy code cards receive the new reply instructions once with the
 })
 
 test('only reserved card commands answer forms and all malformed or unknown commands stay out of ordinary chat', async (t) => {
-  const s = await start()
+  const s = await start({ completePrompts: true })
   const isRejection = job => job.chat.key === 'g2' && /Invalid|no longer answerable/.test(job.text)
   t.after(s.stop)
   const { one } = await pairedConn(s)
@@ -1884,7 +1890,7 @@ test('only reserved card commands answer forms and all malformed or unknown comm
 
 test('expired form codes stay private after pruning, rebinding and restart', async (t) => {
   for (const restart of [false, true]) await t.test(restart ? 'restart' : 'live', async (t) => {
-    let s = await start()
+    let s = await start({ completePrompts: true })
     t.after(() => s.stop())
     const { one } = await pairedConn(s)
     one.chats.g1 = { kind: 'group', target: { botId: 'a' }, at: 1 }
@@ -1906,7 +1912,7 @@ test('expired form codes stay private after pruning, rebinding and restart', asy
     assert.ok(!data.viewCodes.g1.includes(Number(code.slice(1))), 'the old code has also fallen out of its receiving chat history')
     data.viewCodeSeq += 1000
     writeFileSync(path, JSON.stringify(data))
-    s = await start({ home: s.home })
+    s = await start({ home: s.home, completePrompts: true })
     await s.rt.imEndpoint('im-retry', { id: one.id })
     await s.rt.save()
     const pruned = await waitFor(() => {
@@ -1922,7 +1928,7 @@ test('expired form codes stay private after pruning, rebinding and restart', asy
     await s.rt.imEndpoint('im-chat', { id: one.id, chatKey: 'g1', target: { botId: 'b' } })
     if (restart) {
       await s.close()
-      s = await start({ home: s.home })
+      s = await start({ home: s.home, completePrompts: true })
       await s.rt.imEndpoint('im-retry', { id: one.id })
     }
     const refused = async () => {
@@ -1959,7 +1965,7 @@ test('expired form codes stay private after pruning, rebinding and restart', asy
 })
 
 test('legacy bare replies stay private after delivery pruning, rebind and restart without moving the cutoff', async (t) => {
-  let s = await start()
+  let s = await start({ completePrompts: true })
   t.after(() => s.stop())
   const { one } = await pairedConn(s)
   one.chats.g1 = { kind: 'group', target: { botId: 'a' }, at: 1 }
@@ -1978,7 +1984,7 @@ test('legacy bare replies stay private after delivery pruning, rebind and restar
   legacy.cards = {}
   legacy.viewCodeSeq += 1000
   writeFileSync(path, JSON.stringify(legacy))
-  s = await start({ home: s.home })
+  s = await start({ home: s.home, completePrompts: true })
   await s.rt.imEndpoint('im-retry', { id: one.id })
   assert.equal(JSON.parse(readFileSync(path, 'utf8')).legacyViewCodeCutoff, legacy.viewCodeSeq, 'the cutoff is durable on first load, before new allocation')
   assert.deepEqual(JSON.parse(readFileSync(path, 'utf8')).cards, {})
@@ -2004,7 +2010,7 @@ test('legacy bare replies stay private after delivery pruning, rebind and restar
   for (const restart of [false, true]) {
     if (restart) {
       await s.close()
-      s = await start({ home: s.home })
+      s = await start({ home: s.home, completePrompts: true })
       await s.rt.imEndpoint('im-retry', { id: one.id })
     }
     assert.equal(JSON.parse(readFileSync(path, 'utf8')).legacyViewCodeCutoff, legacy.viewCodeSeq)
@@ -2022,7 +2028,7 @@ test('legacy bare replies stay private after delivery pruning, rebind and restar
 })
 
 test('fresh connections keep a durable zero cutoff after allocation and restart', async (t) => {
-  let s = await start()
+  let s = await start({ completePrompts: true })
   t.after(() => s.stop())
   const { one } = await pairedConn(s)
   const path = join(s.home, 'im', `${one.id}.json`)
@@ -2035,7 +2041,7 @@ test('fresh connections keep a durable zero cutoff after allocation and restart'
   for (const restart of [false, true]) {
     if (restart) {
       await s.close()
-      s = await start({ home: s.home })
+      s = await start({ home: s.home, completePrompts: true })
       await s.rt.imEndpoint('im-retry', { id: one.id })
     }
     assert.equal(JSON.parse(readFileSync(path, 'utf8')).legacyViewCodeCutoff, 0)
@@ -3764,14 +3770,15 @@ test('mixed IM chats cannot reclaim the same turn, and the next turn starts clea
   s.rt.state.im.connections[conn.id].paired.push({ id: 'u2', name: 'U2', at: 1 })
   await dm(s, 'u1', 'first')
   s.imTurn('a')
-  await dm(s, 'u2', 'second')
+  await dm(s, 'u2', '/steer second')
   s.emitEvent('a', 'user/message', { source: { kind: 'user', rpcId: s.prompts.at(-1).requestId } })
-  await dm(s, 'u1', 'third')
+  await dm(s, 'u1', '/steer third')
   s.emitEvent('a', 'user/message', { source: { kind: 'user', rpcId: s.prompts.at(-1).requestId } })
   s.fake.sent.length = 0
   s.emitEvent('a', 'assistant/message', { message: { content: [{ type: 'text', text: 'mixed' }] } })
   await s.flush()
   assert.equal(s.fake.sent.length, 0)
+  s.emitEvent('a', 'turn/end', { turn: 1, reason: { kind: 'completed' } })
   await dm(s, 'u1', 'fresh')
   s.imTurn('a')
   s.emitEvent('a', 'assistant/message', { message: { content: [{ type: 'text', text: 'clean' }] } })
@@ -4256,7 +4263,7 @@ test('reply origin: overflow switch keeps IM origin, mixed turns stay isolated, 
   await preStep(part3, [{ content: [{ type: 'text', text: 'late mixed task' }], source: { kind: 'user', rpcId: req3 } }], 1)
   emitEvent(part3, 'user/message', { source: { kind: 'user', rpcId: req3 }, content: [{ type: 'text', text: 'late mixed task' }] })
   await fireRequestError(part3, 'CONTEXT_WINDOW_EXCEEDED')
-  await fake.handlers.onMessage({ chat: { key: 'dm-u2', kind: 'direct', title: 'U2' }, sender: { id: 'u2', name: 'U2' }, text: 'conflicting task' })
+  await fake.handlers.onMessage({ chat: { key: 'dm-u2', kind: 'direct', title: 'U2' }, sender: { id: 'u2', name: 'U2' }, text: '/steer conflicting task' })
   emitEvent(part3, 'user/message', { source: { kind: 'user', rpcId: prompts.at(-1).requestId }, content: [{ type: 'text', text: 'conflicting task' }] })
   emitEvent(part3, 'turn/end', { turn: 2, reason: { kind: 'error' } })
   releaseIdle()
@@ -6416,6 +6423,17 @@ test('drainRoomInbox classifies drained user messages through the IM origin stat
   const room = s.rt.roomOf('r1')
   const roomSid = s.rt.sessionOfRoom(room)
   const roomAgent = s.agentOf(roomSid)
+  // DSH page() can include live events. Provide the independent persisted
+  // snapshot the member ledger requires before acknowledging a drained row.
+  const persisted = new Map()
+  const getService = s.ctx.get
+  s.ctx.sessions.flush = async session => {
+    persisted.set(session.id, session.snapshotEvents?.() ?? [])
+    return true
+  }
+  s.ctx.get = name => name === 'sessionPersistence' ? {
+    open: async id => ({ read: async () => ({ events: persisted.get(id) ?? [] }) }),
+  } : getService(name)
   const makeInbox = () => ({
     nextStep: [],
     nextTurn: [],
@@ -6488,6 +6506,7 @@ test('drainRoomInbox classifies drained user messages through the IM origin stat
   assert.equal(s.rt.captureImOrigin(roomSid), undefined, 'cross-chat g2 drained by drainRoomInbox must drop g1 origin')
   assert.equal(s.fake.sent.some(entry => entry.text.includes('Writer follow-up reply') || entry.text.includes('Reply after drained message')), false, 'replies after g2 mixed in must never leak to g1')
 
+  s.emitEvent(roomSid, 'turn/end', { turn: 1, reason: { kind: 'completed' } })
   // 2) Active IM round from g1 + unknown IM rpcId drained via drainRoomInbox -> drops g1 origin, nothing leaks!
   s.rt.clearImOrigin(roomSid)
   await gm(s, 'u1', 'clean g1 round')
@@ -6504,6 +6523,7 @@ test('drainRoomInbox classifies drained user messages through the IM origin stat
   assert.equal(s.rt.captureImOrigin(roomSid), undefined, 'unknown IM rpcId drained by drainRoomInbox must drop g1 origin')
   assert.equal(s.fake.sent.some(entry => entry.text.includes('Writer follow-up reply')), false)
 
+  s.emitEvent(roomSid, 'turn/end', { turn: 2, reason: { kind: 'completed' } })
   // 3) Active unclaimed Web round + legitimate IM message from g1 drained via drainRoomInbox -> claims g1 and delivers replies to g1!
   s.rt.clearImOrigin(roomSid)
   s.emitEvent(roomSid, 'turn/start', { turn: 3 })
@@ -6520,6 +6540,7 @@ test('drainRoomInbox classifies drained user messages through the IM origin stat
   assert.equal(s.rt.captureImOrigin(roomSid)?.chatKey, 'g1', 'legitimate IM message drained by drainRoomInbox must claim g1 origin')
   assert.ok(s.fake.sent.some(entry => entry.chat.key === 'g1' && entry.text.includes('Writer follow-up reply')), 'replies after g1 joins via drainRoomInbox must reach g1')
 
+  s.emitEvent(roomSid, 'turn/end', { turn: 3, reason: { kind: 'completed' } })
   // 4) Pending IM roomReport + Web user message drained via drainRoomInbox -> taints roomReport!
   s.rt.openRoomReportCall(room, {
     id: 'rep-im-1',
@@ -6529,6 +6550,7 @@ test('drainRoomInbox classifies drained user messages through the IM origin stat
     fromSeq: 1,
     imOrigin: { connId: one.id, chatKey: 'dm-u1', senderId: 'u1', binding: 'bot:a' },
   })
+  s.emitEvent(roomSid, 'turn/start', { turn: 4 })
   await runDrainedRound(
     { source: { kind: 'user' }, content: [{ type: 'text', text: 'round with report' }] },
     async () => {

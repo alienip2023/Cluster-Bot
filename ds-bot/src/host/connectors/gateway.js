@@ -202,7 +202,7 @@ const validMaxToolsListBytes = (value) => (
     : DEFAULT_MAX_TOOLS_LIST_BYTES
 )
 
-export function createGateway({ credential, readOnly, onUnauthorized, sessionRecovery, reinitTimeoutMs = 30_000, maxToolsListBytes = DEFAULT_MAX_TOOLS_LIST_BYTES, log = () => {} }) {
+export function createGateway({ credential, readOnly, onUnauthorized, sessionRecovery, guardToolReplay = false, reinitTimeoutMs = 30_000, maxToolsListBytes = DEFAULT_MAX_TOOLS_LIST_BYTES, log = () => {} }) {
   maxToolsListBytes = validMaxToolsListBytes(maxToolsListBytes)
   const nonce = randomBytes(24).toString('base64url')
   let server = null
@@ -449,6 +449,15 @@ export function createGateway({ credential, readOnly, onUnauthorized, sessionRec
       }
       return heads
     }
+    // The 0.3 MCP client retries an HTTP 404 after reconnecting. A tools/call
+    // might already have taken effect, so fail that call at the RPC layer.
+    const noReplay = guardToolReplay && matchesSession && rpc?.method === 'tools/call'
+    const expiredCall = () => {
+      res.writeHead(200, { 'content-type': 'application/json' })
+      res.end(JSON.stringify({ jsonrpc: '2.0', id: rpc.id ?? null, error: {
+        code: -32001, message: 'Connector session expired. The tool call was not replayed.',
+      } }))
+    }
     const send = async (target) => {
       // DELETE immediately marks the session closing, aborts any in-flight re-handshake,
       // and detaches local state so concurrent POSTs cannot start a new re-handshake
@@ -471,6 +480,7 @@ export function createGateway({ credential, readOnly, onUnauthorized, sessionRec
             else res.once('finish', () => recover(() => sessions.get(id) === session))
           }
           if (!abort.signal.aborted && !res.headersSent) {
+            if (noReplay) return expiredCall()
             res.writeHead(404, { 'content-type': 'application/json' })
             res.end(JSON.stringify({ error: 'connector session expired' }))
           }
@@ -489,6 +499,10 @@ export function createGateway({ credential, readOnly, onUnauthorized, sessionRec
           // Deliver the failed call's response before asking the engine to dispose the client.
           res.once('finish', () => recover(() => sessions.get(id) === session))
         }
+      }
+      if (noReplay && upstream.statusCode === 404) {
+        upstream.resume()
+        return expiredCall()
       }
       return upstream
     }

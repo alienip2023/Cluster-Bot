@@ -1,3 +1,4 @@
+import { joinedLateOf } from './services.js'
 // Step 2: a sidebar or bot-to-bot message to a joined shadow runs in that
 // remote Bot's existing session. It does not pick a node, does not start an
 // agent task, and does not run a model on this Mac.
@@ -361,8 +362,7 @@ function armAnswerAfterLinkLoss(rt, { registry, nodeId, xid, fromId, toId, work,
   registry.on('botTurnResult', onResult)
   timer = setTimeout(end, windowMs)
   timer.unref?.()
-  if (!rt.joinedLate) rt.joinedLate = new Set()
-  rt.joinedLate.add(end)
+  joinedLateOf(rt).add(end)
 }
 
 export async function handleJoinedTurn(rt, msg = {}) {

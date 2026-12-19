@@ -340,6 +340,14 @@ export function install(rt) {
       onCancel: spec.onCancel,
     }
     const slot = slotOf(owner.botId)
+    // A foreground handoff has moved the old Session into a background task.
+    // That task now owns its own turn/end; it must not block the new Main.
+    const prior = slot.entry
+    if (prior && prior.threadId === mainThreadId(owner.botId) && prior.sessionId !== owner.sessionId
+      && owner.sessionId === rt.chatOf?.(owner.botId)
+      && rt.botOf?.(owner.botId)?.tasks?.some(task => task.origin === 'fg-handoff' && task.sessionId === prior.sessionId)) {
+      release(prior)
+    }
     if (restored === undefined && spec.kind === 'send') {
       const matches = item => item?.kind !== 'dispatch' && item?.requestId === entry.requestId && item.threadId === entry.threadId && item.botId === entry.botId
       let existing = slot.queue.find(matches) ?? (matches(slot.entry) ? slot.entry : undefined)

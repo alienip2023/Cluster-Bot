@@ -1,15 +1,16 @@
-// A message noted in inflight.json is done with once it landed: a node has it (dispatch
+// A message noted in the SQLite receipt journal is done with once it landed: a node has it (dispatch
 // succeeded), or a Session recorded it. Messages that did not reach anyone stay noted, so the
 // next start sends them again. (REPORT-queued-notes-not-cleared-2026-11-22)
 import assert from 'node:assert/strict'
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import './harness-resolve.mjs'
 import { fakeContext } from './fake-ctx.js'
 
-const { install } = await import('../src/host/resume.js')
+import { install as installDelivery } from '../src/host/delivery.js'
+import { install as installJournal } from '../src/host/coordination.js'
 
 const NODE_BOT = { id: 'joined:n1:rb1', origin: 'joined', type: 'remote-worker', worker: { nodeId: 'n1', remoteBotId: 'rb1', home: 'remote' } }
 const LOCAL_BOT = { id: 'local', type: 'bot' }
@@ -19,19 +20,28 @@ function start(t, deliver) {
   t.after(() => rmSync(home, { recursive: true, force: true, maxRetries: 5, retryDelay: 20 }))
   const ctx = fakeContext()
   const rt = {
-    ctx, home,
-    load: async () => {},
+    ctx, home, state: { works: {} }, ledger: { importer() {} },
     readOnly: () => undefined,
     botOf: id => [NODE_BOT, LOCAL_BOT].find(bot => bot.id === id),
-    chatOf: id => `chat-${id}`, isBotSession: () => false, selfOf: () => undefined,
-    resolveAgent: async () => ({ inbox: { nextStep: [], nextTurn: [] } }),
-    deliver,
-    warn: () => {}, noteFailure: () => {},
+    chatOf: id => `chat-${id}`,
+    handleJoinedTurn: deliver,
   }
-  install(rt)
-  const queuedNow = async () => { await ctx.dispose(); return JSON.parse(readFileSync(join(home, 'inflight.json'), 'utf8')).queued }
-  // fakeContext.emit skips two-argument listeners, so the Session event is fed to them directly.
-  const event = (session, data) => { for (const listener of ctx.listeners.get('session/event') ?? []) listener(session, data) }
+  installJournal(rt)
+  installDelivery(rt)
+  const events = []
+  rt.readSessionEvidence = async () => ({ status: 'ok', persisted: true, events })
+  const event = (session, data) => {
+    assert.equal(session.id, 'chat-local')
+    events.push(data)
+  }
+  const queuedNow = async () => {
+    await rt.coordination.reconcileReceipts()
+    await ctx.dispose()
+    // Read the durable state through a new connection.
+    const next = { ctx: fakeContext(), home, readOnly: () => 'reader' }
+    installJournal(next)
+    try { return next.coordination.loadInitialState().queued } finally { await next.ctx.dispose() }
+  }
   return { rt, ctx, event, queuedNow }
 }
 
@@ -56,7 +66,7 @@ test('a delivery that throws stays noted', async (t) => {
 
 test('a local message is cleared when the Bot takes it up, not when it is only shown', async (t) => {
   const h = start(t, async args => args.exchangeId)
-  await h.rt.deliver({ toId: LOCAL_BOT.id, role: 'reply', text: 'answer', exchangeId: 'x4' })
+  assert.ok(h.rt.coordination.upsertDelivery('chat-local', { toId: LOCAL_BOT.id, role: 'reply', text: 'answer', exchangeId: 'x4' }) > 0)
   // delivery.js first writes the text the user is shown (kind 'user'); the turn is still owed.
   h.event({ id: 'chat-local' }, { type: 'user/message', data: { source: { kind: 'user', exchangeId: 'x4' } } })
   // Then the empty wake the agent takes up, which keeps kind 'bot'.
@@ -66,14 +76,14 @@ test('a local message is cleared when the Bot takes it up, not when it is only s
 
 test('a shown-only message keeps its note: a restart before the wake is taken still owes the turn', async (t) => {
   const h = start(t, async args => args.exchangeId)
-  await h.rt.deliver({ toId: LOCAL_BOT.id, role: 'reply', text: 'answer', exchangeId: 'x5' })
+  assert.ok(h.rt.coordination.upsertDelivery('chat-local', { toId: LOCAL_BOT.id, role: 'reply', text: 'answer', exchangeId: 'x5' }) > 0)
   h.event({ id: 'chat-local' }, { type: 'user/message', data: { source: { kind: 'user', exchangeId: 'x5' } } })
   assert.deepEqual((await h.queuedNow())['chat-local'].map(item => item.args.exchangeId), ['x5'])
 })
 
 test('a message the user typed (no exchangeId) clears nothing', async (t) => {
   const h = start(t, async args => args.exchangeId)
-  await h.rt.deliver({ toId: LOCAL_BOT.id, role: 'reply', text: 'answer', exchangeId: 'x6' })
+  assert.ok(h.rt.coordination.upsertDelivery('chat-local', { toId: LOCAL_BOT.id, role: 'reply', text: 'answer', exchangeId: 'x6' }) > 0)
   h.event({ id: 'chat-local' }, { type: 'user/message', data: { source: { kind: 'user' } } })
   assert.deepEqual((await h.queuedNow())['chat-local'].map(item => item.args.exchangeId), ['x6'])
 })

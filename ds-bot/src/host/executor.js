@@ -1,3 +1,4 @@
+import { joinedLateOf, joinedPromptTasksOf } from './services.js'
 // executor.js — dispatch a text message to a bot (remote joined or local).
 //
 // send({ botId, text, rt, tracker?, timeoutMs? })
@@ -295,7 +296,7 @@ const lateWindowOf = rt => (Number.isFinite(rt.joinedLateWindowMs) ? Math.max(1,
 
 // Keep the completion of a page message observed even when its caller no longer awaits it.
 function observe(rt, done, label, botId) {
-  if (!rt.joinedPromptTasks) rt.joinedPromptTasks = new Set()
+  joinedPromptTasksOf(rt)
   const task = done
     .catch(error => { rt.warn?.('ds-bot: %s for joined Bot %s failed: %s', label, botId, error?.message ?? error) })
     .finally(() => { rt.joinedPromptTasks.delete(task) })
@@ -338,9 +339,8 @@ export function startPageTurn({ rt, bot, text, requestId, exchangeId, tracker, t
     release()
     return true
   }
-  if (!rt.joinedLate) rt.joinedLate = new Set()
   const dispose = () => claim.abort()
-  rt.joinedLate.add(dispose)
+  joinedLateOf(rt).add(dispose)
   const groups = () => rt.groupSessionsOf?.(bot.id) ?? []
   const sent = prepared.send()
   const done = (async () => {
@@ -420,9 +420,8 @@ export function startSideTurn({ rt, bot, text, requestId, tracker, timeoutMs, mo
     release()
     return true
   }
-  if (!rt.joinedLate) rt.joinedLate = new Set()
   const dispose = () => record.abort()
-  rt.joinedLate.add(dispose)
+  joinedLateOf(rt).add(dispose)
   const sent = prepared.send()
   const done = (async () => {
     try {

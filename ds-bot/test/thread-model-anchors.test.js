@@ -35,6 +35,6 @@ test('T1 MAX_THREADS_PER_BOT is documented as implemented at its verified anchor
     return readFileSync(`${root}${file}`, 'utf8').split('\n').slice(Number(range[2]) - 1, Number(range[3])).join('\n')
   }
   assert.match(cited('src/host/roster.js'), /rows\.length >= MAX_THREADS_PER_BOT[^]*bot\/refused/)
-  assert.match(cited('src/host/channel.js'), /case 'thread-create'[^]*rt\.createThread/)
+  assert.match(cited('src/host/channel.js'), /'thread-create': \{ handler:[^]*rt\.createThread/)
   assert.match(cited('test/thread-t2-api.test.js'), /refuses the eleventh thread[^]*bot\/refused/)
 })

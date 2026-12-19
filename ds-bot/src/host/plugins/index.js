@@ -2539,7 +2539,7 @@ function oversizedConsentMessage(hashError) {
         id: desc.id,
         name: desc.name,
         description: desc.description,
-        author: desc.author ?? 'DS Bot',
+        author: desc.author ?? 'Cluster-Bot',
         version: desc.version ?? null,
         category: desc.category,
         slot,

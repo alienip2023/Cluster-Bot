@@ -37,3 +37,9 @@ Windows、Node 24 下，512 个本地 Bot 对 512 个远端目录条目的过滤
 ## Patch follow-up
 
 `ds-v4.14.1` (package `4.14.1`) removes the API-chat exclusion for a narrowly scoped foreground interjection. Existing checks for an active user turn, foreground address, non-group, non-IM, and request role remain. A focused regression test verifies that the active API user turn receives the next-step steer, while a background turn remains queued. This only closes the API delivery delay observed in round 2; it does not establish native Desktop GUI timing or production multi-node behavior.
+
+## ds-v4.14.3
+
+- 连接器按当前会话和工具授权过滤；审批校验请求来源。记忆后端按 Bot 和宿主选择，保留旧身份的私有归档。
+- 中断重投、孤儿任务恢复和跨节点回执按会话及来源核对。启动查询避免重复载入已结束的任务；设置页复用有效模型信息。
+- UI 展示 Cluster-Bot，延续旧插件 ID、协议、配置与目录。配合 AI Cluster 的 VPS 模式请使用 WSS 中继，不要将 DSH 管理面板暴露到公网。

@@ -20,7 +20,7 @@ import * as toolJobs from '@deepseek-ai/dsh-tool-jobs'
 import { defineTool } from '@deepseek-ai/dsh-tools'
 import { createRuntime } from '../index.js'
 import { decompressZstdFrames } from '../bin/repair-session.mjs'
-import { HANDOFF_ACK, REPLY_KIND, SOURCE_KIND } from '../src/host/constants.js'
+import { AUTO_SWITCH_RESUME_LIMIT, HANDOFF_ACK, REPLY_KIND, SOURCE_KIND } from '../src/host/constants.js'
 import { FORWARDED_UNKNOWN_SOURCE_KIND } from '../src/host/context-messages.js'
 import { isReplacementToolResult } from '../src/host/context-pack.js'
 import { LocalAgentAdapter } from '../src/host/local-agents/adapter.js'
@@ -1753,7 +1753,7 @@ test('joinSwitch-promoted mid-turn job restores PAUSE_NOTE and routing metadata 
   failCreate(new Error('disk full'))
   await switchPromise
   assert.equal(await waitFor(() => forwarded.length > 0), true, 'failed promoted switch must forward PAUSE_NOTE back to session')
-  const pause = forwarded.find(m => (m.content?.[0]?.text ?? '').includes('DS Bot paused your turn for a context check'))
+  const pause = forwarded.find(m => (m.content?.[0]?.text ?? '').includes('Cluster-Bot paused your turn for a context check'))
   assert.ok(pause, 'PAUSE_NOTE must be forwarded for joinSwitch-promoted job')
   assert.equal(pause.source?.exchangeId, 'ex-join-fail')
   assert.deepEqual(pause.source?.joined, ['ex-joined-1'])
@@ -1884,6 +1884,12 @@ test('real DSH runtime: idle compactNow overflow wraps cause in ManualCompaction
   assert.equal(calls.filter(c => c.kind === 'note').length, 0, 'overflow switch must NOT invoke redundant writeNote LLM call')
   assert.equal(calls.filter(c => c.kind === 'turn').length, 1, 'moving an idle conversation must not replay its completed user turn')
   assert.ok(agent2, 'the fresh part must accept the next user message')
+  assert.equal(rt.chatOf('m1'), part2, 'the synthetic handoff ACK must not trigger a second move')
+  assert.equal(calls.filter(c => c.kind === 'steward').length, 1)
+  const chat = await rt.chatPage('m1')
+  assert.equal(chat.sessionId, part2)
+  assert.equal(chat.items.filter(item => item.text === 'Initial answer.' && item.sessionId === part1).length, 1)
+  assert.equal(chat.cursor, null)
   await runTurn('Continue with a new question.', agent2)
   const modelSessionIds = calls.filter(c => c.kind === 'turn').map(c => c.sessionId)
   assert.equal(modelSessionIds.length, 2)
@@ -1899,10 +1905,13 @@ test('real DSH runtime: consecutive idle overflow switches without user input ar
     checkRatio: 0.5,
     withPruner: false,
     onTurn: async (step) => {
-      // Every fresh part reports high usage right inside [hard, usable] so canMakeRoom stays true
-      // and learnWindowCeiling does not tighten past usable, verifying the autoSwitchChains cap stops the loop.
-      if (step === 1) return { text: 'Initial answer.', usage: { inputTokens: 27_000, outputTokens: 200 } }
-      return { text: 'Continued on fresh part.', usage: { inputTokens: 27_000, outputTokens: 200 } }
+      // Build a real chain of unfinished turns. A completed idle checkpoint
+      // must not manufacture new work just to exercise the chain limit.
+      const usage = { inputTokens: 27_000, outputTokens: 200 }
+      if (step <= AUTO_SWITCH_RESUME_LIMIT) {
+        return { toolCall: { id: `pending-${step}`, name: 'inspect_file', args: { path: 'spec.js' } }, usage }
+      }
+      return { text: 'Finished on fresh part.', usage }
     },
     onSteward: async () => ({ text: JSON.stringify({ action: 'compact', reason: 'condense' }) }),
     onCheckpoint: async () => ({ error: { code: 'CONTEXT_WINDOW_EXCEEDED', message: 'Prompt is too long for the model' } }),
@@ -1917,6 +1926,7 @@ test('real DSH runtime: consecutive idle overflow switches without user input ar
     'repeated idle overflow switches must hit AUTO_SWITCH_RESUME_LIMIT and pause instead of looping infinitely',
   )
   const settledPart = rt.chatOf('m1')
+  assert.equal(calls.filter(c => c.kind === 'turn').length, AUTO_SWITCH_RESUME_LIMIT + 1)
   await new Promise(resolve => setTimeout(resolve, 150))
   assert.equal(rt.chatOf('m1'), settledPart, 'no further parts should be created after idle overflow cap triggers')
   assert.equal(calls.filter(c => c.kind === 'note').length, 0, 'overflow switches must not invoke writeNote')

@@ -1070,11 +1070,8 @@ test('a failed chat read keeps that Bot pending while other Bots are reviewed', 
   assert.equal(runtime.requests.length, 1)
 })
 
-// #3294: a skill another Bot uses cannot be written by a non-Main Bot (capabilitySave
-// refuses it), so an update proposal for it could never be approved and blocked every
-// later learning pass. The review must keep such skills out of the update candidates,
-// re-validate permission before emitting a card, and rely on the write-time check for
-// cards issued before the skill became shared.
+// #3294: suppress unauthorized edits during review. A card issued before the skill
+// became shared can still receive explicit user approval for that revision (#4238).
 const updateReleaseChecksReply = JSON.stringify({
   action: 'update',
   name: 'release-checks',
@@ -1205,7 +1202,7 @@ test('a Main Bot can propose and approve an update to a skill other Bots use', a
   assert.deepEqual(runtime.learningState().learned.m1, ['release-checks'])
 })
 
-test('a skill shared after its update was proposed fails approval cleanly at write time', async t => {
+test('an explicit user approval updates a newly shared local skill without granting export (#4238)', async t => {
   const seed = JSON.parse(JSON.stringify(TEAM))
   seed.bots.b3 = { id: 'b3', sessionId: 'b3', name: 'Coder', role: 'Coding', model: 'deepseek/v4', instructions: '', capabilities: [], createdAt: 3 }
   seed.bots.b2.capabilities = ['release-checks']
@@ -1217,20 +1214,33 @@ test('a skill shared after its update was proposed fails approval cleanly at wri
   const proposal = Object.values(runtime.learningState().proposals ?? {})[0]
   assert.equal(proposal?.action, 'update')
 
-  // Another Bot starts using the skill after the card was issued: the write-time check
-  // in capabilitySave blocks the approval, and the card stays open without a faked outcome.
+  // Cluster-Bot distinguishes a direct Bot edit from the user's approval of this exact version.
   await runtime.call('bot-capability', { botId: 'b3', name: 'release-checks', attached: true })
-  const blocked = await runtime.call('learning-answer', { id: proposal.id, approve: true })
-  assert.equal(blocked.ok, false)
-  assert.match(JSON.stringify(blocked), /Another Bot uses release-checks, so only a Main Bot can change it/)
-  assert.ok(runtime.learningState().proposals[proposal.id])
-  assert.equal(runtime.learningState().settled[proposal.id], undefined)
-  assert.equal(runtime.teamState().capabilities.items['release-checks'].content, 'Run the original release checks.')
-
-  // Once the skill is private to the Bot again the same card approves.
-  await runtime.call('bot-capability', { botId: 'b3', name: 'release-checks', attached: false })
+  await assert.rejects(runtime.rt.capabilitySave({ ...skillItem('release-checks'), content: proposal.content }, { botId: 'b2' }), /Another Bot uses/)
   assert.equal((await runtime.call('learning-answer', { id: proposal.id, approve: true })).value?.applied, true)
+  assert.equal(runtime.learningState().proposals[proposal.id], undefined)
+  assert.equal(runtime.learningState().settled[proposal.id].outcome, 'approved')
+  assert.notEqual(runtime.teamState().capabilities.items['release-checks'].teamReusable, true)
   assert.equal(runtime.teamState().capabilities.items['release-checks'].content, 'Run the new release checks.')
+})
+
+test('approval does not overwrite a concurrent skill edit after validating the proposal', async t => {
+  const seed = seedWithSkills({ b2: ['release-checks'] }, { 'release-checks': skillItem('release-checks') })
+  const runtime = await startRuntime({ seed, replies: [updateReleaseChecksReply], learningSeed: { learned: { b2: ['release-checks'] } }, config: { learningTimes: { tickMs: 100_000 } } })
+  t.after(() => runtime.stop())
+  await finishTurn(runtime.ctx)
+  await runtime.rt.learningRun()
+  const [proposal] = Object.values(runtime.learningState().proposals)
+  const save = runtime.rt.capabilitySave
+  runtime.rt.capabilitySave = async (...args) => {
+    await save(skillItem('release-checks', { content: 'Concurrent edit' }), { ui: true })
+    return save(...args)
+  }
+  const response = await runtime.call('learning-answer', { id: proposal.id, approve: true })
+  assert.equal(response.ok, false)
+  assert.match(JSON.stringify(response), /changed since this was proposed/)
+  assert.equal(runtime.teamState().capabilities.items['release-checks'].content, 'Concurrent edit')
+  assert.ok(runtime.learningState().proposals[proposal.id])
 })
 
 test('an update proposal by a Main Bot fails cleanly when the Bot loses its Main role', async t => {

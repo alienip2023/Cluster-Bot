@@ -1,7 +1,11 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { LocalAgentAdapter } from '../src/host/local-agents/adapter.js'
-import { resumeTurn } from '../src/host/resume.js'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { install } from '../src/host/coordination.js'
+import { fakeContext } from './fake-ctx.js'
 
 const provider = 'local-claude-code'
 const message = (id, text, role = 'user', source = { kind: 'user' }) => ({
@@ -64,7 +68,7 @@ function fixture(record, { death, reportedId = 'B' } = {}) {
   }
 }
 
-const background = /Read-only conversation background[\s\S]*old action[\s\S]*old result[\s\S]*End of background[\s\S]*new action/
+const background = /conversation so far[\s\S]*old action[\s\S]*old result[\s\S]*new action[\s\S]*\[Current input\][\s\S]*reference only. Do not rerun completed work/
 const prior = [message('m0', 'old action'), message('m1', 'old result', 'assistant')]
 const next = message('m2', 'new action')
 
@@ -94,7 +98,7 @@ test('handed-rebuild-never-resubmits-accepted-turn', async () => {
   const why = 'handed-rebuild-never-resubmits-accepted-turn: rebuild must not resubmit accepted or unknown turn'
   for (const death of ['before', 'after']) {
     const f = fixture({ ...recordAt('m1', 'B'), handedCliSessionId: undefined }, { death })
-    await assert.rejects(f.run([...prior, next]), /outcome of the previous action is unknown/)
+    await assert.rejects(f.run([...prior, next]), /resume outcome is unknown/)
     assert.equal(f.live().resumeClass, death === 'before' ? 'unknown' : 'after-accept')
     assert.equal(f.submitted.length, death === 'before' ? 0 : 1)
     const restarted = fixture(f.saved())
@@ -120,26 +124,36 @@ test('peer-text-never-deferred', async () => {
   assert.deepEqual(answers, [{ text: 'user answer' }])
 })
 
-test('resume-turn-at-most-once', async () => {
-  const why = 'resume-turn-at-most-once: resume must run at most once per turn'
-  const deliveries = []
+test('resume-turn-at-most-once', async t => {
+  const home = mkdtempSync(join(tmpdir(), 'cluster-once-'))
+  const ctx = fakeContext()
+  t.after(async () => {
+    await ctx.dispose()
+    rmSync(home, { recursive: true, force: true })
+  })
   const rt = {
-    botOf: id => ({ id }),
-    selfOf: () => 'bot',
-    isBotSession: () => true,
-    deliver: async args => { deliveries.push(args) },
+    home, ctx, state: { bots: { bot: { id: 'bot' } } }, hasLoaded: () => true,
+    botOf: id => ({ id }), chatOf: () => 's1', readOnly: () => undefined,
   }
+  install(rt)
+  rt.readSessionEvidence = async () => ({
+    status: 'ok', persisted: true, events: [{ type: 'turn/start', data: { turn: 1 } }],
+  })
+  const journal = rt.coordination
   const record = {
-    botId: 'bot',
-    trigger: { role: 'request', senderSessionId: 'peer', exchangeId: 'original', text: 'original action' },
-    attempted: true,
-    rejected: true,
-    promptSubmitted: false,
-    producedOutput: false,
+    botId: 'bot', turn: 1, since: 1, attempted: true, rejected: true,
+    promptSubmitted: false, producedOutput: false, text: 'original action',
   }
-  const outcomes = await Promise.all([resumeTurn(rt, 's1', record), resumeTurn(rt, 's1', record)])
-  assert.equal(deliveries.length, 1, why)
+  const deliveries = []
+  const recover = async (_, args) => { deliveries.push(args); return true }
+  // Peer actions belong to the scheduler, not the direct prompt retry path.
+  journal.upsertTurn('s1', { ...record, trigger: { role: 'request', exchangeId: 'original', senderSessionId: 'peer' } })
+  await journal.reconcileReceipts(recover)
+  assert.equal(deliveries.length, 0)
+  journal.upsertTurn('s1', record)
+  await Promise.all([journal.reconcileReceipts(recover), journal.reconcileReceipts(recover)])
+  assert.equal(deliveries.length, 1)
   assert.ok(deliveries[0].resumed)
-  assert.doesNotMatch(deliveries[0].text, /original action/)
-  assert.deepEqual(outcomes, ['before-accept', 'unknown'])
+  assert.doesNotMatch(JSON.stringify(deliveries[0]), /original action/)
+  assert.equal(journal.loadInitialState().turns.s1, undefined)
 })

@@ -572,7 +572,7 @@ test('D8: versionSupportsFork, Codex thread/fork RPC + unsupported cache, and Cl
   codex.peer = {
     async request(method, params) {
       calls.push({ method, params })
-      if (method === 'thread/fork') return { thread: { id: 'thr-forked-99' } }
+      if (method === 'thread/fork') return { thread: { id: 'thr-forked-99' }, sandbox: { type: 'workspaceWrite' } }
       throw new Error(`unexpected ${method}`)
     },
   }

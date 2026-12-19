@@ -6,8 +6,10 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { Context } from '@deepseek-ai/cordis'
+import { createScope } from '@deepseek-ai/dsh-scope'
+import { defineTool } from '@deepseek-ai/dsh-tools'
 import { createRuntime } from '../index.js'
-import { computeNextOccurrence, interpretCheckResult, normalizeWhen, SCRIPT_SCHEDULES_FILE } from '../src/host/script-schedules.js'
+import { createScriptSchedules, computeNextOccurrence, interpretCheckResult, normalizeWhen, SCRIPT_SCHEDULES_FILE } from '../src/host/script-schedules.js'
 import { busyRename } from './busy-rename.js'
 import { fakeContext } from './fake-ctx.js'
 
@@ -37,7 +39,7 @@ const TEAM = {
   questions: {},
 }
 
-async function createRealPtcRuntime(t) {
+async function createRealPtcRuntime(t, options = {}, host = new Context()) {
   const [
     { PtcRuntime },
     { mountAgentLoopTestDependencies },
@@ -55,13 +57,12 @@ async function createRealPtcRuntime(t) {
     import('@deepseek-ai/dsh-sandbox-policy'),
     import('@deepseek-ai/dsh-ptc-runtime-node'),
   ])
-  const host = new Context()
   await mountAgentLoopTestDependencies(host)
   await host.plugin(FsLocal)
   await host.plugin(SubprocessLocal)
   await host.plugin(SandboxLocal)
   await host.plugin(SandboxPolicy, { defaultMode: 'workspace-write' })
-  await host.plugin(NodePtcRuntime, { executionMode: 'per-call', timeoutMs: 30000 })
+  await host.plugin(NodePtcRuntime, { executionMode: 'per-call', timeoutMs: 30000, ...options })
   const runtime = host.get('ptcRuntime')
   assert.ok(runtime instanceof PtcRuntime, 'expected real @deepseek-ai/dsh-ptc-runtime-node instance')
   t.after(async () => { await host.fiber.dispose() })
@@ -195,6 +196,52 @@ test('interpretCheckResult maps empty/false to 0-token noop and strings/objects 
   })
 })
 
+test('scheduled checks dispatch through the DSH 0.3 tool registry with the target agent', async t => {
+  const host = new Context()
+  await createRealPtcRuntime(t, {}, host)
+  const home = mkdtempSync(join(tmpdir(), 'dsb-script-registry-'))
+  t.after(() => rmSync(home, { recursive: true, force: true }))
+  const agent = { id: 'm1', session: { id: 'm1', header: { cwd: home }, snapshotEvents: () => [] } }
+  const scope = createScope(host, agent)
+  agent.ctx = scope.ctx
+  host.tools.register(defineTool({
+    name: 'read_metric',
+    description: 'read a test value',
+    parameters: {},
+    output: { schema: { type: 'string' }, render: (_args, value) => [{ type: 'text', text: value }] },
+    execute: async (_args, exec) => {
+      assert.equal(exec.agent, agent)
+      return 'ready'
+    },
+  }))
+  const scripts = createScriptSchedules({ ctx: host, home, botOf: id => ({ id }), chatOf: id => id, resolveAgent: async () => agent })
+  try {
+    const result = await scripts.testDraft({ target: 'm1', script: 'return await tools.read_metric({})' })
+    assert.equal(result.prompt, 'ready', result.error)
+  } finally {
+    await scope.dispose()
+  }
+})
+
+for (const replScoped of [false, true]) {
+  test(`scheduled checks await completion in ${replScoped ? 'scoped' : 'plain'} REPL (#3807)`, async t => {
+    const ptcRuntime = await createRealPtcRuntime(t, { executionMode: 'persistent-in-memory', replScoped })
+    const { call, sentMessages } = setupHost(t, { ptcRuntime })
+    async function check(script) {
+      const response = await call('schedule-test', { target: 'm1', title: 'Polling', script })
+      assert.ok(response.ok, response.error?.message)
+      return response.value.result
+    }
+    const quiet = await check('return null')
+    assert.equal(quiet.outcome, 'noop', quiet.error)
+    const wake = await check('return await Promise.resolve("ready")')
+    assert.equal(wake.prompt, 'ready', wake.error)
+    const failed = await check('throw new Error("poll failed")')
+    assert.match(failed.error, /poll failed/)
+    assert.equal(sentMessages.length, 0)
+  })
+}
+
 test('real @deepseek-ai/dsh-ptc-runtime-node: 0-token noop, stateful cursor dedup, and [SCHEDULE REMINDER] wake', async (t) => {
   const ptcRuntime = await createRealPtcRuntime(t)
   let ciState = { runId: 'run-100', status: 'success', log: '' }
@@ -208,7 +255,7 @@ test('real @deepseek-ai/dsh-ptc-runtime-node: 0-token noop, stateful cursor dedu
       },
     },
   ]
-  const { home, call, sentMessages } = setupHost(t, { ptcRuntime, tools: fakeTools })
+  const { home, call, sentMessages, rt } = setupHost(t, { ptcRuntime, tools: fakeTools })
 
   const script = `
     const ci = await tools.mcp__github__latest_ci({});
@@ -280,7 +327,10 @@ test('real @deepseek-ai/dsh-ptc-runtime-node: 0-token noop, stateful cursor dedu
   const persisted = JSON.parse(readFileSync(join(home, SCRIPT_SCHEDULES_FILE), 'utf8'))
   assert.equal(persisted.tasks[0].state.lastAlertedRun, 'run-101')
 
-  // 6. Pause, resume, delete.
+  // 6. Only the local operator can pause, resume or delete this script.
+  for (const endpoint of ['schedule-pause', 'schedule-delete']) {
+    await assert.rejects(rt.scheduleEndpoint(endpoint, { id: taskId, active: false }, { remote: true }), { code: 'bot/refused' })
+  }
   const paused = await call('schedule-pause', { id: taskId, active: false })
   assert.equal(paused.ok, true)
   assert.equal(paused.value.tasks[0].status, 'paused')
@@ -874,7 +924,7 @@ test('schedule_script approval copy keeps timing, resume action, and changed pro
     const off = rt.onApproval((kind, entry) => {
       if (kind !== 'open' || card !== null) return
       card = entry
-      queueMicrotask(() => rt.answerApproval(entry.id, 'allow'))
+      queueMicrotask(() => rt.answerApproval(entry.id, 'allow', { sessionId: entry.sessionId, fingerprint: entry.fingerprint }))
     })
     try {
       const result = await run()
@@ -1097,11 +1147,16 @@ test('script-schedules mutateStore aborts Windows busy retry cleanly and removes
     id: seeded.id,
     prompt: 'Must not commit on Windows sync retry abort',
   }, { agent, signal: syncAbort.signal })
-  setTimeout(() => syncAbort.abort(), 15)
-  await assert.rejects(
-    syncEdit,
-    err => err?.code === 'bot/refused' && /cancelled/i.test(err.message),
-  )
+  // Slow fsync under load must not turn this into a pre-rename cancellation.
+  const abortOnRetry = setInterval(() => { if (syncAttempts() > 0) syncAbort.abort() }, 1)
+  try {
+    await assert.rejects(
+      syncEdit,
+      err => err?.code === 'bot/refused' && /cancelled/i.test(err.message),
+    )
+  } finally {
+    clearInterval(abortOnRetry)
+  }
   assert.equal(syncAttempts(), 1, 'aborted Windows sync retry must not re-attempt rename')
   assert.deepEqual(listTmpFiles(), [], 'aborted Windows sync retry must unlink temp file')
   const afterSyncAbort = JSON.parse(readFileSync(join(home, SCRIPT_SCHEDULES_FILE), 'utf8'))

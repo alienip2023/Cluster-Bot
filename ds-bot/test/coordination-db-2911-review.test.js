@@ -79,7 +79,7 @@ test('a refused database is left exactly as the newer DS Bot wrote it (#2911)', 
   }
 
   const after = readFileSync(dbPath)
-  assert.deepEqual([after[18], after[19]], [1, 1], 'the journal mode is still the one the newer DS Bot wrote')
+  assert.deepEqual([after[18], after[19]], [1, 1], 'the journal mode is still the one the newer Cluster-Bot wrote')
   assert.equal(after.length, before.length, 'no header rewrite')
   assert.equal(existsSync(`${dbPath}-wal`), false, 'no write-ahead log left behind')
   assert.equal(existsSync(`${dbPath}-shm`), false, 'no shared-memory file left behind')

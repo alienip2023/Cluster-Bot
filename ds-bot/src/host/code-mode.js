@@ -227,7 +227,7 @@ export class CodeModeExecutor {
     this.logDir = options.logDir ?? join(tmpdir(), 'ds-bot-script-logs')
     this.modernTools = typeof ctx.tools?.setHosts === 'function'
     if (!this.modernTools && typeof NativeToolExecutor !== 'function') {
-      throw new Error('DS Bot code-mode requires DSH 0.2.2 executor support or DSH 0.3 tool registries')
+      throw new Error('Cluster-Bot code-mode requires DSH 0.2.2 executor support or DSH 0.3 tool registries')
     }
     this.native = this.modernTools ? undefined : new NativeToolExecutor(ctx)
     this.workerPool = options.workerPool ?? new ScriptWorkerPool({ idleTtlMs: 30_000 })

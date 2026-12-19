@@ -1,3 +1,4 @@
+import { mountCardRoutes } from './services.js'
 // Retired per-Bot background task sub-sessions and live foreground handoff (#2808).
 //
 // DS Bot returns to the #783 principle: every Bot has one continuous conversation,
@@ -12,7 +13,7 @@
 // 3. Explicit `bot/unsupported` rejections for retired endpoints (`bot-move-to-background`, etc.).
 import { rmSync } from 'node:fs'
 import { join } from 'node:path'
-import { HISTORY_TIMEOUT_MS, SEND_CONFIRM_CLAIM_WAIT_MS, SOURCE_KIND, safeSendConfirmErrorCode } from './constants.js'
+import { HISTORY_TIMEOUT_MS, SEND_CONFIRM_CLAIM_WAIT_MS, SEND_CONFIRM_REMOTE_WAIT_MS, SOURCE_KIND, safeSendConfirmErrorCode } from './constants.js'
 import { threadCurrentOfPart, threadOfPart } from './threads.js'
 
 const TERMINAL_TASK_STATUSES = new Set(['done', 'completed', 'cancelled', 'failed', 'interrupted', 'stopped'])
@@ -712,10 +713,11 @@ export function install(rt) {
   // proves nothing until its step logs it (a crash in between loses it), so the
   // check waits for that step and its flush up to `claimWaitMs` in total. `trace`
   // receives why a check failed; it never carries message content.
-  const confirmSessionFlushed = async (sessionId, requestId, { claimWaitMs = SEND_CONFIRM_CLAIM_WAIT_MS, signal, trace } = {}) => {
+  const confirmSessionFlushed = async (sessionId, requestId, { claimWaitMs, signal, trace } = {}) => {
     const startedAt = Date.now()
-    const boundedWaitMs = Number.isFinite(claimWaitMs) ? Math.min(Math.max(0, claimWaitMs), MAX_TIMER_MS) : 0
-    const claimDeadline = startedAt + boundedWaitMs
+    const limit = claimWaitMs === undefined ? SEND_CONFIRM_CLAIM_WAIT_MS : claimWaitMs
+    const boundedWaitMs = Number.isFinite(limit) ? Math.min(Math.max(0, limit), MAX_TIMER_MS) : 0
+    let claimDeadline = startedAt + boundedWaitMs
     const unproven = (reason, extra) => {
       if (trace !== undefined) {
         delete trace.errorCode
@@ -827,6 +829,12 @@ export function install(rt) {
           // The step that claimed it logs it only after every pre-step hook ran:
           // compaction, or a part switch deciding to move on, can take far longer
           // than an ordinary step. Every pass draws on the same wait.
+          // IM may be held in pre-step by compaction or capability loading.
+          // Give a proven live claim the remote-send budget, without extending
+          // caller deadlines, ordinary flushes or the budget on each pass.
+          if (claimWaitMs === undefined && typeof requestId === 'string' && requestId.startsWith('im:')) {
+            claimDeadline = startedAt + SEND_CONFIRM_REMOTE_WAIT_MS
+          }
           const waitMs = claimDeadline - Date.now()
           if (waitMs > 0) await waitForClaimedAdmission(sessionId, agent, requestId, hasUserMessageNow, waitMs, signal)
           if (hasPersistedRoomLedger()) return true
@@ -1803,6 +1811,10 @@ export function install(rt) {
     return { retiredStateTasks, retiredCoordWorks }
   }
 
+  mountCardRoutes(rt, {
+    stopTask: async () => false,
+    deliverToTask: async () => { throw retiredError() },
+  })
   Object.assign(rt, {
     startTask: async () => { throw retiredError() },
     canMoveForeground: () => false,
@@ -1828,13 +1840,11 @@ export function install(rt) {
     handoffForeground: async () => { throw retiredError('Moving a live turn to a background task has been retired. Queue your message or delegate to another Bot.') },
     moveForegroundToBackground: async () => { throw retiredError('Moving a live turn to a background task has been retired. Queue your message or delegate to another Bot.') },
     spawnBotHandoffTask: async () => { throw retiredError() },
-    stopTask: async () => false,
     stopAllTasksOfBot: async () => {},
     hasRoomTasks: () => false,
     activeRoomTasks: () => [],
     stopMemberRoomTasks: async () => {},
     stopRoomTasks: async () => {},
-    deliverToTask: async () => { throw retiredError() },
     taskViewOf: () => [],
     taskById,
     taskBySession,

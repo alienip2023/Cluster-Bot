@@ -755,7 +755,12 @@ export function install(rt) {
       else await service.create(sessionId, { title, prompt, ...selector })
       return schedulesView()
     },
-    async 'schedule-delete'(body) {
+    async 'schedule-delete'(body, meta) {
+      if (isScriptTaskId(body.id)) {
+        if (meta?.remote) throw refused('Check-script tasks can only be changed on this computer.')
+        await scripts.deleteTask(body.id)
+        return schedulesView(meta)
+      }
       if (body.target?.kind === 'bot') {
         await routines.remove(body)
         return schedulesView()
@@ -774,7 +779,12 @@ export function install(rt) {
     // Pause keeps the task and its timing; resume picks the next time it comes round.
     // The edit names the version it read, so a delivery that ended a one-time task or a
     // Bot's own change in between is not overwritten; a conflict reads the task again.
-    async 'schedule-pause'(body) {
+    async 'schedule-pause'(body, meta) {
+      if (isScriptTaskId(body.id)) {
+        if (meta?.remote) throw refused('Check-script tasks can only be changed on this computer.')
+        await scripts.setPaused(body.id, body.active === true)
+        return schedulesView(meta)
+      }
       if (body.target?.kind === 'bot') {
         await routines.setActive({ id: body.id, target: body.target, active: body.active === true })
         return schedulesView()

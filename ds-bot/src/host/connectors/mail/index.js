@@ -1635,7 +1635,7 @@ export function install(rt, host) {
             status: 200,
             ok: false,
             title: lang === 'zh' ? 'Google 登录未完成' : 'Google sign-in not completed',
-            body: lang === 'zh' ? '请返回 DS Bot 重试。' : 'Go back to DS Bot and try again.',
+            body: lang === 'zh' ? '请返回 Cluster-Bot 重试。' : 'Go back to Cluster-Bot and try again.',
             lang,
             closeConnection: true,
           })
@@ -1646,7 +1646,7 @@ export function install(rt, host) {
           status: 200,
           ok: true,
           title: lang === 'zh' ? '已登录 Google' : 'Signed in',
-          body: lang === 'zh' ? '你可以关闭此标签页并返回 DS Bot。' : 'You can close this tab and return to DS Bot.',
+          body: lang === 'zh' ? '你可以关闭此标签页并返回 Cluster-Bot。' : 'You can close this tab and return to Cluster-Bot.',
           lang,
           closeConnection: true,
         })

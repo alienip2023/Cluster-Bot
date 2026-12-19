@@ -149,7 +149,7 @@ test('PERSIST-PRE-ADMISSION keeps the item on disk while the Session submission 
   }
 })
 
-test('PERSIST-ACK-WINDOW retires an accepted request on reboot without prompting again', async () => {
+for (const prepared of [true, false]) test(`PERSIST-ACK-WINDOW ${prepared ? 'retires a persisted claim' : 'retains an unverified claim'} without prompting again`, async () => {
   const { w, id } = await queuedPair()
   const [record] = itemsOf(w)
   w.ctx.sessions.flush = async () => false
@@ -165,10 +165,15 @@ test('PERSIST-ACK-WINDOW retires an accepted request on reboot without prompting
     { type: 'agent/inbox/spliced', data: { target: 'next-turn', start: 0, removedCount: 0, inserted: [receipt] } },
     { type: 'agent/inbox/spliced', data: { target: 'next-turn', start: 0, removedCount: 1, inserted: [] } },
   ]
-  const services = { sessionQuery: { async readSession(sid) { return { events: sid === id ? events : [] } } } }
-  const { next } = await restart(w, undefined, services)
+  // Legacy readSession may return an unflushed live view; only DSH's
+  // prepared observation proves the inbox claim made it to disk.
+  const sessionQuery = prepared
+    ? { async observeSession(sid) { return { source: 'prepared', events: sid === id ? events : [] } } }
+    : { async readSession(sid) { return { events: sid === id ? events : [] } } }
+  const { next } = await restart(w, undefined, { sessionQuery })
   assert.deepEqual(texts(next), [])
-  assert.deepEqual(itemsOf(next), [])
+  assert.deepEqual(itemsOf(next), prepared ? [] : [record])
+  await next.ctx.dispose()
 })
 
 test('PERSIST-RESTART waits for the active Session and sends the persisted text once', async () => {

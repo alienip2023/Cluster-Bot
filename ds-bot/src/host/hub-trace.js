@@ -1,3 +1,4 @@
+import { joinedLateOf } from './services.js'
 // hub-trace.js — the HUB side of bot/trace: a node Bot's thinking and tool steps, written into the Bot's mirror
 // Session in the events a local turn writes, so its page shows the "思考过程" row and the tool steps like a local
 // Bot's page does (the page renders Session events; it cannot tell where they came from).
@@ -194,8 +195,7 @@ export function openTraceSink(rt, { bot, exchangeId, nodeId, binding }) {
     registry.off?.('botTrace', onTrace)
     rt.joinedLate?.delete(dispose)
   }
-  if (!rt.joinedLate) rt.joinedLate = new Set()
-  rt.joinedLate.add(dispose)   // the plugin unloading drops the listener
+  joinedLateOf(rt).add(dispose)   // the plugin unloading drops the listener
 
   Object.assign(sink, {
     /** Start writing into the open turn. Steps that came earlier are written now, in order. */

@@ -874,7 +874,7 @@ export const STORAGE_MANIFEST = Object.freeze([
     owner: 'src/host/privacy.js',
     writeDiscipline: 'atomic-replace',
     writeLeaseRequired: false,
-    recovery: 'Optional host-level environment file placed in DSH_HOME/bot; never written by DS Bot and always fenced from Bots.',
+    recovery: 'Optional host-level environment file placed in DSH_HOME/bot; never written by Cluster-Bot and always fenced from Bots.',
     rebuildable: false,
     hideFromBots: true,
     moveWithData: true,

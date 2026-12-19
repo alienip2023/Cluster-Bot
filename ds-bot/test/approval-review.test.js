@@ -531,11 +531,12 @@ test('incomplete browser evidence goes to the user, never the model', async t =>
   assert.equal(await result, 'rejected')
 })
 
-test('complete browser evidence reaches the model as an action to judge', async t => {
+test('even complete browser write evidence requires local human review', async t => {
   const { rt, ask, calls, waitManual } = setupV2(t, { reply: manualVerdict })
   const result = ask({ capture: false, toolName: 'browser_action', evidence: { kind: 'browser', action: { evidenceComplete: true, label: 'Send' } } })
   const entry = await waitManual()
-  assert.equal(calls.length, 1, 'complete evidence is judgeable; the manual verdict opens the card')
+  assert.equal(calls.length, 0, 'a browser write never goes to the automatic reviewer')
+  assert.equal(entry.review.reasonCode, 'policy-manual')
   rt.answerApproval(entry.id, 'reject', bindingFor(entry))
   assert.equal(await result, 'rejected')
 })

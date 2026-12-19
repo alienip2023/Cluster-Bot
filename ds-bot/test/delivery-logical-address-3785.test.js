@@ -449,3 +449,19 @@ test('deliver() enforces coordDb ownership for task:* and api:* (including apiRu
   assert.equal(agents.get('dm-b').followups.length, 0, 'failed cross-owner api:* must never fall back to foreground DM')
   assert.equal(warns.length, 2)
 })
+
+test('a false DSH flush does not retire a durable cross-node delivery', async () => {
+  const { rt, ctx, agents } = makeDeliveryHarness({ withThreads: false })
+  const pending = new Set()
+  rt.coordination = {
+    upsertDelivery(_sid, args) { pending.add(args.exchangeId); return 1 },
+    removeDelivery(id) { pending.delete(id) },
+  }
+  ctx.sessions.flush = async () => false
+  await assert.rejects(rt.deliver({
+    fromId: 'a', toId: 'b', role: 'reply', sessionId: 'dm-b', text: 'Finished',
+    exchangeId: 'reply:remote', requireDurable: true, recordExchange: false, untilSent: true,
+  }), { delivered: true, message: 'The accepted delivery could not be persisted' })
+  assert.equal(agents.get('dm-b').followups.length, 1)
+  assert.ok(pending.has('reply:remote'))
+})

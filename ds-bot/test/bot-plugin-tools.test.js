@@ -348,7 +348,7 @@ test('plugin_manager remove_bundle reports restart-required cleanly and blocks s
   const remRes = await env.invokePluginManager({ action: 'remove_bundle', target: 'dsh-ego-browser' })
   assert.equal(remRes.parsed.application, 'restart-required')
   assert.equal(remRes.parsed.restartReason, 'no-hmr')
-  assert.match(remRes.parsed.nextStep, /restart DS Bot/)
+  assert.match(remRes.parsed.nextStep, /restart Cluster-Bot/)
 })
 
 test('plugin_manager install_bundle enforces kill-list before approval, handles pendingBuilds/approvedBuilds, registry, enabled:false, and catalog/retired slot disclosure', async (t) => {
@@ -490,7 +490,7 @@ test('plugin_manager set_bundle toggles bundles with slot disclosure and blocks 
   assert.equal(env.approvalRequests.length, beforeCount)
 
   // Read-only host is refused before approval.
-  env.rt.readOnly = () => 'Another DS Bot window is open.'
+  env.rt.readOnly = () => 'Another Cluster-Bot window is open.'
   const roRes = await env.invokePluginManager({ action: 'remove_bundle', target: 'dsh-ego-browser' })
   assert.equal(roRes.parsed.application, 'failed')
   assert.match(roRes.parsed.error.diagnostic, /Cannot manage plugins right now/)

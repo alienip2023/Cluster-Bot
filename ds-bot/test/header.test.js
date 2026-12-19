@@ -646,7 +646,7 @@ test('a group chat header mounts the approval bar in the top island and answers 
   }
   const work = {
     rooms: {},
-    approvals: [{ id: 'ap1', botId: 'a', roomId: 'r1', answerable: true, tool: 'bash', reason: 'Run check', detail: { code: 'npm test' }, at: 100 }],
+    approvals: [{ id: 'ap1', botId: 'a', roomId: 'r1', sessionId: 'r1-a', fingerprint: 'fp-ap1', answerable: true, tool: 'bash', reason: 'Run check', detail: { code: 'npm test' }, at: 100 }],
   }
   const computer = {
     asks: { ca1: { id: 'ca1', botId: 'b', roomId: 'r1', sessionId: 'r1-b', appName: 'Notes', at: 200 } },
@@ -668,7 +668,7 @@ test('a group chat header mounts the approval bar in the top island and answers 
   const actions = {
     beginVisit() {}, endVisit() {},
     toggleApproval: id => calls.push(['toggleApproval', id]),
-    answerApproval: (id, choice) => { calls.push(['answerApproval', id, choice]); return Promise.resolve() },
+    answerApproval: (id, choice, binding) => { calls.push(['answerApproval', id, choice, { ...binding }]); return Promise.resolve() },
     computerAppAnswer: (id, choice) => { calls.push(['computerAppAnswer', id, choice]); return Promise.resolve() },
   }
   const renderRoom = (uiState) => expand(HeaderPill({
@@ -710,7 +710,7 @@ test('a group chat header mounts the approval bar in the top island and answers 
   byLabel('Allow once').props.onClick()
   byLabel('This time').props.onClick()
   assert.deepEqual(calls, [
-    ['answerApproval', 'ap1', 'allow'],
+    ['answerApproval', 'ap1', 'allow', { sessionId: 'r1-a', fingerprint: 'fp-ap1' }],
     ['computerAppAnswer', 'ca1', 'once'],
   ])
 
@@ -748,7 +748,7 @@ test('a group chat header mounts the approval bar in the top island and answers 
   calls.length = 0
   const taskWork = {
     rooms: {},
-    approvals: [{ id: 'ap-task', botId: 'a', taskId: 'k_1', taskTitle: 'Deploy check', tool: 'bash', reason: 'Run deploy script', answerable: true, at: 100 }],
+    approvals: [{ id: 'ap-task', botId: 'a', taskId: 'k_1', sessionId: 'task-a', fingerprint: 'fp-task', taskTitle: 'Deploy check', tool: 'bash', reason: 'Run deploy script', answerable: true, at: 100 }],
   }
   const renderBot = (uiState) => expand(HeaderPill({
     sessionId: 'a',
@@ -781,8 +781,8 @@ test('a group chat header mounts the approval bar in the top island and answers 
   const againBtns = findAll(findAll(renderBot({ approvalOpen: 'a' }), node => node.props?.className === 'bt-apv-panel')[0], node => node.type === 'button')
   againBtns.find(btn => btnText(btn) === 'Reject').props.onClick()
   assert.deepEqual(calls, [
-    ['answerApproval', 'ap-task', 'allow'],
-    ['answerApproval', 'ap-task', 'reject'],
+    ['answerApproval', 'ap-task', 'allow', { sessionId: 'task-a', fingerprint: 'fp-task' }],
+    ['answerApproval', 'ap-task', 'reject', { sessionId: 'task-a', fingerprint: 'fp-task' }],
   ])
 
   // A foreground model-review request has no task id. It stays visible both without

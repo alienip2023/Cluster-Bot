@@ -1,8 +1,8 @@
 # Cluster-Bot 中文使用指南
 
-[ds-v4.14 · 更新说明与已知问题](docs/ds-v4.14.md)
+[ds-v4.14.3 · 更新说明与已知问题](docs/ds-v4.14.md)
 
-从 `fork.190` 首次升级请手动选择新包。安装包版本 `4.14.0` 对应 `ds-v4.14`。部分恢复测试尚未通过，重启前请核对未完成任务。
+从 `fork.190` 首次升级请手动选择新包。安装包版本 `4.14.3` 对应 `ds-v4.14.3`。DSH 0.3.0 系列兼容验证覆盖 RC.1–RC.4。重启前请核对未完成任务。
 
 [项目首页](README.md) · [下载插件](https://github.com/alienip2023/Cluster-Bot/releases/latest) · [AC 节点插件](https://github.com/alienip2023/dsh-ai-cluster/releases) · [提交问题](https://github.com/alienip2023/Cluster-Bot/issues/new/choose)
 
@@ -18,13 +18,13 @@ Cluster-Bot 是运行在 DeepSeek Harness（DSH）Desktop 和 Web 中的多 Bot 
 
 ## 安装
 
-1. 从 [GitHub Release](https://github.com/alienip2023/Cluster-Bot/releases/latest) 下载 `cluster-bot-*.tgz` 和 `SHA256SUMS.txt`。GitHub 自动生成的 Source code 压缩包用于查看源码。
+1. 从 [GitHub Release](https://github.com/alienip2023/Cluster-Bot/releases/latest) 下载 `cluster-bot-*.tgz` 和 `SHA256SUMS-ds-v4.14.3.txt`。GitHub 自动生成的 Source code 压缩包用于查看源码。
 2. Windows 用户在下载目录打开 PowerShell，执行下方命令，将结果和校验文件中同名包的值进行比较。
 3. 在 DSH Desktop 当前配置的 **设置 → 插件** 中选择本地 `.tgz` 安装。已有 `ds-bot` 时更新原插件，避免重复加载。
 4. 等待当前任务结束后重启宿主，在「关于」中确认 Cluster-Bot 和版本号。检查原团队、群聊、工作目录是否正确，再启用自动化。
 
 ```powershell
-Get-FileHash .\cluster-bot-ds-v4.14.tgz -Algorithm SHA256
+Get-FileHash .\cluster-bot-ds-v4.14.3.tgz -Algorithm SHA256
 ```
 
 ## 从 DS-Bot 升级
@@ -35,7 +35,7 @@ Get-FileHash .\cluster-bot-ds-v4.14.tgz -Algorithm SHA256
 
 ## 多节点部署
 
-本版配套 AC `0.4.41-rc.22`。单机无需 AC。多机先确认 Hub 和各节点的 AC，再分别升级 Cluster-Bot。先在一台空闲节点试用，确认宿主实际加载版本、Bot 在线状态和任务结果，再扩展到其他节点。详见 [AC 配套表](ds-bot/docs/ac-pairing.md)。
+本版配套 AC `0.4.41-rc.23`。单机无需 AC。多机先确认 Hub 和各节点的 AC，再分别升级 Cluster-Bot。先在一台空闲节点试用，确认宿主实际加载版本、Bot 在线状态和任务结果，再扩展到其他节点。详见 [AC 配套表](ds-bot/docs/ac-pairing.md)。
 
 | 观察到的现象 | 建议核对 |
 | --- | --- |
@@ -48,3 +48,7 @@ Get-FileHash .\cluster-bot-ds-v4.14.tgz -Algorithm SHA256
 ## 代码与许可
 
 本仓库基于 [DS-Bot 的 main 快照](https://github.com/alienip2023/DS-Bot/commit/deebb4368ce4aaa1cd04385d5975735e22d8c4a8)，上游为 [Fei-Craft/DS-Bot](https://github.com/Fei-Craft/DS-Bot)。本次发布提供 DSH 插件。独立桌面端、移动端源码及部分历史资料沿用原名。开发请参阅 [构建步骤](README.md#development)、[插件扩展说明](docs/plugin-development.md) 和 [运维手册](docs/self-maintenance.md)。许可与署名见 [LICENSE](LICENSE) 和 [NOTICE](NOTICE)。
+
+## 聊天快捷命令
+
+`/scheduled-task` 管理当前聊天的定时任务，`/new-part` 开始新分段，`/goal` 管理当前目标。

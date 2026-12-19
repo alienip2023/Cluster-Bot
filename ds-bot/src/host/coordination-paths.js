@@ -14,8 +14,12 @@ export function coordinationPaths(home) {
       const db = new DatabaseSync(primary, { readOnly: true, timeout: 200 })
       try {
         const version = db.prepare('PRAGMA user_version').get().user_version
-        usesLegacyPrimary = version === 1 || version === 2 || (version === 0
-          && db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'meta'").get() !== undefined)
+        // Early scheduler databases also used user_version=2. They own
+        // 'works'; the legacy receipt journal never did. Do not silently
+        // abandon their rows by initializing a second, empty scheduler.
+        const hasTable = db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?")
+        usesLegacyPrimary = (version === 1 || version === 2 || (version === 0 && hasTable.get('meta') !== undefined))
+          && hasTable.get('works') === undefined
       } finally {
         db.close()
       }

@@ -41,7 +41,7 @@ export function install(rt) {
       const cleaned = workDir.trim() === '' ? undefined : await rt.cleanWorkDir(workDir)
       if (cleaned !== undefined) {
         const ws = await ctx.workspaceRegistry.resolveByPath(cleaned)
-          ?? await ctx.workspaceRegistry.create(cleaned, basename(cleaned) || 'DS Bot')
+          ?? await ctx.workspaceRegistry.create(cleaned, basename(cleaned) || 'Cluster-Bot')
         target = ws.id
       } else {
         target = await rt.ensureWorkspace()

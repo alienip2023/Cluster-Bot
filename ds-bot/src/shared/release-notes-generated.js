@@ -1,6 +1,26 @@
 // Generated from src/shared/release-notes.json and ../CHANGELOG.md by `npm run build` (scripts/build-client.mjs). Do not edit by hand.
 export const RELEASE_NOTES = [
   {
+    "version": "4.14.3",
+    "date": "2026-12-19",
+    "notes": {
+      "zh": {
+        "items": [
+          "按会话隔离连接器工具与外部 API 审批，完善记忆后端、隐私归档与预设兼容。",
+          "优化启动时任务恢复与设置页模型加载，改进中断重投和跨节点任务回执。"
+        ],
+        "intro": "Cluster-Bot ds-v4.14.3"
+      },
+      "en": {
+        "items": [
+          "Isolate connector tools and API approvals by session. Improve memory backend, archive and preset compatibility.",
+          "Reduce startup and settings work and improve interrupted message recovery and cross-node receipts."
+        ],
+        "intro": "Cluster-Bot ds-v4.14.3"
+      }
+    }
+  },
+  {
     "version": "4.14.1",
     "date": "2026-12-18",
     "notes": {

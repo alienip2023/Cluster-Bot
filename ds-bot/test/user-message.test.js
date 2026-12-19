@@ -198,7 +198,7 @@ test('DS Bot draws the user rows only while no plugin marks where a message came
   let drawn = 0
   const draw = () => { drawn += 1; return () => { drawn -= 1 } }
   const off = current.installUserBubble(slots, draw)
-  assert.equal(drawn, 1, 'no source marks: DS Bot draws the rows')
+  assert.equal(drawn, 1, 'no source marks: Cluster-Bot draws the rows')
   // A source mark that registers later (Liveshare) takes the rows back to DSH's own,
   // which renders the mark; only that row declares the slot it lives in.
   const mark = { component: () => null }
@@ -209,7 +209,7 @@ test('DS Bot draws the user rows only while no plugin marks where a message came
   slots.remove(current.USER_SOURCE_SLOT, mark)
   assert.equal(drawn, 0, 'one mark is still there')
   slots.remove(current.USER_SOURCE_SLOT, slots.entries(current.USER_SOURCE_SLOT)[0])
-  assert.equal(drawn, 1, 'the last mark gone: DS Bot draws again')
+  assert.equal(drawn, 1, 'the last mark gone: Cluster-Bot draws again')
   off()
   assert.equal(drawn, 0)
   assert.equal(slots.listeners.get(current.USER_SOURCE_SLOT).size, 0)

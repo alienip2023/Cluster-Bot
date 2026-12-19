@@ -29,9 +29,13 @@ function scan() {
     const text = code(readFileSync(path, 'utf8'))
     const file = relative(ROOT, path).split(sep).join('/')
     for (const match of text.matchAll(/sessionController\??\.([A-Za-z]+)\(/g)) (direct[`${file} ${match[1]}`] ??= []).push(match.index)
-    // historySeedTurn takes the Session Controller itself to share the read across chat paths.
-    if (file === 'src/host/parts.js') {
-      for (const match of text.matchAll(/\bcontroller\.page\(/g)) (direct[`${file} page (history seed)`] ??= []).push(match.index)
+    // History is now routed through events/page negotiation. Still inventory every
+    // read, and make a direct bypass of the helper a separate, unexpected entry.
+    if (file !== 'src/host/services.js') {
+      for (const match of text.matchAll(/\breadSessionEvents\(/g)) (direct[`${file} history`] ??= []).push(match.index)
+    }
+    if (file === 'src/host/session-pool.js') {
+      for (const match of text.matchAll(/\b(?:controllerFork|fallback\.fork)\(/g)) (direct[`${file} fork`] ??= []).push(match.index)
     }
     for (const match of text.matchAll(/wrapControllerMethod\(\s*[^,]+,\s*[^,]+,\s*'([A-Za-z]+)'/g)) (wraps[`${file} ${match[1]}`] ??= []).push(match.index)
   }
@@ -52,27 +56,28 @@ function scan() {
 // Delivery falls back to the controller only for runtimes without the pool resolver.
 const DIRECT = {
   'src/host/agents.js fork': 1,
-  'src/host/changes.js page': 2,
-  'src/host/channel.js page': 1,
+  'src/host/changes.js history': 2,
+  'src/host/channel.js history': 2,
   'src/host/channel.js prompt': 1,
-  'src/host/chat-index.js page': 3,
+  'src/host/chat-index.js history': 3,
+  'src/host/classic-session.js history': 1,
   'src/host/delivery.js resolveAgent': 1,
   'src/host/dsh-adapter.js deliveryStatus': 1,
-  'src/host/dsh-adapter.js page': 1,
+  'src/host/dsh-adapter.js history': 1,
   'src/host/engine-settings.js list': 1,
-  'src/host/groups.js page': 1,
+  'src/host/groups.js history': 1,
   'src/host/models.js selectModel': 1,
-  'src/host/mobile.js page': 7,
+  'src/host/mobile.js history': 6,
   'src/host/parts.js fork': 2,
-  'src/host/parts.js page': 3,
-  'src/host/parts.js page (history seed)': 1,
+  'src/host/parts.js history': 3,
   'src/host/parts.js projections': 1,
   'src/host/session-controls.js list': 1,
+  'src/host/session-follow.js history': 3,
   'src/host/session-pool.js create': 2,
-  'src/host/session-pool.js fork': 1,
+  'src/host/session-pool.js fork': 2,
   'src/host/session-pool.js resolveAgent': 1,
   'src/host/usage.js list': 2,
-  'src/host/usage.js page': 1,
+  'src/host/usage.js history': 1,
   'src/host/usage.js projections': 1,
 }
 // The takeovers of this fork: the joined page's prompt/cancel/list, the Bot-turn prompt

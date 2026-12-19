@@ -76,7 +76,7 @@ const GEMINI_MALFORMED = new Set([
 function failureCode(failure) {
   const code = failure?.code
   if (typeof code !== 'string' || code === '') return code
-  if (code === 'PI_AI_ERROR' && GEMINI_MALFORMED.has(failure?.message)) return 'MALFORMED_RESPONSE'
+  if ((code === 'PI_AI_ERROR' || code === 'SERVER') && GEMINI_MALFORMED.has(failure?.message)) return 'MALFORMED_RESPONSE'
   if (code === 'PI_AI_ERROR' && isOverloadFailure(failure)) return 'SERVER'
   return normalizeFailureCode(failure)
 }
@@ -153,7 +153,7 @@ function canRetryPolicy(policy, code, retry) {
 // route with the provider's own retry policy, discarding partial chunks from failed attempts.
 export async function assembleLlmStream(ctx, options, { signal, backoff, random = Math.random } = {}) {
   const service = serviceOf(ctx, 'llm')
-  if (service === undefined) throw Object.assign(new Error('DS Bot is shutting down'), { code: 'ABORTED', failure: { code: 'ABORTED', message: 'DS Bot is shutting down' } })
+  if (service === undefined) throw Object.assign(new Error('Cluster-Bot is shutting down'), { code: 'ABORTED', failure: { code: 'ABORTED', message: 'Cluster-Bot is shutting down' } })
   const fused = options.signal && signal ? AbortSignal.any([options.signal, signal]) : (options.signal ?? signal)
   const request = fused === options.signal ? options : { ...options, signal: fused }
   if (request !== options && isPrefixReusableCompaction(options)) markPrefixReusableCompaction(request)
@@ -925,7 +925,7 @@ export function install(rt) {
     if (rt.isLocalAgentAvailable?.(provider) === false) await rt.localAgentsReady?.()
     if (rt.isLocalAgentAvailable?.(provider) === false) throw new Error(`Model ${ref} is not available: its local agent route is not registered`)
     const service = llm()
-    if (service === undefined) throw new Error('DS Bot is shutting down')
+    if (service === undefined) throw new Error('Cluster-Bot is shutting down')
     const scoped = workspaceModels(ref, scope)
     const known = scoped === undefined ? await service.listModels(provider).catch(() => []) : await scoped
     const probed = scoped === undefined && !known.some(entry => entry.id === model)

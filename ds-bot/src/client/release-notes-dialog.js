@@ -18,7 +18,7 @@ import {
   selectReleaseNotes,
 } from '../shared/release-notes.js'
 
-const DEFAULT_RELEASES_URL = 'https://github.com/Fei-Craft/DS-Bot/releases'
+const DEFAULT_RELEASES_URL = 'https://github.com/alienip2023/Cluster-Bot/releases'
 
 function localizeSponsor(sponsor) {
   if (!sponsor) return undefined

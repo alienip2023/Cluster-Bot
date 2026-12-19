@@ -1,8 +1,8 @@
 # Cluster-Bot
 
-[ds-v4.14 · 更新说明与已知问题](docs/ds-v4.14.md)
+[ds-v4.14.3 · 更新说明与已知问题](docs/ds-v4.14.md)
 
-Use the local archive for the first upgrade from `fork.190`. Package version `4.14.0` corresponds to release `ds-v4.14`. Some recovery tests still fail. Check outstanding tasks before restarting a busy node.
+Use the local archive for the first upgrade from `fork.190`. Package version `4.14.3` corresponds to release `ds-v4.14.3`. The DSH 0.3.0 compatibility matrix includes RC.1–RC.4. Check outstanding tasks before restarting a busy node.
 
 **让一组长期协作的 Bot 在 DSH Desktop 和 Web 中工作。** 在同一个群聊里分派任务，让有权限的节点就地调用工具，最后把结果交回主控。
 
@@ -23,10 +23,10 @@ Suppose a build runs on Linux and the release notes live on a workstation. A coo
 
 ## Install
 
-1. Download `cluster-bot-ds-v4.14.tgz` and `SHA256SUMS.txt` from the [ds-v4.14 release](https://github.com/alienip2023/Cluster-Bot/releases/tag/ds-v4.14). For newer builds, use [Latest](https://github.com/alienip2023/Cluster-Bot/releases/latest).
-2. Compare the archive checksum with the corresponding entry. On Windows, run `Get-FileHash .\cluster-bot-ds-v4.14.tgz -Algorithm SHA256`.
+1. Download `cluster-bot-ds-v4.14.3.tgz` and `SHA256SUMS-ds-v4.14.3.txt` from the [ds-v4.14.3 release](https://github.com/alienip2023/Cluster-Bot/releases/tag/ds-v4.14.3). For newer builds, use [Latest](https://github.com/alienip2023/Cluster-Bot/releases/latest).
+2. Compare the archive checksum with the corresponding entry. On Windows, run `Get-FileHash .\cluster-bot-ds-v4.14.3.tgz -Algorithm SHA256`.
 3. In DSH Desktop, open **Settings → Plugins** in the active profile and choose the local archive. If `ds-bot` already exists, update that entry. Restart the host after active work finishes.
-4. Open **About** and check the version, team and workspace. For multi-machine use, see [AC pairing](ds-bot/docs/ac-pairing.md). The reference pairing for this release is AC `0.4.41-rc.22`.
+4. Open **About** and check the version, team and workspace. For multi-machine use, see [AC pairing](ds-bot/docs/ac-pairing.md). The reference pairing for this release is AC `0.4.41-rc.23`.
 
 ### Moving from DS-Bot
 
@@ -54,3 +54,7 @@ See the [plugin guide](ds-bot/README.md), [operating guide](docs/self-maintenanc
 ## Origin and license
 
 Cluster-Bot starts from [alienip2023/DS-Bot at deebb4368](https://github.com/alienip2023/DS-Bot/commit/deebb4368ce4aaa1cd04385d5975735e22d8c4a8), based on [Fei-Craft/DS-Bot](https://github.com/Fei-Craft/DS-Bot). Earlier history is available in the source repository. Thanks to the original authors and contributors. Distributed under [Apache 2.0](LICENSE). See [NOTICE](NOTICE) for attribution.
+
+## Chat shortcuts
+
+Use `/scheduled-task` to manage scheduled tasks in this chat, `/new-part` to start a fresh part and `/goal` to manage the current goal.

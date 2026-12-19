@@ -1,3 +1,4 @@
+import { isApprovalDrawnInAny } from './approval-match.js'
 import { ComputerIslandPod, computerLeasesOf } from './computer.js'
 import { createElement as h, Fragment, useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
@@ -9,7 +10,7 @@ import { ActivityIndicator } from './activity-row.js'
 import { clockLabel, EarlierParts, newDividerIn, openingTurn, unseenSince } from './cells.js'
 import { GoalIsland, goalView } from './goal.js'
 import { LearningIslandPod, usePendingLearning } from './learning-card.js'
-import { ApprovalIslandPod, roomApprovals } from './member-status.js'
+import { ApprovalIslandPod, MemberWorkIslandPod, memberWorkCount, roomApprovals } from './member-status.js'
 import { TaskIslandPod, isActiveTask, tasksForChat } from './bot-tasks.js'
 import { isJoinedRemote } from './joined-errors.js'
 import { Modal } from './dsh-primitives.js'
@@ -218,7 +219,7 @@ function followsCleanPart(owner, parts, sessionId) {
   return index > 0 && owner.cleanParts.includes(parts[index - 1])
 }
 
-export function HeaderPill({ sessionId, useRoster, useSessions, useSessionStatus, useSession, useActivity, useMemoryNews, useTurnClock, useUi, useLive, useWork, useBrowserHolds, useComputer, useStore, useConversationViews, useConnection, onReconnect, selectView, actions, PendingLearning, todos, dockOwnsForegroundApprovals = false, showCleanHistory = false }) {
+export function HeaderPill({ sessionId, useRoster, useSessions, useSessionStatus, useSession, useActivity, useMemoryNews, useTurnClock, useUi, useLive, useWork, useCards, useBrowserHolds, useComputer, useStore, useConversationViews, useConnection, onReconnect, selectView, actions, PendingLearning, todos, dockOwnsForegroundApprovals = false, showCleanHistory = false, inlineCleanHistory = showCleanHistory }) {
   const roster = useRoster(value => value)
   const selectedView = useStore?.(state => state.view)
   const away = useConversationViews?.(views => views.some(view => view.id === selectedView && view.id !== 'chat')) === true
@@ -232,13 +233,14 @@ export function HeaderPill({ sessionId, useRoster, useSessions, useSessionStatus
   const visit = useUi(state => state.visits?.[sessionId])
   // The opening separator has no turn before it, so the transcript column draws it,
   // unless the opening is unread: then the first trigger draws it under the divider.
+  const [cleanHistoryMounted, setCleanHistoryMounted] = useState(false)
   const opening = useTurnClock((state) => {
     const first = openingTurn(state[sessionId], firstTurns, hiddenTurns)
     return first && !unseenSince(visit, first.start) ? clockLabel(first.start) : ''
   })
   useEffect(() => {
     if (typeof document === 'undefined' || document.documentElement?.hasAttribute?.('data-dsb-desktop')) return undefined
-    const next = opening ? JSON.stringify(opening) : ''
+    const next = opening && !cleanHistoryMounted ? JSON.stringify(opening) : ''
     const style = document.body?.style
     if (!style) return undefined
     const cur = style.getPropertyValue?.('--bt-first-sep')
@@ -251,7 +253,7 @@ export function HeaderPill({ sessionId, useRoster, useSessions, useSessionStatus
       const nowVal = style.getPropertyValue?.('--bt-first-sep')
       if (next && (nowVal === undefined || nowVal === next)) style.removeProperty('--bt-first-sep')
     }
-  }, [opening])
+  }, [opening, cleanHistoryMounted])
   const running = useSessionStatus(map => map.get(sessionId)?.running === true)
   const owner = roster.byId[sessionId]?.id ?? sessionId
   const doing = useActivity(map => map[owner])
@@ -271,7 +273,7 @@ export function HeaderPill({ sessionId, useRoster, useSessions, useSessionStatus
     pending: botPendingOf(roster, bot),
   }) : 'idle'
   const room = roster.roomsById[sessionId]
-  const cleanHistory = showCleanHistory && !away && typeof actions.earlier === 'function'
+  const cleanHistory = inlineCleanHistory && !away && typeof actions.earlier === 'function'
     && (followsCleanPart(bot, bot?.parts, sessionId) || followsCleanPart(room, room?.ownParts, sessionId))
   const goal = room?.goal
   // Goal panels are keyed by the group, never by its current Session: `composeGoal` and
@@ -292,6 +294,29 @@ export function HeaderPill({ sessionId, useRoster, useSessions, useSessionStatus
     return list && list.length > 0 ? JSON.stringify(list) : ''
   }) ?? ''
   const roomWork = useMemo(() => (room && roomWorkKey ? JSON.parse(roomWorkKey) : []), [room, roomWorkKey])
+  const botAwayWorkKey = useWork?.((work) => {
+    if (!bot || room) return ''
+    // A running own chat already renders its inline activity row.
+    if (work.bots?.[bot.id] !== undefined && work.bots[bot.id].roomId === undefined) return ''
+    const rooms = work.rooms
+    if (!rooms) return ''
+    const matched = []
+    for (const [roomId, entries] of Object.entries(rooms)) {
+      if (!Array.isArray(entries)) continue
+      const entry = entries.find(item => item.botId === bot.id)
+      if (entry) matched.push([roomId, entry])
+    }
+    return matched.length > 0 ? JSON.stringify(matched) : ''
+  }) ?? ''
+  const botAwayWork = useMemo(() => {
+    if (!bot || room || !botAwayWorkKey) return []
+    return JSON.parse(botAwayWorkKey)
+      .map(([roomId, doing]) => {
+        const targetRoom = roster.roomsById?.[roomId]
+        return targetRoom ? { room: targetRoom, doing, since: doing.since } : null
+      })
+      .filter(Boolean)
+  }, [bot, room, botAwayWorkKey, roster])
   const workApprovalsKey = useWork?.(work => {
     const list = work.approvals
     if (!list || list.length === 0) return ''
@@ -313,22 +338,34 @@ export function HeaderPill({ sessionId, useRoster, useSessions, useSessionStatus
     const matched = Object.values(comp.asks).filter(ask => ask.roomId === room.id)
     return matched.length > 0 ? JSON.stringify(matched) : ''
   }) ?? ''
+  const roomApprovalsRaw = useMemo(() => (room && workApprovalsKey ? JSON.parse(workApprovalsKey) : []), [room, workApprovalsKey])
+  const roomComputerAsksRaw = useMemo(() => (room && computerAsksKey ? JSON.parse(computerAsksKey) : []), [room, computerAsksKey])
+  // Hide only foreground approvals already mounted in this chat, including
+  // a rolled-over current part. Background task cards still belong here.
+  const hiddenApprovals = useCards?.(state => {
+    if (!bot || !workApprovalsKey || !state) return ''
+    const sessions = [sessionId, currentPart(bot)]
+    return JSON.parse(workApprovalsKey)
+      .filter(entry => !entry.taskId && isApprovalDrawnInAny(state, sessions, entry))
+      .map(entry => entry.id).join('\n')
+  }) ?? ''
   const approvals = useMemo(() => {
     if (room) {
       if (!workApprovalsKey && !computerAsksKey) return []
       return roomApprovals(
         room,
-        { approvals: workApprovalsKey ? JSON.parse(workApprovalsKey) : [] },
-        { asks: computerAsksKey ? JSON.parse(computerAsksKey) : [] },
+        { approvals: roomApprovalsRaw },
+        { asks: roomComputerAsksRaw },
         roster,
       )
     }
     if (bot) {
       if (!workApprovalsKey) return []
-      return JSON.parse(workApprovalsKey).map(entry => ({ kind: 'tool', id: entry.id, bot, approval: entry, at: entry.at ?? 0 }))
+      const hidden = new Set(hiddenApprovals.split('\n'))
+      return JSON.parse(workApprovalsKey).filter(entry => entry.taskId || !hidden.has(entry.id)).map(entry => ({ kind: 'tool', id: entry.id, bot, approval: entry, at: entry.at ?? 0 }))
     }
     return []
-  }, [room, bot, workApprovalsKey, computerAsksKey, roster])
+  }, [room, bot, workApprovalsKey, computerAsksKey, hiddenApprovals, roster])
   const view = goal ? goalView(goal, { roster, roomWork }) : null
   const goalShown = room !== undefined && !away && goal !== undefined
   const subjectId = bot?.id ?? room?.id ?? sessionId
@@ -389,6 +426,9 @@ export function HeaderPill({ sessionId, useRoster, useSessions, useSessionStatus
   const showTodos = !away && room === undefined && hasActiveTodos(resolvedTodos)
   const hasComputerLeases = useComputer?.(live => computerLeasesOf(live).total > 0) === true
   const showComputer = !away && !globalThis.dsBotApp?.computer && hasComputerLeases
+  const memberWorkItems = away ? 0 : memberWorkCount({ room, bot, roomWork, roomApprovalsRaw, roomComputerAsksRaw, botAwayWork, roster })
+  const showMemberWork = memberWorkItems > 0
+  const memberWorkExpandable = memberWorkItems > 1
   const [openExtraPod, setOpenExtraPod] = useState(null)
   const externalPodOpen = goalOpen || goalCompose || approvalOpen || Boolean(taskDeck)
   const activeExtraPod = !externalPodOpen && openExtraPod?.sessionId === sessionId ? openExtraPod.id : null
@@ -399,7 +439,8 @@ export function HeaderPill({ sessionId, useRoster, useSessions, useSessionStatus
     if (activeExtraPod === 'learning' && !showLearning) setOpenExtraPod(null)
     else if (activeExtraPod === 'todo' && !showTodos) setOpenExtraPod(null)
     else if (activeExtraPod === 'computer' && !showComputer) setOpenExtraPod(null)
-  }, [activeExtraPod, showLearning, showTodos, showComputer])
+    else if (activeExtraPod === 'member-work' && !memberWorkExpandable) setOpenExtraPod(null)
+  }, [activeExtraPod, showLearning, showTodos, showComputer, memberWorkExpandable])
   useEffect(() => {
     if (externalPodOpen) setOpenExtraPod(null)
   }, [externalPodOpen])
@@ -416,6 +457,7 @@ export function HeaderPill({ sessionId, useRoster, useSessions, useSessionStatus
   const learningOpen = activeExtraPod === 'learning' && showLearning
   const todoOpen = activeExtraPod === 'todo' && showTodos
   const computerOpen = activeExtraPod === 'computer' && showComputer
+  const memberWorkOpen = activeExtraPod === 'member-work' && memberWorkExpandable
   const extraPods = [
     connStatus ? { id: 'connection', node: h(ConnectionIslandPod, { status: connStatus, onReconnect }), open: false } : null,
     showComputer ? {
@@ -450,8 +492,26 @@ export function HeaderPill({ sessionId, useRoster, useSessions, useSessionStatus
       }),
       open: todoOpen,
     } : null,
+    showMemberWork ? {
+      id: 'member-work',
+      placement: 'after',
+      node: h(MemberWorkIslandPod, {
+        sessionId,
+        roster,
+        roomWork,
+        roomApprovalsRaw,
+        roomComputerAsksRaw,
+        botAwayWork,
+        open: memberWorkOpen,
+        onToggle: () => toggleExtraPod('member-work'),
+        onClose: () => setOpenExtraPod(null),
+        actions,
+      }),
+      open: memberWorkOpen,
+      count: memberWorkItems,
+    } : null,
   ].filter(Boolean)
-  const extraOpen = learningOpen || todoOpen || computerOpen
+  const extraOpen = learningOpen || todoOpen || computerOpen || memberWorkOpen
   const showIsland = showGoal || showApprovals || showTasks || extraPods.length > 0
 
   // Once the last approval is answered, reset approvalOpen so future approvals
@@ -488,12 +548,11 @@ export function HeaderPill({ sessionId, useRoster, useSessions, useSessionStatus
   const approvalPod = showApprovals ? h(ApprovalIslandPod, { approvals, open: approvalOpen, room, targetId: approvalTargetId, actions, readOnly: Boolean(roster.readOnly) }) : null
   const taskPod = showTasks ? h(TaskIslandPod, { bot, roster, tasks: nodeTasks, open: taskDeck !== null, focusTaskId: taskDeck?.taskId ?? null, targetId: bot.id, actions }) : null
   const headRef = useRef(null)
-  const [cleanHistoryMounted, setCleanHistoryMounted] = useState(false)
   return h('div', { ref: headRef, className: 'bt-head' },
     showIsland ? h(GoalIsland, { room, goal, view, open: goalOpen, composing: goalCompose, approvalPod, approvalOpen, approvalsCount: approvals.length, taskPod, taskOpen: taskDeck !== null, taskCount: activeNodeTasks.length, extraPods, extraOpen, onCloseExtra: () => setOpenExtraPod(null), roomWork, roster, actions, pill }) : pill,
 
-    cleanHistory ? h(InlineCleanHistory, { key: sessionId, sessionId, headRef, roster, actions, useUi, onMountedChange: setCleanHistoryMounted }) : null,
-    cleanHistory && !cleanHistoryMounted ? h(CleanPartHistory, { key: 'clean-history-dialog', sessionId, roster, actions, useUi }) : null,
+    cleanHistory ? h(InlineCleanHistory, { key: `clean-history:${sessionId}`, sessionId, headRef, roster, actions, useUi, onMountedChange: setCleanHistoryMounted }) : null,
+    showCleanHistory && cleanHistory && !cleanHistoryMounted ? h(CleanPartHistory, { key: 'clean-history-dialog', sessionId, roster, actions, useUi }) : null,
     h('span', { className: 'bt-sr', role: 'status' }, memoryNotice ? t('Memory updated') : ''),
     room !== undefined && !away
       ? h('button', {

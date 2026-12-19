@@ -640,7 +640,7 @@ export function installSettingsShell(ctx, { face, actions, ui, held }) {
         }, BoundSettingsShell)
       } catch (error) {
         mirror.dispose()
-        console.warn('[ds-bot] DSH settings shell is on; DS Bot settings show its own pages only', error)
+        console.warn('[ds-bot] DSH settings shell is on; Cluster-Bot settings show its own pages only', error)
         return () => {}
       }
       let trigger

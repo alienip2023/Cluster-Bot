@@ -9,6 +9,7 @@ import { existsSync, mkdirSync, readFileSync, unlinkSync } from 'node:fs'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { HISTORY_TIMEOUT_MS, SOURCE_KIND } from './constants.js'
+import { canReadSessionEvents, provideSessionEvidence, serviceOf } from './services.js'
 import { isMissingSessionError } from './threads.js'
 
 const SCHEMA_VERSION = 2
@@ -185,6 +186,7 @@ export function install(rt) {
     // persisted in the database header so subsequent opens skip re-probing journal_mode.
     conn.exec(CLOSE_AFTER_OP ? 'PRAGMA journal_mode = DELETE' : 'PRAGMA journal_mode = WAL')
     const current = conn.prepare('PRAGMA user_version').get()?.user_version ?? 0
+    if (current > SCHEMA_VERSION) throw new Error('Refusing to modify a newer coordination schema')
     if (current !== SCHEMA_VERSION) {
       conn.exec('BEGIN IMMEDIATE')
       try {
@@ -346,7 +348,7 @@ export function install(rt) {
         }
       } catch (error) {
         if (readOnlyMode && !fresh) initialReadFailed = true
-        if (fresh || readOnlyMode || !isCorruptSqliteError(error)) {
+        if (fresh || readOnlyMode || !write || !isCorruptSqliteError(error)) {
           rt.warn?.('ds-bot: coordination store unavailable: %s', error)
           return null
         }
@@ -397,6 +399,7 @@ export function install(rt) {
       return result
     } catch (error) {
       try { conn.exec('ROLLBACK') } catch { /* ignore */ }
+      cachedGen = null
       throw error
     } finally {
       if (CLOSE_AFTER_OP) closeDb()
@@ -473,22 +476,8 @@ export function install(rt) {
     const canCommit = allowWrite && canWrite()
     if (!existsSync(legacyInflightPath)) {
       lastSyncedMirrorHash = null
-      // If a previous mirror existed and was externally removed (e.g. reset/test fixture),
-      // clear only mirrored inflight tables while preserving committed SQLite obligations.
-      const hadMirror = withRead(s => Boolean(s.getMeta.get('legacy_inflight_hash')?.value), false)
-      if (hadMirror) {
-        if (canCommit) {
-          withTx((s) => {
-            s.clearTurns.run()
-            s.clearDeliveries.run()
-            s.deleteSilentByScope.run('session')
-            s.setMeta.run('legacy_inflight_hash', '')
-            bumpGen(s)
-          })
-          return { imported: false }
-        }
-        return { imported: true, fallback: { turns: {}, queued: {}, silent: {} } }
-      }
+      // Migration archives the JSON file. Its absence says nothing about
+      // newer SQLite receipts, including rows written during recovery.
       return { imported: false }
     }
     let raw
@@ -498,7 +487,7 @@ export function install(rt) {
       return { imported: false }
     }
     const parsed = parseJson(raw)
-    if (!parsed || typeof parsed !== 'object') return { imported: false }
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return { imported: false }
     const obj = value => (value !== null && typeof value === 'object' && !Array.isArray(value) ? value : {})
     const metaCheck = withRead((s) => {
       const lastImportedHash = s.getMeta.get('legacy_inflight_hash')?.value
@@ -661,9 +650,12 @@ export function install(rt) {
     }) ?? 0
   }
 
-  function upsertTurn(sessionId, record) {
+  function upsertTurn(sessionId, record, expected) {
     if (!canWrite() || typeof sessionId !== 'string' || sessionId === '') return 0
-    return withTx((s) => {
+    return withTx((s, conn) => {
+      // An async recovery may finish after another turn replaced its hold.
+      if (expected && !conn.prepare('SELECT 1 FROM active_turns WHERE session_id=? AND record_json=?')
+        .get(sessionId, JSON.stringify(expected))) return 0
       if (record === undefined) s.deleteTurn.run(sessionId)
       else writeTurnRow(s, sessionId, record)
       return bumpGen(s)
@@ -780,10 +772,12 @@ export function install(rt) {
     })), [])
   }
 
-  function clearTerminalMarker(kind, ownerId) {
+  function clearTerminalMarker(kind, ownerId, expectedUpdatedAt) {
     if (!canWrite() || typeof kind !== 'string' || kind === '' || typeof ownerId !== 'string' || ownerId === '') return false
-    return withTx((s) => {
-      s.deleteTerminalMarker.run(kind, ownerId)
+    return withTx((s, conn) => {
+      if (expectedUpdatedAt === undefined) s.deleteTerminalMarker.run(kind, ownerId)
+      else if (!conn.prepare('DELETE FROM terminal_markers WHERE kind=? AND owner_id=? AND updated_at=?')
+        .run(kind, ownerId, expectedUpdatedAt).changes) return false
       bumpGen(s)
       return true
     }) === true
@@ -802,11 +796,12 @@ export function install(rt) {
     }) === true
   }
 
-  function hasPendingObligation(id) {
+  function hasPendingObligation(id, expectedUpdatedAt) {
     if (typeof id !== 'string' || id === '') return false
     return withRead((s) => {
       const row = s.getObligation.get(id)
-      return row !== undefined && (row.status === 'pending' || row.status === 'dispatched')
+      return row !== undefined && (expectedUpdatedAt === undefined || row.updated_at === expectedUpdatedAt)
+        && (row.status === 'pending' || row.status === 'dispatched')
     }, false)
   }
 
@@ -893,9 +888,104 @@ export function install(rt) {
     } catch { /* best effort */ }
   }
 
+  // A v2 checkpoint is not an instruction to restart the work. Only retire
+  // receipts proven by DSH, or a task opening whose destination has closed.
+  // Compare the original row again after I/O: a newer live turn wins.
+  // Compare-and-delete protects newer rows, not concurrent sends.
+  let receiptScan
+  function reconcileReceipts(recover, recoverRelay) {
+    receiptScan ??= scanReceipts(recover, recoverRelay).finally(() => { receiptScan = undefined })
+    return receiptScan
+  }
+  async function scanReceipts(recover, recoverRelay) {
+    if (!canWrite() || !existsSync(dbPath)) return
+    const rows = withRead(s => [...s.listTurns.all(), ...s.listDeliveries.all()], [])
+    // Group by session so a long queue only loads each history once.
+    let lastSession
+    let evidence
+    for (const row of rows.sort((a, b) => String(a.session_id).localeCompare(String(b.session_id)))) {
+      if (!canWrite()) return
+      const sid = row.session_id
+      const args = parseJson(row.args_json)
+      const record = parseJson(row.record_json)
+      const bot = rt.botOf(row.bot_id)
+      if (!sid || !bot || (!args && !record) || (args && (!args.exchangeId || args.exchangeId !== row.exchange_id))) continue
+      const task = args?.role === 'task' && bot.tasks?.find(item => item.id === args.taskId)
+      const closed = task && task.sessionId === sid && ['completed', 'done', 'stopped', 'failed', 'cancelled'].includes(task.status)
+      const unchanged = () => canWrite() && withRead((_s, conn) => Boolean(args
+        ? conn.prepare('SELECT 1 FROM deliveries WHERE exchange_id=? AND session_id=? AND args_json=? AND updated_at=?')
+          .get(row.exchange_id, sid, row.args_json, row.updated_at)
+        : conn.prepare('SELECT 1 FROM active_turns WHERE session_id=? AND record_json=? AND updated_at=?')
+          .get(sid, row.record_json, row.updated_at)), false)
+      if (recover && args && ['reply', 'report'].includes(args.role) && row.status === 'queued') {
+        if (args.toId !== bot.id || !await recover?.(sid, args, unchanged)) continue
+      } else if (!closed) {
+        if (sid !== lastSession) {
+          evidence = await rt.readSessionEvidence(sid)
+          lastSession = sid
+        }
+        if (!canWrite() || evidence.status !== 'ok') continue
+        if (args) {
+          if (!evidence.events.some(event => eventMatchesReceipt(event, args))) continue
+        } else {
+          if (!Number.isSafeInteger(record.turn)) continue
+          const start = evidence.events.findIndex(e => e.type === 'turn/start' && e.data?.turn === record.turn)
+          if (start < 0) continue
+          const pending = new Set()
+          let ended = false
+          for (const { type, data } of evidence.events.slice(start + 1)) {
+            if (type === 'turn/start') break
+            if (type === 'tool/call' || type === 'tool/ptc-dispatch-start') pending.add(data?.subCallId ?? data?.callId)
+            if (type === 'tool/result' || type === 'tool/ptc-dispatch') pending.delete(data?.subCallId ?? data?.callId ?? data?.message?.toolCallId)
+            if (type === 'turn/end') { ended = true; break }
+          }
+          if (pending.size) {
+            rt.noteFailure?.({ level: 'warn', source: 'resume', code: 'TURN_UNVERIFIED', sessionId: sid,
+              text: 'A tool call had no saved result. Verify its effects before continuing this turn.' })
+            continue
+          }
+          // DSH closes an open turn with an interrupted end when reopening
+          // a session. This is not proof that the rejected input was accepted.
+          const interrupted = e => e.type === 'turn/end' && e.data?.turn === record.turn && e.data.reason?.kind === 'interrupted'
+          const tail = evidence.events.slice(start + 1)
+          if (record.trigger && tail.some(e => e.type === 'turn/end' && e.data?.turn === record.turn
+            && (interrupted(e) || (e.data.reason?.kind === 'aborted' && e.data.reason.reason?.kind === 'disposed')))) {
+            if (!record.unverified && !record.taskId) await recoverRelay?.(sid, record, unchanged)
+            continue
+          }
+          if (!ended || (record.rejected && tail.some(interrupted))) {
+            if (record.unverified || record.approval || record.trigger) continue
+            if (record.promptSubmitted !== true) {
+              // Only a positively rejected, never accepted foreground prompt is
+              // retryable. Any later turn, tool or output supersedes that proof.
+              if (!record.attempted || !record.rejected || record.promptSubmitted !== false || record.producedOutput !== false
+                || record.resumed || record.roomId || record.taskId || record.botId !== bot.id || rt.chatOf(bot.id) !== sid
+                || tail.some(e => !interrupted(e) && !['step/start', 'step/end', 'session/end-seed'].includes(e.type))) continue
+              if (!await recover?.(sid, { toId: bot.id, role: 'resume', resumed: true, turn: record.turn,
+                exchangeId: `resume:${sid}:${record.turn}` }, unchanged)) continue
+            }
+          }
+        }
+        if (!evidence.persisted) {
+          const session = serviceOf(ctx, 'agents')?.get(sid)?.session
+          if (evidence.source !== 'live' || !session || !await ctx.sessions.flush(session)) continue
+        }
+      }
+      if (!canWrite()) return
+      withTx((s, conn) => {
+        const removed = args
+          ? conn.prepare('DELETE FROM deliveries WHERE exchange_id=? AND session_id=? AND args_json=? AND updated_at=?')
+            .run(row.exchange_id, sid, row.args_json, row.updated_at)
+          : conn.prepare('DELETE FROM active_turns WHERE session_id=? AND record_json=? AND updated_at=?')
+            .run(sid, row.record_json, row.updated_at)
+        if (removed.changes) bumpGen(s)
+      })
+    }
+  }
+
   // Shared durable session evidence reader.
   // Works on real DSH 0.2.2-rc.5 (`sessionQuery.inspectSession` / `readSession`,
-  // `sessionController.page`), live loaded sessions, and unit-test `sessionController.inspect`,
+  // `sessionController.events`), live loaded sessions, and unit-test `sessionController.inspect`,
   // distinguishing missing sessions from I/O failures so recovery fails closed on errors.
   async function readSessionEvidence(sessionId, signal = AbortSignal.timeout(HISTORY_TIMEOUT_MS)) {
     if (typeof sessionId !== 'string' || sessionId === '') return { status: 'not_found', events: [] }
@@ -945,7 +1035,7 @@ export function install(rt) {
         return { status: 'error', error }
       }
     }
-    if (typeof ctx.sessionController?.page === 'function' && typeof rt.eventsBackwards === 'function') {
+    if (canReadSessionEvents(ctx.sessionController) && typeof rt.eventsBackwards === 'function') {
       try {
         const collected = []
         const read = {}
@@ -978,11 +1068,19 @@ export function install(rt) {
     closeDb()
   }, 'ds-bot: coordination store')
 
+  // Probe only an existing file before the team lock. A partial schema or
+  // hot journal needs writable recovery after load, not a new empty store.
+  if (existsSync(dbPath)) {
+    ensureDb()
+    closeDb()
+  }
+
   const coordination = {
     dbPath,
     currentGen,
     loadInitialState,
     hadInitialReadFailure: () => initialReadFailed,
+    reconcileReceipts,
     recoverAfterLock,
     syncLegacyInflight: () => importLegacyInflightIfNeeded({ allowWrite: true }),
     upsertDelivery,
@@ -1010,9 +1108,9 @@ export function install(rt) {
     close: closeDb,
   }
 
+  provideSessionEvidence(rt, readSessionEvidence, { fallback: true })
   Object.assign(rt, {
     coordination,
-    readSessionEvidence,
     readColdSessionEvents: readSessionEvidence,
   })
 }

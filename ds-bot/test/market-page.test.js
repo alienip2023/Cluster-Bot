@@ -117,7 +117,7 @@ const plain = list => Array.from(list)
 
 const tmpl = (id, category, extra = {}) => ({
   id, name: `Bot ${id}`, role: `Role ${id}`, duty: 'executor', category, tags: [id, 'tag'], description: `Does ${id} work`,
-  model: null, denyTools: [], instructions: `Instructions of ${id}`, creator: 'DS Bot', source: 'builtin', featured: false, ...extra,
+  model: null, denyTools: [], instructions: `Instructions of ${id}`, creator: 'Cluster-Bot', source: 'builtin', featured: false, ...extra,
 })
 const CATALOG = [
   tmpl('a1', '工程', { featured: true }), tmpl('a2', '工程'), tmpl('a3', '工程'), tmpl('a4', '工程'), tmpl('a5', '工程'), tmpl('a6', '工程'), tmpl('a7', '工程'),
@@ -163,7 +163,7 @@ test('a category keeps its ink, and an unknown one gets a stable ink of the pale
 
 test('built-in templates are DS Bot\'s, a user file is the user\'s, and the top shelf is a short list', () => {
   const builtin = marketEntry(BUILTIN_TEMPLATES.find(item => item.id === 'fullstack-engineer'))
-  assert.equal(builtin.creator, 'DS Bot')
+  assert.equal(builtin.creator, 'Cluster-Bot')
   assert.equal(builtin.source, 'builtin')
   assert.equal(builtin.featured, true)
   assert.equal(marketEntry(BUILTIN_TEMPLATES.find(item => item.id === 'debugger')).featured, false)
@@ -219,7 +219,7 @@ test('a card opens its detail page; Escape and the back button leave it', async 
   await page.settle(() => byClass(card, 'bt-market-open')[0].props.onClick())
   assert.equal(byClass(page.tree, 'bt-market-detail').length, 1)
   assert.equal(textOf(byClass(page.tree, 'bt-market-title')[0]), 'Bot b1')
-  assert.match(textOf(byClass(page.tree, 'bt-market-creator')[0]), /by DS Bot/)
+  assert.match(textOf(byClass(page.tree, 'bt-market-creator')[0]), /by Cluster-Bot/)
   assert.match(textOf(byClass(page.tree, 'bt-market-instructions')[0]), /Instructions of b1/)
   assert.deepEqual(byClass(page.tree, 'bt-market-block').flatMap(block => all(block, node => node.type === 'code')).map(textOf), ['write', 'edit'], 'the tools it cannot use are listed')
   assert.equal(escapes.length, 1, 'Escape is registered while a detail page is open')

@@ -159,7 +159,7 @@ test('withheld Feishu private question on conflicting IM claims stays in app wit
 
   await s.dm('u1', 'start from u1')
   s.imTurn('a')
-  await s.dm('u2', 'conflict from u2')
+  await s.dm('u2', '/steer conflict from u2')
   s.emitEvent('a', 'user/message', {
     source: { kind: 'user', rpcId: s.prompts.at(-1).requestId },
     content: [{ type: 'text', text: 'conflict from u2' }],

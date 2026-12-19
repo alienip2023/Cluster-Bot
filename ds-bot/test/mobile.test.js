@@ -670,10 +670,10 @@ test('stop-chat ends a Bot own-chat turn, and answers false when nothing runs', 
 })
 
 test('a phone stages photos one by one, then send puts them in one message with the text', async () => {
-  const { call, sent, stop } = start()
+  const { call, sent, stop, emit } = start()
   const { chief } = await team(call)
   const pixel = Buffer.from('ffd8ffe000104a464946', 'hex').toString('base64')
-  assert.deepEqual(await call('stage-image', { mediaType: 'text/html', data: pixel }), { ok: false, error: { code: 'bot/invalid', message: 'This is not a photo DS Bot can send', details: {} } })
+  assert.deepEqual(await call('stage-image', { mediaType: 'text/html', data: pixel }), { ok: false, error: { code: 'bot/invalid', message: 'This is not a photo Cluster-Bot can send', details: {} } })
   const first = (await call('stage-image', { mediaType: 'image/jpeg', data: pixel })).value.id
   const second = (await call('stage-image', { mediaType: 'image/png', data: pixel })).value.id
   const before = sent.length
@@ -687,7 +687,12 @@ test('a phone stages photos one by one, then send puts them in one message with 
   // A photo goes once: sending the same ids again is refused, and photos alone are a message.
   assert.equal((await call('send', { sessionId: chief, text: '', images: [first] })).error.code, 'bot/stale')
   const third = (await call('stage-image', { mediaType: 'image/jpeg', data: pixel })).value.id
-  assert.equal((await call('send', { sessionId: chief, text: '', images: [third] })).ok, true)
+  // The serial queue cannot persist staged bytes behind an active turn.
+  // Refuse rather than acknowledge lost images, then allow the same id again.
+  const waiting = await call('send', { sessionId: chief, text: '', images: [third] })
+  assert.equal(waiting.error.code, 'bot/unavailable')
+  await emit(chief, { type: 'turn/end', data: { turn: 1, reason: { kind: 'completed' } } })
+  assert.equal((await call('send', { sessionId: chief, text: '', images: [third], requestId: waiting.error.details.requestId })).ok, true)
   assert.deepEqual(sent.at(-1).prompt.content, [{ type: 'image', mediaType: 'image/jpeg', data: pixel }])
   assert.equal((await call('hello', {})).value.capabilities.includes('send-images'), true)
   await stop()

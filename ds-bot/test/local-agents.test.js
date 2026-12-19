@@ -1401,9 +1401,11 @@ test('a changed permission preset reopens the local agent for the next turn', as
   try {
     const first = await collect(adapter.stream(options('s1', [user('m1', 'show-mode')])))
     assert.match(first.text, /mode: accept-edits/)
+    const previous = adapter.live.get('s1').engineSession
     preset = 'danger-full-access'
     const second = await collect(adapter.stream(options('s1', [user('m2', 'show-mode')])))
-    assert.match(second.text, /mode: bypass/)
+    assert.notEqual(adapter.live.get('s1').engineSession, previous)
+    assert.match(second.text, /mode: ask/)
   } finally {
     await adapter.dispose()
   }
@@ -2048,7 +2050,7 @@ test('codex app-server: thread start and resume send the fields Codex reads', as
     // duplicates what the replay/delta prompts already carry.
     assert.ok(start.developerInstructions.startsWith('You are Kai, a coder.'), `${preset} start: team instructions first`)
     assert.equal(start.developerInstructions, 'You are Kai, a coder.', `${preset} start: the native channel carries the team's words verbatim`)
-    assert.doesNotMatch(start.developerInstructions, /## Working inside DS Bot/, `${preset} start: no bridge rules on the native channel`)
+    assert.doesNotMatch(start.developerInstructions, /## Working inside Cluster-Bot/, `${preset} start: no bridge rules on the native channel`)
     assert.doesNotMatch(start.developerInstructions, /schedule_create/, `${preset} start: no scheduler bridge on the native channel`)
     assert.equal(resume.developerInstructions, undefined, `${preset} resume: keeps the instructions it started with`)
     assert.equal(resume.threadId, records.s1.cliSessionId, `${preset} resume: resumes the saved thread`)
@@ -2373,9 +2375,8 @@ test('claude: a prompt written as the CLI dies becomes a typed error', async (t)
   assert.equal(failure.error.code, 'LOCAL_AGENT_EXIT')
 })
 
-// A resume that dies before init must not erase the id the record already has:
-// the next host would have nothing to resume and would send only the delta.
-test('claude: a failed resume keeps the saved session id', async (t) => {
+// A successful stdin write does not establish whether the CLI ran the action.
+test('claude: a failed resume quarantines the submitted input across restarts', async (t) => {
   const runs = join(mkdtempSync(join(tmpdir(), 'dsb-claude-')), 'runs')
   const records = {}
   const claude = FIXTURE('fake-claude-flaky.mjs')
@@ -2389,11 +2390,12 @@ test('claude: a failed resume keeps the saved session id', async (t) => {
   const saved = records.s1.cliSessionId
   assert.match(saved, /^claude-/)
   // The second host resumes, and this CLI run dies before `system/init`.
-  await assert.rejects(collect(host().stream(options('s1', [user('m2', 'again')], { provider: 'local-claude-code' }))), error => error.code === 'LOCAL_AGENT_EXIT')
-  assert.equal(records.s1.cliSessionId, saved)
-  // The third host still resumes the conversation the first one started.
+  await assert.rejects(collect(host().stream(options('s1', [user('m2', 'again')], { provider: 'local-claude-code' }))), /outcome.*unknown/i)
+  assert.equal(records.s1.cliSessionId, undefined)
+  assert.deepEqual(records.s1.unresolvedMessageIds, ['m2'])
   const third = await collect(host().stream(options('s1', [user('m3', 'third')], { provider: 'local-claude-code' })))
-  assert.match(third.text, new RegExp(`resume=${saved}`))
+  assert.match(third.text, /resume=none/)
+  assert.doesNotMatch(readFileSync(`${runs}.prompts`, 'utf8'), /again/)
 })
 
 // Claude Code deletes old conversations. Resuming one that is gone fails at
@@ -2404,6 +2406,18 @@ test('claude: a saved conversation the CLI no longer has starts over with the hi
   const records = { s1: { route: 'local-claude-code', cliSessionId: 'claude-gone', cwd: tmpdir(), handedId: 'm1' } }
   const adapter = makeAdapter({ records, claude: FIXTURE('fake-claude-flaky.mjs'), claudeArgs: [runs, '', 'claude-gone'] })
   t.after(() => adapter.dispose())
+  // Only a rejection observed before submitting the prompt permits replay.
+  const spawn = adapter.deps.spawnEngine
+  adapter.deps.spawnEngine = (...args) => {
+    const engine = spawn(...args)
+    const open = engine.open.bind(engine)
+    engine.open = async (id, options) => {
+      const session = await open(id, options)
+      if (options.resumeId === 'claude-gone') session.emit(await session.next())
+      return session
+    }
+    return engine
+  }
   const history = [user('m1', 'fix the login'), user('m2', 'and the logout')]
   const out = await collect(adapter.stream(options('s1', history, { provider: 'local-claude-code', signal: AbortSignal.timeout(15_000) })))
   assert.equal(out.finish.kind, 'stop')
@@ -2416,8 +2430,6 @@ test('claude: a saved conversation the CLI no longer has starts over with the hi
   assert.match(records.s1.cliSessionId, /^claude-(?!gone)/)
 })
 
-// A CLI that exits before init for another reason keeps its id (above); only a
-// conversation the CLI reports missing is dropped.
 test('claude: print mode asks DS Bot for permission and lets team tools through', async (t) => {
   const adapter = makeAdapter()
   t.after(() => adapter.dispose())
@@ -2913,7 +2925,7 @@ test('antigravity route, badge, avatar, modes, sign-in hint, and env stripping',
   const listedModes = ['default', 'accept-edits', 'auto', 'plan'].map(id => ({ id }))
   assert.equal(acpMode('read-only', listedModes, spec.modes), 'default')
   assert.equal(acpMode('workspace-write', listedModes, spec.modes), 'accept-edits')
-  assert.equal(acpMode('danger-full-access', listedModes, spec.modes), 'auto')
+  assert.equal(acpMode('danger-full-access', listedModes, spec.modes), 'default')
   assert.equal(isLocalRoute('local-antigravity/gemini-4-carbon'), true)
   assert.deepEqual(badgeOf('local-antigravity'), ['AG', 'sky'])
   assert.match(agentAvatar('local-antigravity').image, /^data:image\/png;base64,/)
@@ -3043,7 +3055,7 @@ test('acp exposes per-model thought_level efforts, maps Antigravity presets, and
   assert.match(modeRead.text, /mode: default; refused: 0/)
   currentPreset = 'danger-full-access'
   const modeAuto = await collect(adapter.stream(options('m0', [user('m1', 'show-mode'), user('m2', 'show-mode'), user('m3', 'show-mode')], { provider: 'local-antigravity', model: 'fake-large' })))
-  assert.match(modeAuto.text, /mode: auto; refused: 0/)
+  assert.match(modeAuto.text, /mode: default; refused: 0/)
 
   const high = await collect(adapter.stream(options('s1', [user('m1', 'show-state')], {
     provider: 'local-antigravity',
@@ -4813,9 +4825,9 @@ test('acp: when session/load fails and falls back to session/new, adapter replay
   // The ACP prompt is where the bridge rules live: the team instructions gain the
   // DS Bot working rules exactly once — never duplicated by replay assembly, and
   // only because ACP has no native system channel of its own.
-  assert.match(promptText, /## Working inside DS Bot/, 'ACP prompt: bridge rules ride inside the prompt')
+  assert.match(promptText, /## Working inside Cluster-Bot/, 'ACP prompt: bridge rules ride inside the prompt')
   assert.match(promptText, /schedule_create \/ schedule_list \/ schedule_view \/ schedule_edit/, 'ACP prompt: the dsbot schedule tools are named')
-  const ruleOccurrences = promptText.split('## Working inside DS Bot').length - 1
+  const ruleOccurrences = promptText.split('## Working inside Cluster-Bot').length - 1
   assert.equal(ruleOccurrences, 1, 'ACP prompt: bridge rules appear exactly once, never doubled by replay')
   assert.match(promptText, /The conversation so far \(oldest first\):/)
   assert.match(promptText, /User: Earlier task: fix auth token refresh/)
@@ -4982,9 +4994,9 @@ test('failed CLI resume preserves a >2000-char request followed by a clock messa
   // still arrive exactly once in what the prompt actually carried, and the recorded
   // hash must cover that refreshed shape — recomputed here byte for byte, so a
   // doubled injection or a hash over the pre-refresh system both fail.
-  assert.equal(freshPrompt.split('## Working inside DS Bot').length - 1, 1, 'bridge rules appear exactly once after the memory refresh')
+  assert.equal(freshPrompt.split('## Working inside Cluster-Bot').length - 1, 1, 'bridge rules appear exactly once after the memory refresh')
   assert.equal(freshPrompt.split('schedule_create / schedule_list / schedule_view / schedule_edit').length - 1, 1, 'the schedule bridge line is not duplicated after the memory refresh')
-  const refreshedInstructions = `You are Kai.\n\n${currentSnap}\n## Working inside DS Bot\n- The tools of the user's team reach you through the MCP server named "dsbot". If they are not listed up front, discover and activate them with your tool-search facilities (such as search_tool/use_tool) before assuming they are missing.\n- Scheduled tasks, reminders and recurring automation for the user are created ONLY with the dsbot tools schedule_create / schedule_list / schedule_view / schedule_edit, or group_schedule_create to post to the current group. Never use your own built-in scheduler, cron, reminder, tasks or automation tools for them: those run outside the user's team, and the user can neither see nor manage what they create.`
+  const refreshedInstructions = `You are Kai.\n\n${currentSnap}\n## Working inside Cluster-Bot\n- The tools of the user's team reach you through the MCP server named "dsbot". If they are not listed up front, discover and activate them with your tool-search facilities (such as search_tool/use_tool) before assuming they are missing.\n- Scheduled tasks, reminders and recurring automation for the user are created ONLY with the dsbot tools schedule_create / schedule_list / schedule_view / schedule_edit, or group_schedule_create to post to the current group. Never use your own built-in scheduler, cron, reminder, tasks or automation tools for them: those run outside the user's team, and the user can neither see nor manage what they create.`
   assert.equal(records.s1.promptHash, createHash('sha256').update(refreshedInstructions).digest('hex'), 'promptHash covers the refreshed instructions exactly once')
 
   // On Codex fallback thread/start (after thread/resume fails), startup developerInstructions
@@ -5014,7 +5026,7 @@ test('failed CLI resume preserves a >2000-char request followed by a clock messa
   const fallbackStart = codexCalls.filter(call => call.method === 'thread/start').at(-1)
   assert.doesNotMatch(fallbackStart.params.developerInstructions, /Deploy to staging/, 'fallback Codex thread/start developerInstructions must not carry deleted memory')
   assert.ok(fallbackStart.params.developerInstructions.includes('Keep literal $& and $$100 intact'), 'fallback Codex developerInstructions must carry refreshed memory literally')
-  assert.doesNotMatch(fallbackStart.params.developerInstructions, /## Working inside DS Bot/, 'refreshed memory instructions stay verbatim on the native channel — no bridge rules')
+  assert.doesNotMatch(fallbackStart.params.developerInstructions, /## Working inside Cluster-Bot/, 'refreshed memory instructions stay verbatim on the native channel — no bridge rules')
 
   // Codex maintenance (`note()`) on a failed resume must reject without calling thread/start
   // (no orphan blank thread created) and clean up live + engine thread entries.
@@ -5048,15 +5060,15 @@ test('bridge rules reach ACP prompts exactly once with a matching promptHash, an
 
   const calls = readFileSync(record, 'utf8').trim().split('\n').map(line => JSON.parse(line))
   const prompt = calls.at(-1).params.prompt.map(block => block.text ?? '').join('\n')
-  assert.match(prompt, /## Working inside DS Bot/, 'ACP prompt carries the bridge rules')
+  assert.match(prompt, /## Working inside Cluster-Bot/, 'ACP prompt carries the bridge rules')
   assert.match(prompt, /schedule_create \/ schedule_list \/ schedule_view \/ schedule_edit/, 'the dsbot schedule tools are named for the CLI')
-  assert.equal(prompt.split('## Working inside DS Bot').length - 1, 1, 'bridge rules appear exactly once in the prompt')
+  assert.equal(prompt.split('## Working inside Cluster-Bot').length - 1, 1, 'bridge rules appear exactly once in the prompt')
   assert.equal(prompt.split('schedule_create / schedule_list / schedule_view / schedule_edit').length - 1, 1, 'the schedule bridge line is not duplicated')
 
   // The recorded hash describes exactly what the prompt carried: the team's words
   // plus one copy of the rules — recomputed here byte for byte, so a doubled
   // injection or a hash over different content both fail.
-  const expectedInstructions = `${sysText}\n## Working inside DS Bot\n- The tools of the user's team reach you through the MCP server named "dsbot". If they are not listed up front, discover and activate them with your tool-search facilities (such as search_tool/use_tool) before assuming they are missing.\n- Scheduled tasks, reminders and recurring automation for the user are created ONLY with the dsbot tools schedule_create / schedule_list / schedule_view / schedule_edit, or group_schedule_create to post to the current group. Never use your own built-in scheduler, cron, reminder, tasks or automation tools for them: those run outside the user's team, and the user can neither see nor manage what they create.`
+  const expectedInstructions = `${sysText}\n## Working inside Cluster-Bot\n- The tools of the user's team reach you through the MCP server named "dsbot". If they are not listed up front, discover and activate them with your tool-search facilities (such as search_tool/use_tool) before assuming they are missing.\n- Scheduled tasks, reminders and recurring automation for the user are created ONLY with the dsbot tools schedule_create / schedule_list / schedule_view / schedule_edit, or group_schedule_create to post to the current group. Never use your own built-in scheduler, cron, reminder, tasks or automation tools for them: those run outside the user's team, and the user can neither see nor manage what they create.`
   assert.equal(records.s1.promptHash, createHash('sha256').update(expectedInstructions).digest('hex'), 'promptHash covers the instructions exactly once')
 
   // Codex and Claude native channels stay verbatim after the same instructions.
@@ -5069,7 +5081,7 @@ test('bridge rules reach ACP prompts exactly once with a matching promptHash, an
   const start = codexCalls.find(call => call.method === 'thread/start')
   assert.equal(start.params.developerInstructions, sysText, 'Codex developerInstructions carry the team words verbatim')
   const turnInput = codexCalls.find(call => call.method === 'turn/start').params.input.map(block => block.text ?? '').join('\n')
-  assert.doesNotMatch(turnInput, /## Working inside DS Bot/, 'no bridge rules in the Codex replay prompt either')
+  assert.doesNotMatch(turnInput, /## Working inside Cluster-Bot/, 'no bridge rules in the Codex replay prompt either')
 })
 
 test('ClaudeEngine forwards extraDirs via --add-dir, deduplicates cwd, and falls back when --add-dir is unsupported', async (t) => {

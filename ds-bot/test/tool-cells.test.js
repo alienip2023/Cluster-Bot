@@ -612,7 +612,7 @@ const notes = (root, options = {}) => {
 test('the live note follows the running sub-call of a program', () => {
   const asking = notes(program([call('message_bot', 'program:ptc:1', { args: { to: 'Writer' }, running: true })], { running: true }))
   assert.deepEqual(asking, [
-    { sessionId: 'chief', id: 'tool:program', entry: { label: 'Delegating to Writer', state: 'sending' } },
+    { sessionId: 'chief', id: 'tool:program', entry: { label: 'Asking Writer', state: 'sending' } },
     { sessionId: 'chief', id: 'tool:program', entry: null },
   ])
   const relaying = notes(program([call('message_bot', 'program:ptc:1', { args: { to: 'Writer' } }), call('group_relay', 'program:ptc:2', { running: true })], { running: true }))
@@ -624,7 +624,7 @@ test('the live note follows the running sub-call of a program', () => {
   assert.deepEqual(notes(program([call('message_bot', 'program:ptc:1', { args: { to: 'Writer' }, running: true })])), [])
   const roster = team({ exchangeTurns: { chief: [1] } })
   assert.deepEqual(notes(program([call('message_bot', 'program:ptc:1', { args: { to: 'Writer' }, running: true })], { running: true }), { roster }), [])
-  assert.equal(notes(call('message_bot', 'direct', { args: { to: 'Writer' }, running: true }))[0].entry.label, 'Delegating to Writer')
+  assert.equal(notes(call('message_bot', 'direct', { args: { to: 'Writer' }, running: true }))[0].entry.label, 'Asking Writer')
 })
 
 // A minimal cards store, as index.js keeps it.
@@ -1494,8 +1494,8 @@ test('a group reply shows presented file cards, preserves avatar on files-only m
     { botId: 'writer', text: '', presented: [{ path: windowsPath }, { path: '' }] },
   ]
   const out = show(call('group_relay', 'direct', { content: { replies } }), { sessionId: 'room', openFile: path => { opened.push(path); return Promise.resolve() } })
-  const rows = findAll(out, node => String(node.props?.className).includes('dsb-deliverable') && !String(node.props?.className).includes('dsb-deliverables') && !String(node.props?.className).includes('dsb-deliverable-'))
-  const links = findAll(out, node => node.type === 'button' && String(node.props?.className).includes('dsb-deliverable-link'))
+  const rows = findAll(out, node => String(node.props?.className).split(' ').includes('bt-pfile'))
+  const links = findAll(out, node => node.type === 'button' && String(node.props?.className).split(' ').includes('bt-pfile'))
   assert.deepEqual(rows.map(text), ['report.docxFinal report', 'notes.md'])
   assert.deepEqual(links.map(node => node.props.title), ['/work/report.docx', windowsPath])
   assert.equal(findAll(out, node => node.props?.className === 'bt-group-msg').length, 1)
@@ -1520,7 +1520,7 @@ test('a group reply shows presented file cards, preserves avatar on files-only m
   })
   assert.equal(findAll(out2, node => node.props?.className === 'bt-lead').length, 1, 'files-only message keeps avatar lead in bubble layout')
   assert.equal(findAll(out2, node => node.props?.className === 'bt-pfiles-row').length, 1)
-  const link2 = find(out2, node => node.type === 'button' && String(node.props?.className).includes('dsb-deliverable-link'))
+  const link2 = find(out2, node => node.type === 'button' && String(node.props?.className).split(' ').includes('bt-pfile'))
   link2.props.onClick()
   await Promise.resolve()
   assert.deepEqual(JSON.parse(JSON.stringify(desktopOpened)), [{ path: '/work/only.pdf', sessionId: 'member-s1' }])
@@ -1531,7 +1531,7 @@ test('a group reply shows presented file cards, preserves avatar on files-only m
     openFile: () => Promise.reject(new Error('not found')),
     actions: { notice: msg => notices.push(msg) },
   })
-  find(out3, node => node.type === 'button' && String(node.props?.className).includes('dsb-deliverable-link')).props.onClick()
+  find(out3, node => node.type === 'button' && String(node.props?.className).split(' ').includes('bt-pfile')).props.onClick()
   await new Promise(resolve => setTimeout(resolve, 10))
   assert.equal(notices.length, 1)
 })
@@ -1568,7 +1568,7 @@ test('a group post trigger and ChatRows earlier part pass openFile through to pr
     useTurnClock: select => select({}), useUi: select => select({ visits: {}, reactions: {} }),
   }))
   effects = []
-  const links = findAll(out, entry => entry.type === 'button' && String(entry.props?.className).includes('dsb-deliverable-link'))
+  const links = findAll(out, entry => entry.type === 'button' && String(entry.props?.className).split(' ').includes('bt-pfile'))
   assert.deepEqual(links.map(text), ['plan.pdf'])
   links[0].props.onClick()
   await Promise.resolve()
@@ -1580,8 +1580,8 @@ test('a group post trigger and ChatRows earlier part pass openFile through to pr
     sessionId: 'room', roster: team(), actions: {}, openFile,
   }))
   effects = []
-  const earlierRows = findAll(rowsOut, entry => String(entry.props?.className).includes('dsb-deliverable') && !String(entry.props?.className).includes('dsb-deliverables') && !String(entry.props?.className).includes('dsb-deliverable-'))
-  const earlierLinks = findAll(rowsOut, entry => entry.type === 'button' && String(entry.props?.className).includes('dsb-deliverable-link'))
+  const earlierRows = findAll(rowsOut, entry => String(entry.props?.className).split(' ').includes('bt-pfile'))
+  const earlierLinks = findAll(rowsOut, entry => entry.type === 'button' && String(entry.props?.className).split(' ').includes('bt-pfile'))
   assert.deepEqual(earlierRows.map(text), ['old.pdfArchived'])
   earlierLinks[0].props.onClick()
   await Promise.resolve()

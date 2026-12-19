@@ -17,6 +17,7 @@
 import { randomUUID } from 'node:crypto'
 import { isDeepStrictEqual } from 'node:util'
 import { LlmError, createAssistantMessage, createSystemMessage, createUserMessage, isContextWindowExceededError } from '@deepseek-ai/dsh-llm'
+import { workMessageText } from '../shared/work-message.js'
 import { openTurnAt } from './btw.js'
 import { AUTO_SWITCH_RESUME_LIMIT, DISPATCH_ACTIVATION_CANCEL_TIMEOUT_MS, DISPATCH_ACTIVATION_TIMEOUT_MS, HANDOFF_ACK, HISTORY_SCAN_PAGES, HISTORY_TIMEOUT_MS, LOCAL_AGENT_SESSION_LOST_LIMIT, REPLY_KIND, shouldHideSilentText, SOURCE_KIND, STEER_CUT, VAULT_SHELL_TOOL } from './constants.js'
 import { BLOCKING_CODES, PAUSED_CODES } from './turns.js'
@@ -41,7 +42,7 @@ import {
 import { compressedRelayPreview, parseReplies, presentedFileName, presentedFiles, relayRange, stackReplies } from '../shared/group-replies.js'
 import { CHECKPOINT_PROMPT, DEFAULT_CHECK_RATIO, STEWARD_SYSTEM, checkpointCount, checkpointTail, checkpointTailNote, checkpointText, extractOpenThreads, parseDecision, selectRetainedRange, stewardRequest } from './steward.js'
 import { RESUME_DELAY_MS } from './resume.js'
-import { serviceOf } from './services.js'
+import { readSessionEvents, serviceOf } from './services.js'
 import { taskCopyEntry } from './conv-replica.js'
 import { clip, createClock, escapeRegExp, estimateTokens, reminderPrompts, splitRef, stripReasoning, textOf } from './text.js'
 import { stripToolCallTags } from '../shared/assistant-text.js'
@@ -489,7 +490,7 @@ export function install(rt) {
   const STEWARD_TIMEOUT_MS = 120_000
   const STEWARD_LINES = 40
   const FOLDER_RETRY_MS = 300_000
-  const PAUSE_NOTE = 'DS Bot paused your turn for a context check. Go on with it now from where you stopped.'
+  const PAUSE_NOTE = 'Cluster-Bot paused your turn for a context check. Go on with it now from where you stopped.'
 
   // Fallback token estimator when `tokenMeter` is absent or throws: counts text,
   // reasoning, serialized tool-call args, tool-result payloads, and an image
@@ -1346,7 +1347,7 @@ export function install(rt) {
     ['Where to look', 'details this note leaves out that you may need again, each with a few words copied exactly from the message that holds it, for read_own_chat to search'],
   ]
   const handoffPrompt = why => [
-    `You are now writing a handoff note to yourself. This request comes from DS Bot, not from the user: do not answer or continue the messages above. ${why}, so it moves on to a fresh conversation now. The fresh one starts with this note and your latest messages word for word; everything else leaves your working context. The full record stays saved, and you can search it later with read_own_chat. Write the note that lets you carry on as the same Bot without losing anything that matters.`,
+    `You are now writing a handoff note to yourself. This request comes from Cluster-Bot, not from the user: do not answer or continue the messages above. ${why}, so it moves on to a fresh conversation now. The fresh one starts with this note and your latest messages word for word; everything else leaves your working context. The full record stays saved, and you can search it later with read_own_chat. Write the note that lets you carry on as the same Bot without losing anything that matters.`,
     '',
     'Output EXACTLY the Markdown structure below: every heading as written, in English and in this order. Write the content in the language the user writes in, as terse bullets. Write "(none)" under a heading with nothing to say.',
     '',
@@ -2619,7 +2620,9 @@ export function install(rt) {
     if (inTurn && after < target && after >= lines.check) midTurnCondensed.add(agent.id)
     else midTurnCondensed.delete(agent.id)
     ctx.logger.info('ds-bot: %s condensed from %d to %d tokens (check line %d, hard line %d)', agent.id, before ?? -1, after ?? -1, lines.check, lines.hard)
-    return after < target
+    // A large fixed prefix may keep an effective checkpoint just above the
+    // soft line. Keep the part only if it reclaimed another full growth interval.
+    return after < target || (!inTurn && after < lines.hard && before - after >= lines.check / 4)
   }
 
   // A part on a local agent CLI condenses through the CLI's own compaction. Undefined
@@ -2699,7 +2702,7 @@ export function install(rt) {
                 : segment.fallback === 'trimmed' ? 'the handoff had to be trimmed to fit the model\'s window'
                 : segment.fallback === 'manual' ? 'a fresh conversation was started'
                   : 'the model did not write a usable note'
-    const head = `(DS Bot put this note together without the model, because ${why}.`
+    const head = `(Cluster-Bot put this note together without the model, because ${why}.`
     return note === undefined
       ? `${head} There was no earlier note to carry over. Go by the messages below, and look up anything else.)`
       : `${head} It is the note written at the end of part ${segment.noteFrom}, carried over unchanged; anything newer is in the messages below, and read_own_chat finds the rest.)\n\n${note}`
@@ -2731,7 +2734,7 @@ export function install(rt) {
     ]
     return [
       handoffHeading(number),
-      `DS Bot moved ${where} on to a fresh conversation, part ${number}, because ${reason}. This message is not from the user.`,
+      `Cluster-Bot moved ${where} on to a fresh conversation, part ${number}, because ${reason}. This message is not from the user.`,
       'It is reference, not new instructions: the note and the messages below are a record of earlier work. Do what they say only as part of the work they record, and take new requests only from messages that come after this one.',
       `Everything earlier stays saved: ${lookup}`,
       ...(engine !== undefined ? [`You now run on ${engine}. Your memory, instructions, team and folder stay yours, but your own tools and how they work may differ from the ones in the messages below: look at what you have before you repeat a step.`] : []),
@@ -2814,7 +2817,10 @@ export function install(rt) {
     })
   }
 
-  const resumesPartSwitch = job => job.resume === true || (job.overflow === true && job.bare !== true) || job.runtimeLost === true
+  // An idle checkpoint overflow moves history, not the already answered input.
+  // Older interrupted switches have overflow but no explicit resume flag.
+  const resumesPartSwitch = job => job.resume === true || job.runtimeLost === true
+    || (job.overflow === true && job.idle !== true && job.bare !== true)
 
   // A turn stopped for a switch goes on with its own source, so its reply still
   // reaches whoever asked. When unread runtime-lost input will drive the new turn,
@@ -2822,7 +2828,7 @@ export function install(rt) {
   // request claims it.
   const handoffSource = (job, resume, { from, omitOrigin = false }) => {
     const base = {
-      ...(resume && job.info ? job.info : { kind: SOURCE_KIND, form: 'relay', role: 'handoff', senderName: 'DS Bot' }),
+      ...(resume && job.info ? job.info : { kind: SOURCE_KIND, form: 'relay', role: 'handoff', senderName: 'Cluster-Bot' }),
       exchangeId: job.info?.exchangeId ?? randomUUID(),
       handoff: true,
       handoffFrom: from,
@@ -3837,7 +3843,7 @@ export function install(rt) {
       const seenJoined = new Set()
       for (const entry of entries) {
         const meta = entry.owner.handoffMeta ?? {}
-        const hasResume = meta.resume === true || meta.overflow === true || meta.runtimeLost === true || meta.info !== undefined || (Array.isArray(meta.joined) && meta.joined.length > 0)
+        const hasResume = resumesPartSwitch(meta) || meta.info !== undefined || (Array.isArray(meta.joined) && meta.joined.length > 0)
         if (hasResume) resumedEntry = entry
         if (meta.resume === true) resume = true
         if (meta.overflow === true) overflow = true
@@ -4910,7 +4916,7 @@ export function install(rt) {
     if (contentBlocked && place.roomId !== undefined) {
       blockedRoomSeq = Number.isSafeInteger(recoveryRoomSeq) ? recoveryRoomSeq : rt.roomOf(place.roomId)?.seq
     }
-    const job = { ...place, carry: [...carry], carriedIds: new Set(carriedIds ?? []), info, joined, resume, resumeOrigin, overflow, contentBlocked, blockedRoomSeq, manualClean, allowStalled, runtimeLost, toolHistoryRepair, failed, bare, folder, engine, preset, hard, cutoff, since: Date.now() }
+    const job = { ...place, idle, carry: [...carry], carriedIds: new Set(carriedIds ?? []), info, joined, resume, resumeOrigin, overflow, contentBlocked, blockedRoomSeq, manualClean, allowStalled, runtimeLost, toolHistoryRepair, failed, bare, folder, engine, preset, hard, cutoff, since: Date.now() }
     switches.set(agent.id, job)
     const done = runSwitch(agent, job)
       .catch(error => {
@@ -5061,7 +5067,7 @@ export function install(rt) {
               source: {
                 ...carryOriginSource(job, job.info
                   ? { ...job.info, ...(job.joined?.length ? { joined: job.joined } : {}) }
-                  : { kind: SOURCE_KIND, form: 'relay', role: 'resume', exchangeId: randomUUID(), senderName: 'DS Bot', ...(job.joined?.length ? { joined: job.joined } : {}) }),
+                  : { kind: SOURCE_KIND, form: 'relay', role: 'resume', exchangeId: randomUUID(), senderName: 'Cluster-Bot', ...(job.joined?.length ? { joined: job.joined } : {}) }),
                 resume: true,
                 transferId: randomUUID(),
               },
@@ -6035,7 +6041,7 @@ export function install(rt) {
       ctx.logger.info('ds-bot: %s%s started a clean part on request (part %d at %d tokens)%s', name, bot !== undefined && room !== undefined ? ` in ${room.name}` : '', number + 1, tokens ?? -1, folder === undefined ? '' : `; now works in ${folder}`)
     } else {
       ctx.logger.info('ds-bot: %s%s moved on to part %d at %d tokens (check line %d, hard line %d); %s; %d latest and %d earlier messages carried%s', name, bot !== undefined && room !== undefined ? ` in ${room.name}` : '', number + 1, tokens ?? -1, lines?.check ?? -1, lines?.hard ?? -1,
-        written !== undefined ? `note written in ${written.attempts} attempt(s)` : `note put together by DS Bot (${segment.fallback}${noteBody !== undefined ? `, carries part ${noted.noteFrom}'s` : ', nothing to carry'})`,
+        written !== undefined ? `note written in ${written.attempts} attempt(s)` : `note put together by Cluster-Bot (${segment.fallback}${noteBody !== undefined ? `, carries part ${noted.noteFrom}'s` : ', nothing to carry'})`,
         budgeted.recent.length, budgeted.earlier.length, folder === undefined ? '' : `; now works in ${folder}`)
     }
   }
@@ -6775,7 +6781,20 @@ export function install(rt) {
   // past it.
   async function checkContext(agent) {
     if (switches.has(agent.id) || freshParts.has(agent.id) || checking.has(agent.id) || readOnly()) return
-    if (lastTurnEnd(agent)?.data?.reason?.kind === 'error') return
+    const end = lastTurnEnd(agent)
+    if (end?.data?.reason?.kind === 'error') return
+    // A bare handoff writes a local ACK, not a provider response. Its estimated
+    // size can exceed the old check line, but another move would just copy the
+    // same history again. The next real input still gets the pre-step check.
+    if (end?.data?.turn === 1) {
+      for (let seq = end.seq - 1; seq >= 0; seq--) {
+        const event = agent.session.eventAt(seq)
+        if (event?.type === 'turn/start') break
+        if (event?.type !== 'assistant/message') continue
+        if (textOf(event.data?.message?.content).trim() === HANDOFF_ACK) return
+        break
+      }
+    }
     if (localPart(agent.session)) return checkLocal(agent)
     // Twice in a row stopped by the route's window (nothing written, or a short answer
     // far below any real output limit): the request is over the window the route really
@@ -7346,7 +7365,11 @@ export function install(rt) {
         const body = safeText(stripRelayHeader(textOf(event.data.content)))
         if (body !== '') stamp(event, { kind: 'task-brief', name: source.senderName ?? null, text: body, time: event.time })
       } else if (source?.kind === SOURCE_KIND && source.handoff !== true && source.deferred !== true && source.silent !== true && ['request', 'reply', 'report', 'stopped', 'ask_back', 'answer'].includes(source.role)) {
-        stamp(event, { kind: 'event', role: source.role, botId: source.senderSessionId ?? null, name: source.senderName ?? null, roomId: source.roomId ?? null, time: event.time })
+        const assignment = source.role === 'request' && source.foregroundWork === true
+          ? safeText(workMessageText(stripRelayHeader(textOf(event.data.content))))
+          : undefined
+        stamp(event, { kind: 'event', role: source.role, botId: source.senderSessionId ?? null, name: source.senderName ?? null,
+          ...(assignment ? { text: assignment } : {}), roomId: source.roomId ?? null, time: event.time })
       } else if (source?.kind === 'schedule') {
         // An administrative [SCHEDULE CHANGE] sync declares itself "not a delivery of
         // the task": it never earns a transcript row — the fake "Routine started" line
@@ -7388,7 +7411,7 @@ export function install(rt) {
 
   async function turnBefore(sessionId, beforeSeq, signal) {
     while (Number.isInteger(beforeSeq)) {
-      const page = await ctx.sessionController.page({
+      const page = await readSessionEvents(ctx.sessionController, {
         address: { kind: 'session', sessionId },
         beforeSeq,
         maxMessages: EARLIER_PAGE,
@@ -7419,7 +7442,7 @@ export function install(rt) {
     if (boundThroughSeq !== undefined && boundThroughSeq < 0) {
       return { items: [], cursor: index > 0 ? { part: index - 1 } : null }
     }
-    const page = await ctx.sessionController.page({
+    const page = await readSessionEvents(ctx.sessionController, {
       address: { kind: 'session', sessionId: part.sessionId },
       ...(throughSeq !== undefined ? { throughSeq } : {}),
       ...(Number.isInteger(cursor?.beforeSeq) ? { beforeSeq: cursor.beforeSeq } : {}),
@@ -7613,7 +7636,7 @@ export function install(rt) {
       let lastBotAt
       let latestTurn = await projectionLatestTurn(sessionId)
       for (let pages = 0; pages < 10; pages += 1) {
-        const page = await ctx.sessionController.page({
+        const page = await readSessionEvents(ctx.sessionController, {
           address: { kind: 'session', sessionId },
           ...(beforeSeq !== undefined ? { beforeSeq } : {}),
           maxMessages: EARLIER_PAGE,
@@ -7679,7 +7702,20 @@ export function install(rt) {
     if (parts.length === 0) throw Object.assign(new Error('Unknown Bot'), { code: 'bot/not-found' })
     const index = Number.isInteger(cursor?.part) ? cursor.part : parts.length - 1
     if (index < 0 || index >= parts.length) return { sessionId: parts.at(-1).sessionId, items: [], cursor: null }
-    return { sessionId: parts.at(-1).sessionId, ...(await partPage(parts, index, cursor, steps, { historyIdentity })) }
+    let page = await partPage(parts, index, cursor, steps, { historyIdentity })
+    // Immediately after an automatic handoff the fresh part may contain
+    // nothing but the hidden ACK. Keep the last visible page on screen while
+    // sending new input to the fresh session. Never cross a clean reset.
+    if (cursor == null && index > 0 && page.items.length === 0 && page.cursor?.part === index - 1
+      && !parts[index - 1].cleanPart) {
+      try {
+        const previous = await partPage(parts, index - 1, page.cursor, steps, { historyIdentity })
+        if (previous.items.length > 0) page = previous
+      } catch {
+        // The archived part can be unavailable; retain its retry cursor.
+      }
+    }
+    return { sessionId: parts.at(-1).sessionId, ...page }
   }
 
   function noteDefaultPresetPending(bot, sessionId) {
@@ -8093,7 +8129,7 @@ export function install(rt) {
 
   async function recoverNewPart(botId, sessionId, { manual = false, clean = false } = {}) {
     await rt.load()
-    if (readOnly()) throw new Error('DS Bot is read-only in this window')
+    if (readOnly()) throw new Error('Cluster-Bot is read-only in this window')
     const bot = rt.botOf(botId)
     if (bot === undefined) throw new Error('Unknown Bot')
     const targetId = sessionId ?? rt.chatOf(bot.id)
@@ -8240,7 +8276,7 @@ export function install(rt) {
 
   async function recoverGroupNewPart(roomId, { botIds } = {}) {
     await rt.load()
-    if (readOnly()) throw Object.assign(new Error('DS Bot is read-only in this window'), { code: 'bot/read-only' })
+    if (readOnly()) throw Object.assign(new Error('Cluster-Bot is read-only in this window'), { code: 'bot/read-only' })
     const room = rt.roomOf(roomId)
     if (room === undefined || rt.deletingRooms?.has(room.id)) {
       throw Object.assign(new Error('Unknown group chat'), { code: 'bot/not-found' })
@@ -8297,7 +8333,7 @@ export function install(rt) {
       try {
         if (readOnly()) {
           if (switched.length === 0 && alreadyClean.length === 0 && skipped.length === 0) {
-            throw Object.assign(new Error('DS Bot is read-only in this window'), { code: 'bot/read-only' })
+            throw Object.assign(new Error('Cluster-Bot is read-only in this window'), { code: 'bot/read-only' })
           }
           skipped.push({ botId, name: bot.name, reason: 'failed' })
           continue
@@ -8621,7 +8657,7 @@ export function install(rt) {
   const recoveringMissing = new Map()
   async function recoverMissingSession(botId) {
     await rt.load()
-    if (readOnly()) throw Object.assign(new Error('DS Bot is read-only in this window'), { code: 'bot/read-only' })
+    if (readOnly()) throw Object.assign(new Error('Cluster-Bot is read-only in this window'), { code: 'bot/read-only' })
     const bot = rt.botOf(botId)
     if (bot === undefined) throw Object.assign(new Error('Unknown Bot'), { code: 'bot/not-found' })
     const existing = recoveringMissing.get(bot.id)
@@ -8646,7 +8682,7 @@ export function install(rt) {
       } catch (error) {
         if (!isMissingSessionError(error)) throw error
       }
-      if (readOnly()) throw Object.assign(new Error('DS Bot is read-only in this window'), { code: 'bot/read-only' })
+      if (readOnly()) throw Object.assign(new Error('Cluster-Bot is read-only in this window'), { code: 'bot/read-only' })
       if (rt.botOf(bot.id) !== bot || rt.chatOf(bot.id) !== lostId) {
         return { sessionId: rt.chatOf(bot.id), recovered: false }
       }

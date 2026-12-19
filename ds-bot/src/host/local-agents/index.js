@@ -198,9 +198,18 @@ export function install(rt, {
     }
   }
   let scanning
-  async function scan(options) {
+  let pendingScan
+  function scan(options) {
+    if (pendingScan && !options?.force) return pendingScan
     scanning?.abort()
     const controller = scanning = new AbortController()
+    const job = discover(controller, options).finally(() => {
+      if (pendingScan === job) pendingScan = undefined
+    })
+    pendingScan = job
+    return job
+  }
+  async function discover(controller, options) {
     await refreshDirs(options)
     if (disposed || controller.signal.aborted) return []
     const routes = Object.keys(ENGINES)
@@ -629,6 +638,8 @@ export function install(rt, {
     if (registration === undefined) {
       if (routes.length === 0) return
       registration = llm().registerAdapter(routes, adapter)
+    } else if (routes.length === registeredRoutes.size && routes.every(route => registeredRoutes.has(route))) {
+      return
     } else registration.replace(routes)
     registeredRoutes = new Set(routes)
   }

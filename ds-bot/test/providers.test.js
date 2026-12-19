@@ -96,6 +96,21 @@ test('without DSH settings or credentials no model needs a key, and there is no 
   assert.deepEqual(await rt.providersView(), { available: false })
 })
 
+test('settings overview shares catalog reads but editing models refreshes them', async () => {
+  const { rt } = dsh()
+  const list = rt.ctx.llm.listModels
+  let reads = 0
+  rt.ctx.llm.listModels = async (...args) => { reads++; return list(...args) }
+  await rt.catalog()
+  const warm = reads
+  assert.ok(warm > 0)
+  const overview = await rt.providersView({ overview: true })
+  assert.equal(reads, warm)
+  const editor = await rt.providersView()
+  assert.ok(reads > warm)
+  assert.deepEqual(overview.providers, editor.providers)
+})
+
 test('the page lists the providers set up and the ones DSH can add', async () => {
   const { rt } = dsh({ keys: { DEEPSEEK_API_KEY: 'k' }, user: { providers: { moonshotai: { apiKeyEnv: 'MOONSHOTAI_API_KEY' } } } })
   const view = await rt.providersView()
@@ -131,8 +146,8 @@ test('a saved API key goes to the provider\'s reference and frees its models', a
 
 test('a key set outside DS Bot is not overwritten or removed', async () => {
   const { rt, writes } = dsh({ keys: { DEEPSEEK_API_KEY: 'k' }, readOnly: ['DEEPSEEK_API_KEY'] })
-  await assert.rejects(rt.setProviderKey('deepseek-official', 'sk-test'), /set outside DS Bot/)
-  await assert.rejects(rt.clearProviderKey('deepseek-official'), /set outside DS Bot/)
+  await assert.rejects(rt.setProviderKey('deepseek-official', 'sk-test'), /set outside Cluster-Bot/)
+  await assert.rejects(rt.clearProviderKey('deepseek-official'), /set outside Cluster-Bot/)
   assert.deepEqual(writes, [])
   assert.deepEqual(row(await rt.providersView(), 'deepseek-official').key, { configured: true, writable: false })
 })
@@ -454,7 +469,7 @@ test('a key the environment supplies is used but not removed from the page', asy
   const detail = await rt.providerDetail('relay')
   assert.equal(detail.key.source, 'env')
   writes.length = 0
-  await assert.rejects(rt.saveProvider({ provider: 'relay', revision: detail.revision, key: null }), /set outside DS Bot/)
+  await assert.rejects(rt.saveProvider({ provider: 'relay', revision: detail.revision, key: null }), /set outside Cluster-Bot/)
   assert.deepEqual(writes, [])
 })
 

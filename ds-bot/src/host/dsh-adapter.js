@@ -8,7 +8,7 @@ import { DISPATCH_ACTIVATION_CANCEL_TIMEOUT_MS, DISPATCH_ACTIVATION_TIMEOUT_MS, 
 import { isTransientTurnFailure, TERMINAL_WORK_STATUSES } from './coordination-db.js'
 import { isContextOnlySource } from './context-messages.js'
 import { headOf, textOf } from './text.js'
-import { serviceOf } from './services.js'
+import { canReadSessionEvents, readSessionEvents, provideSessionEvidence, serviceOf } from './services.js'
 import { isMissingSessionError } from './threads.js'
 import { providerRetryAfterMsOf } from './overload.js'
 import { answerSender, BLOCKING_CODES } from './turns.js'
@@ -1227,14 +1227,14 @@ export function install(rt) {
         obs?.[Symbol.dispose]?.()
       }
     }
-    if (typeof ctx.sessionController?.page === 'function') {
+    if (canReadSessionEvents(ctx.sessionController)) {
       const pages = []
       let beforeSeq
       let truncated = false
       const effectiveSignal = signal ?? new AbortController().signal
       try {
         for (let i = 0; i < 20; i += 1) {
-          const page = await ctx.sessionController.page({
+          const page = await readSessionEvents(ctx.sessionController, {
             address: { kind: 'session', sessionId },
             ...(beforeSeq !== undefined ? { beforeSeq } : {}),
             maxMessages: 200,
@@ -2349,10 +2349,10 @@ export function install(rt) {
     return { kind: 'enter', messages: [] }
   }
 
-  const watchBusySessionsForIdle = () => {
+  const watchBusySessionsForIdle = (sessions = collectBusySessions()) => {
     const agentsSvc = ctx.get?.('agents')
     if (typeof agentsSvc?.get !== 'function') return
-    for (const sid of collectBusySessions()) {
+    for (const sid of sessions) {
       if (idleWatchers.has(sid)) continue
       const liveAgent = agentsSvc.get(sid)
       if (liveAgent?.status === 'running' && typeof liveAgent.whenIdle === 'function') {
@@ -2699,7 +2699,7 @@ export function install(rt) {
       }
     }
     if (typeof sessionQuery?.observeSession === 'function') return true
-    if (typeof ctx.sessionController?.page === 'function') return true
+    if (canReadSessionEvents(ctx.sessionController)) return true
     return false
   }
 
@@ -3398,12 +3398,26 @@ export function install(rt) {
           await adoptActiveDeliveryInner(coordDb.getWork(work.workId), sessionId, deliveryStatus)
           return 'dispatched'
         }
-        releaseClaimRecord(sessionId, claimRecord)
-        if (hasDispatchLease(coordDb, dispatchLease)
-          && coordDb.getWork(work.workId)?.claimToken === claimToken) {
-          coordDb.requeueInterruptedWork(work.workId, { reason: 'session_busy' })
+        // A native DSH agent can accept a fresh call in its next-turn inbox
+        // while running. Keep the claim until that delivery (not the unrelated
+        // live turn) finishes. Never infer admission from ambiguous history.
+        const canQueue = work.kind === 'task' && !cliCap?.serialPerSession
+          && unreadMessages.length > 0 && unreadMessages.every(msg => msg.kind === 'request'
+            && msg.payload?.when !== 'queue'
+            && (msg.payload?.allowBusy === true || msg.payload?.steer === true
+              || msg.payload?.when === undefined))
+          && deliveryStatus?.status === 'not_found' && !deliveryStatus.truncated
+        if (!canQueue) {
+          // Once released, this session disappears from collectBusySessions.
+          // Watch the unrelated turn too, otherwise only the retry timer wakes it.
+          watchBusySessionsForIdle([sessionId])
+          releaseClaimRecord(sessionId, claimRecord)
+          if (hasDispatchLease(coordDb, dispatchLease)
+            && coordDb.getWork(work.workId)?.claimToken === claimToken) {
+            coordDb.requeueInterruptedWork(work.workId, { reason: 'session_busy' })
+          }
+          return 'deferred'
         }
-        return 'deferred'
       }
       const caps = dshCapabilities(agent)
 
@@ -5207,7 +5221,7 @@ export function install(rt) {
         return { status: 'error', error }
       }
     }
-    if (typeof ctx.sessionController?.page === 'function' && typeof rt.eventsBackwards === 'function') {
+    if (canReadSessionEvents(ctx.sessionController) && typeof rt.eventsBackwards === 'function') {
       try {
         const collected = []
         const read = {}
@@ -5281,6 +5295,7 @@ export function install(rt) {
     return true
   }
 
+  provideSessionEvidence(rt, readSessionEvidence)
   Object.assign(rt, {
     dshCapabilities,
     kickScheduler,
@@ -5299,7 +5314,6 @@ export function install(rt) {
     noteHeldPartDeliveryRecovery,
     retireForegroundNotes,
     queryDeliveryStatus,
-    readSessionEvidence,
     registerPromptGate,
     yieldToolTurn,
     clearFallbackYield,

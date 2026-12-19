@@ -65,8 +65,8 @@ function renderWhaleMark({ size = 76, badge = 'ok', interactive = false } = {}) 
     ? '<span class="mark-badge mark-badge-ok" aria-hidden="true"><svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 8.5 6.5 11.5 12.5 4.8"/></svg></span>'
     : '<span class="mark-badge mark-badge-err" aria-hidden="true"><svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M4.5 4.5 11.5 11.5M11.5 4.5 4.5 11.5"/></svg></span>'
   const cls = `mark-wrap mark-wrap-hero${interactive ? ' mark-wrap-interactive' : ''}`
-  const attrs = interactive ? ' id="dsb-whale" role="button" tabindex="-1" aria-label="DS Bot"' : ''
-  const svgA11y = interactive ? ' aria-hidden="true"' : ' role="img" aria-label="DS Bot"'
+  const attrs = interactive ? ' id="dsb-whale" role="button" tabindex="-1" aria-label="Cluster-Bot"' : ''
+  const svgA11y = interactive ? ' aria-hidden="true"' : ' role="img" aria-label="Cluster-Bot"'
   const eyesGroupAttr = interactive ? ' id="dsb-eyes"' : ''
   const tiltAttr = interactive ? ' id="dsb-whale-tilt"' : ''
   return `<div class="${cls}"${attrs} style="width:${size}px;height:${size}px">
@@ -503,7 +503,7 @@ export function renderOAuthCallbackPage({ ok = true, title = '', body = '', lang
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <link rel="icon" type="image/svg+xml" href="${FAVICON_DATA_URI}">
-  <title>${safeTitle} — DS Bot</title>
+  <title>${safeTitle} — Cluster-Bot</title>
   <style>
     :root {
       color-scheme: light dark;

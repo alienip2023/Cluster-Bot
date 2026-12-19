@@ -488,8 +488,8 @@ async function handleOAuthCallback(request, env, providerId, nowMs, fetchFn) {
       return htmlResponse(renderErrorPage({
         title: lang === 'zh' ? '登录链接已失效' : 'Sign-in link expired',
         message: lang === 'zh'
-          ? '该登录回调已使用或已过期，请返回 DS Bot 重新发起登录。'
-          : 'This sign-in callback has already been used or expired. Return to DS Bot and try again.',
+          ? '该登录回调已使用或已过期，请返回 Cluster-Bot 重新发起登录。'
+          : 'This sign-in callback has already been used or expired. Return to Cluster-Bot and try again.',
         code: 'invalid_state',
         lang,
       }), { status: 400, extraHeaders: { 'referrer-policy': 'no-referrer' } })
@@ -848,8 +848,8 @@ function serviceUnavailableResponse(request, env, pathname) {
     return htmlResponse(renderErrorPage({
       title: lang === 'zh' ? '登录服务暂时不可用' : 'Sign-in temporarily unavailable',
       message: lang === 'zh'
-        ? '账号服务当前繁忙或正在维护，请稍后返回 DS Bot 重试。'
-        : 'The account service is temporarily unavailable. Please wait a moment and try again from DS Bot.',
+        ? '账号服务当前繁忙或正在维护，请稍后返回 Cluster-Bot 重试。'
+        : 'The account service is temporarily unavailable. Please wait a moment and try again from Cluster-Bot.',
       code: 'temporarily_unavailable',
       lang,
     }), {

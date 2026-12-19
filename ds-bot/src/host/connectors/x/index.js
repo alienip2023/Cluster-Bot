@@ -1490,12 +1490,12 @@ export function install(rt, host) {
         return
       }
       if (parsed.pathname !== '/callback') {
-        reply(404, zh ? '页面不存在' : 'Not found', zh ? '请返回 DS Bot。' : 'Return to DS Bot.', false)
+        reply(404, zh ? '页面不存在' : 'Not found', zh ? '请返回 Cluster-Bot。' : 'Return to Cluster-Bot.', false)
         return
       }
       const current = activeSetup
       if (!current || current.id !== setupId || current.kind !== 'oauth') {
-        reply(410, zh ? '登录已过期' : 'Sign-in expired', zh ? '请在 DS Bot 中重新发起 X 登录。' : 'Start X sign-in again in DS Bot.', false)
+        reply(410, zh ? '登录已过期' : 'Sign-in expired', zh ? '请在 Cluster-Bot 中重新发起 X 登录。' : 'Start X sign-in again in Cluster-Bot.', false)
         return
       }
       const returnedError = parsed.searchParams.get('error')
@@ -1509,7 +1509,7 @@ export function install(rt, host) {
       }
       const returnedState = parsed.searchParams.get('state') ?? ''
       if (!timingSafeTextEqual(returnedState, current.stateParam)) {
-        reply(400, zh ? '状态校验失败' : 'State mismatch', zh ? '此登录回调与当前会话不匹配，请返回 DS Bot 重试。' : 'This sign-in response does not match the active session. Try again in DS Bot.', false)
+        reply(400, zh ? '状态校验失败' : 'State mismatch', zh ? '此登录回调与当前会话不匹配，请返回 Cluster-Bot 重试。' : 'This sign-in response does not match the active session. Try again in Cluster-Bot.', false)
         return
       }
       const code = (parsed.searchParams.get('code') ?? '').trim()
@@ -1519,13 +1519,13 @@ export function install(rt, host) {
       }
       void completeOAuthExchange(current, code).then(
         () => {
-          reply(200, zh ? '已连接 X' : 'Connected to X', zh ? '你可以关闭此标签页并返回 DS Bot。' : 'You can close this tab and return to DS Bot.', true)
+          reply(200, zh ? '已连接 X' : 'Connected to X', zh ? '你可以关闭此标签页并返回 Cluster-Bot。' : 'You can close this tab and return to Cluster-Bot.', true)
         },
         (error) => {
           // A duplicated or refreshed browser callback hits the already-in-flight
           // exchange as a benign race: the original completion must keep going.
           if (error?.code === 'x/duplicate-exchange') {
-            reply(409, zh ? '正在完成登录' : 'Sign-in already completing', zh ? '本次登录已在处理中，请返回 DS Bot。' : 'This sign-in is already finishing. Return to DS Bot.', true)
+            reply(409, zh ? '正在完成登录' : 'Sign-in already completing', zh ? '本次登录已在处理中，请返回 Cluster-Bot。' : 'This sign-in is already finishing. Return to Cluster-Bot.', true)
             return
           }
           if (activeSetup?.id === setupId) {
@@ -1533,7 +1533,7 @@ export function install(rt, host) {
             setupError = error?.message || 'Could not finish X OAuth sign-in.'
             rt.notifyLive?.()
           }
-          reply(500, zh ? 'X 登录失败' : 'X sign-in failed', error?.message || (zh ? '无法完成登录，请返回 DS Bot 重试。' : 'Could not complete sign-in. Return to DS Bot and try again.'), false)
+          reply(500, zh ? 'X 登录失败' : 'X sign-in failed', error?.message || (zh ? '无法完成登录，请返回 Cluster-Bot 重试。' : 'Could not complete sign-in. Return to Cluster-Bot and try again.'), false)
         },
       )
     })

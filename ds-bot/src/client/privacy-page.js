@@ -57,9 +57,10 @@ export function PrivacyPage({ actions, run, Section, Row, readOnly = false }) {
       ? h('div', { key: 'env', className: 'bt-note bt-priv-banner', role: 'status' },
           t('Telemetry is disabled by {env}.', { env: state.envReason }))
       : null,
-    h(Section, { key: 'dsbot', title: t('DS Bot telemetry') },
+    h(Section, { key: 'dsbot', title: t('Cluster-Bot telemetry') },
       h(Row, {
         label: t('Anonymous usage statistics'),
+        settingId: 'privacy-usage',
         hint: t('Daily active count, versions, OS, and built-in feature overview. Sent at most once per day.'),
       }, h(Switch, {
         label: t('Anonymous usage statistics'),
@@ -69,7 +70,8 @@ export function PrivacyPage({ actions, run, Section, Row, readOnly = false }) {
       })),
       h(Row, {
         label: t('Anonymous error reports'),
-        hint: t('Error codes and DS Bot source frames only. No messages, file paths, or chats.'),
+        settingId: 'privacy-errors',
+        hint: t('Error codes and Cluster-Bot source frames only. No messages, file paths, or chats.'),
       }, h(Switch, {
         label: t('Anonymous error reports'),
         on: !disabled && state?.errors === true && state?.noticeAccepted === true,
@@ -98,6 +100,7 @@ export function PrivacyPage({ actions, run, Section, Row, readOnly = false }) {
         : null,
       h(Row, {
         label: t('Upload Session Log to DeepSeek API'),
+        settingId: 'privacy-session-log',
         hint: t('Sends incremental session logs to DeepSeek when using the official DeepSeek API. Private Bots are always excluded.'),
       },
       state?.dshSessionLogOverridden === true
@@ -116,6 +119,7 @@ export function PrivacyPage({ actions, run, Section, Row, readOnly = false }) {
       })),
       h(Row, {
         label: t('Send feedback sessions to DeepSeek'),
+        settingId: 'privacy-feedback-sessions',
         hint: t('Only used when submitting feedback in Classic Agent mode. Private Bots and secrets are excluded. Restart to apply fully.'),
       }, h(Switch, {
         label: t('Send feedback sessions to DeepSeek'),
@@ -157,7 +161,7 @@ export function TelemetryNotice({ actions, leaving = false, onDone }) {
   h('div', { className: 'bt-priv-head' },
     h('span', { className: 'bt-priv-icon', 'aria-hidden': true }, h(ShieldIcon)),
     h('div', { className: 'bt-priv-head-copy' },
-      h('h2', { id: 'bt-priv-title', className: 'bt-priv-title' }, t('Help improve DS Bot')),
+      h('h2', { id: 'bt-priv-title', className: 'bt-priv-title' }, t('Help improve Cluster-Bot')),
       h('p', { className: 'bt-priv-sub' }, t('Chats, memories, secrets, file paths, Bot names, private Bots, and IP addresses are never sent.')))),
   h('div', { className: 'bt-set-card bt-priv-card' },
     h('div', { className: 'bt-set-row bt-priv-row' },
@@ -169,11 +173,11 @@ export function TelemetryNotice({ actions, leaving = false, onDone }) {
     h('div', { className: 'bt-set-row bt-priv-row' },
       h('div', { className: 'bt-set-copy' },
         h('span', null, t('Anonymous error reports')),
-        h('span', { className: 'bt-set-hint' }, t('Error codes and DS Bot source line frames only — no messages, paths, or chats.'))),
+        h('span', { className: 'bt-set-hint' }, t('Error codes and Cluster-Bot source line frames only — no messages, paths, or chats.'))),
       h('div', { className: 'bt-set-control' },
         h(Switch, { label: t('Anonymous error reports'), on: errors, disabled: busy, onChange: setErrors })))),
   h('p', { className: 'bt-priv-foot-note' },
-    t('Change anytime in Settings → About DS Bot → Privacy.'),
+    t('Change anytime in Settings → About Cluster-Bot → Privacy.'),
     ' ',
     h('a', { className: 'bt-priv-link', href: 'https://dsbot.app/privacy', target: '_blank', rel: 'noopener noreferrer' }, t('Privacy policy'))),
   h('div', { className: 'bt-priv-actions' },

@@ -263,7 +263,7 @@ export function installLocale(locale, options = {}) {
     try {
       for (const [key, entry] of supplements) {
         const map = locale.dicts.get(entry.ns)
-        if (![...(map?.values() ?? [])].includes(entry.source)) dropSupplement(key)
+        if (map?.get('en') !== entry.source && map?.get('zh') !== entry.source) dropSupplement(key)
       }
       for (const [langId, namespaces] of Object.entries(DSH_LOCALE_PACKS)) {
         for (const [ns, dict] of Object.entries(namespaces ?? {})) {
@@ -283,13 +283,17 @@ export function installLocale(locale, options = {}) {
     }
   }
 
-  const syncPack = (langId) => {
+  const registerPack = (langId) => {
     if (disposed) return
     const pack = loadedPacks.get(langId)
     if (pack?.dict && !registeredLangs.has(langId)) {
       registeredLangs.add(langId)
       pushOff(locale.register(NAMESPACE, langId, pack.dict))
     }
+  }
+
+  const syncPack = (langId) => {
+    registerPack(langId)
     syncDshNamespaces()
   }
 
@@ -305,7 +309,7 @@ export function installLocale(locale, options = {}) {
     }
   }
 
-  for (const langId of loadedPacks.keys()) syncPack(langId)
+  for (const langId of loadedPacks.keys()) registerPack(langId)
   syncDshNamespaces()
   activeSyncHooks.add(syncPack)
   offs.push(() => { activeSyncHooks.delete(syncPack) })

@@ -56,8 +56,8 @@ function parseModelTarget(model) {
 
 function waitingNotice(run) {
   const action = run.pendingAction
-  if (!action) return '[DS Bot paused: waiting for human input]'
-  return `[DS Bot paused (waiting_human · ${action.kind}): ${action.summary}. Run ID: ${run.runId}]`
+  if (!action) return '[Cluster-Bot paused: waiting for human input]'
+  return `[Cluster-Bot paused (waiting_human · ${action.kind}): ${action.summary}. Run ID: ${run.runId}]`
 }
 
 export function createOpenAiHandler({ auth, service, runs, sseClients, sseLeases, onStateChange } = {}) {

@@ -1,3 +1,4 @@
+import { extendCardRoute, mountCardRoutes } from './services.js'
 // node-cards.js — what a node Bot is waiting on someone to answer, and what the hub may do about it.
 //
 // A node has no screen, so the cards its Bots raise (a tool approval, an ask_user question, a
@@ -11,7 +12,7 @@
 import { randomUUID } from 'node:crypto'
 import { clampNodeTime, joinedShadow } from './roster-join.js'
 import { nodeCan, refusalFor } from './node-compat.js'
-import { viewCardText } from './parts.js'
+import { viewCardText } from '../deep-view/core.js'
 import { validateViewAnswer } from 'deep-view/core'
 
 const BODY_MAX = 1900
@@ -262,6 +263,7 @@ async function dropCard(rt, bot, cardId) {
 }
 
 export function installHub(rt) {
+  mountCardRoutes(rt)
   // What the node Bots wait on, in the shapes the page already draws for a local Bot.
   rt.nodeQuestionsView = () => Object.fromEntries(remoteBots(rt).flatMap((bot) => {
     const card = (bot.nodeCards ?? []).find(item => item.kind === 'question')
@@ -273,26 +275,20 @@ export function installHub(rt) {
     }]]
   }))
 
-  const approvalsView = rt.approvalsView
-  if (typeof approvalsView === 'function') {
-    rt.approvalsView = () => [...approvalsView(), ...remoteBots(rt).flatMap(bot => (bot.nodeCards ?? []).filter(card => card.kind === 'approval').map(card => ({
-      id: card.id, botId: bot.id, sessionId: mirrorSessionOf(rt, bot), tool: card.title, reason: '', detail: { text: card.body },
-      fingerprint: card.id, at: seenAt(bot, card), answerable: true, remote: true,
-    })))]
-  }
-  const learningView = rt.learningView
-  if (typeof learningView === 'function') {
-    rt.learningView = () => {
-      const byBot = { ...learningView() }
-      for (const bot of remoteBots(rt)) {
-        const proposals = (bot.nodeCards ?? []).filter(card => card.kind === 'skill' || card.kind === 'rule').map(card => ({
-          id: card.id, kind: 'skill', action: 'create', botId: bot.id, name: card.title, description: '', content: card.body, at: seenAt(bot, card), remote: true,
-        }))
-        if (proposals.length > 0) byBot[bot.id] = [...(byBot[bot.id] ?? []), ...proposals]
-      }
-      return byBot
+  extendCardRoute(rt.approvalsView, approvalsView => () => [...approvalsView(), ...remoteBots(rt).flatMap(bot => (bot.nodeCards ?? []).filter(card => card.kind === 'approval').map(card => ({
+    id: card.id, botId: bot.id, sessionId: mirrorSessionOf(rt, bot), tool: card.title, reason: '', detail: { text: card.body },
+    fingerprint: card.id, at: seenAt(bot, card), answerable: true, remote: true,
+  })))])
+  extendCardRoute(rt.learningView, learningView => () => {
+    const byBot = { ...learningView() }
+    for (const bot of remoteBots(rt)) {
+      const proposals = (bot.nodeCards ?? []).filter(card => card.kind === 'skill' || card.kind === 'rule').map(card => ({
+        id: card.id, kind: 'skill', action: 'create', botId: bot.id, name: card.title, description: '', content: card.body, at: seenAt(bot, card), remote: true,
+      }))
+      if (proposals.length > 0) byBot[bot.id] = [...(byBot[bot.id] ?? []), ...proposals]
     }
-  }
+    return byBot
+  })
   // The forms node Bots wait on, in the shape the page draws for a local Bot's show_view.
   rt.nodeViewsView = () => Object.fromEntries(remoteBots(rt).flatMap((bot) => {
     const card = (bot.nodeCards ?? []).find(item => item.kind === 'view' && typeof item.data === 'string')
@@ -303,77 +299,59 @@ export function installHub(rt) {
     if (parsed?.view === undefined) return []
     return [[sessionId, { id: card.id.slice('view:'.length), title: parsed.title ?? card.title, view: parsed.view, askedAt: seenAt(bot, card), remote: true }]]
   }))
-  const answerView = rt.answerView
-  if (typeof answerView === 'function') {
-    rt.answerView = async function (sessionRef, viewId, action, values, ...rest) {
-      const found = remoteCard(rt, `view:${String(viewId ?? '')}`)
-      if (found === undefined) return answerView.call(this, sessionRef, viewId, action, values, ...rest)
-      let parsed
-      try { parsed = JSON.parse(found.card.data ?? '') } catch { parsed = undefined }
-      if (parsed?.view === undefined) throw Object.assign(new Error('这张表单太大，请在节点上回答'), { code: 'bot/invalid' })
-      const checked = validateViewAnswer(parsed.view, action, values)
-      if (checked.error !== undefined) throw Object.assign(new Error(checked.error), { code: 'bot/invalid' })
-      const text = JSON.stringify({ action, values: values ?? {} })
-      if (text.length > 4000) throw Object.assign(new Error('答案太长，无法发送到节点'), { code: 'bot/invalid' })
-      await sendBotAction(rt, found.bot, 'card-answer', { cardId: found.card.id, text })
-      await dropCard(rt, found.bot, found.card.id)
-      return true
-    }
-  }
+  extendCardRoute(rt.answerView, answerView => async function (sessionRef, viewId, action, values, ...rest) {
+    const found = remoteCard(rt, `view:${String(viewId ?? '')}`)
+    if (found === undefined) return answerView.call(this, sessionRef, viewId, action, values, ...rest)
+    let parsed
+    try { parsed = JSON.parse(found.card.data ?? '') } catch { parsed = undefined }
+    if (parsed?.view === undefined) throw Object.assign(new Error('这张表单太大，请在节点上回答'), { code: 'bot/invalid' })
+    const checked = validateViewAnswer(parsed.view, action, values)
+    if (checked.error !== undefined) throw Object.assign(new Error(checked.error), { code: 'bot/invalid' })
+    const text = JSON.stringify({ action, values: values ?? {} })
+    if (text.length > 4000) throw Object.assign(new Error('答案太长，无法发送到节点'), { code: 'bot/invalid' })
+    await sendBotAction(rt, found.bot, 'card-answer', { cardId: found.card.id, text })
+    await dropCard(rt, found.bot, found.card.id)
+    return true
+  })
   rt.nodeTaskOf = (bot, taskId) => (joinedShadow(bot) ? (bot.nodeTasks ?? []).find(task => task.id === taskId) : undefined)
 
-  const answerApproval = rt.answerApproval
-  if (typeof answerApproval === 'function') {
-    rt.answerApproval = function (id, choice, ...rest) {
-      const found = remoteCard(rt, String(id ?? ''))
-      if (found === undefined) return answerApproval.call(this, id, choice, ...rest)
-      const mapped = choice === 'allow' ? 'allow' : 'reject'
-      return sendBotAction(rt, found.bot, 'card-answer', { cardId: found.card.id, choice: mapped }).then(() => dropCard(rt, found.bot, found.card.id))
-    }
-  }
-  const answerQuestion = rt.answerQuestion
-  if (typeof answerQuestion === 'function') {
-    rt.answerQuestion = async function (sessionRef, questionId, answer, ...rest) {
-      const found = remoteCard(rt, String(questionId ?? ''))
-      if (found === undefined) return answerQuestion.call(this, sessionRef, questionId, answer, ...rest)
-      const label = Array.isArray(answer?.selected) ? answer.selected[0] : undefined
-      const option = found.card.options.find(item => item.label === label)
-      const text = typeof answer?.custom === 'string' ? answer.custom.trim() : ''
-      if (option === undefined && text === '') throw Object.assign(new Error('Nothing to send'), { code: 'bot/invalid' })
-      await sendBotAction(rt, found.bot, 'card-answer', { cardId: found.card.id, ...(option ? { choice: option.id } : {}), ...(text ? { text } : {}) })
-      await dropCard(rt, found.bot, found.card.id)
-      return true
-    }
-  }
-  const learningEndpoint = rt.learningEndpoint
-  if (typeof learningEndpoint === 'function') {
-    rt.learningEndpoint = async function (endpoint, body, ...rest) {
-      const found = endpoint === 'learning-answer' ? remoteCard(rt, String(body?.id ?? '')) : undefined
-      if (found === undefined) return learningEndpoint.call(this, endpoint, body, ...rest)
-      const choice = body.approve === true ? (body.teamReusable === true ? 'approve-team' : 'approve') : 'decline'
-      await sendBotAction(rt, found.bot, 'card-answer', { cardId: found.card.id, choice })
-      await dropCard(rt, found.bot, found.card.id)
-      return { applied: body.approve === true }
-    }
-  }
-  const stopTask = rt.stopTask
-  if (typeof stopTask === 'function') {
-    rt.stopTask = async function (botId, taskId, ...rest) {
-      const bot = rt.botOf?.(botId)
-      if (!joinedShadow(bot) || rt.nodeTaskOf(bot, taskId) === undefined) return stopTask.call(this, botId, taskId, ...rest)
-      const result = await sendBotAction(rt, bot, 'task-stop', { taskId })
-      return result.detail === 'stopped'
-    }
-  }
-  const deliverToTask = rt.deliverToTask
-  if (typeof deliverToTask === 'function') {
-    rt.deliverToTask = async function (taskId, options = {}, ...rest) {
-      const found = remoteTask(rt, String(taskId ?? ''))
-      if (found === undefined) return deliverToTask.call(this, taskId, options, ...rest)
-      await sendBotAction(rt, found.bot, 'task-send', { taskId, text: String(options?.text ?? '') })
-      return true
-    }
-  }
+  extendCardRoute(rt.answerApproval, answerApproval => function (id, choice, ...rest) {
+    const found = remoteCard(rt, String(id ?? ''))
+    if (found === undefined) return answerApproval.call(this, id, choice, ...rest)
+    const mapped = choice === 'allow' ? 'allow' : 'reject'
+    return sendBotAction(rt, found.bot, 'card-answer', { cardId: found.card.id, choice: mapped }).then(() => dropCard(rt, found.bot, found.card.id))
+  })
+  extendCardRoute(rt.answerQuestion, answerQuestion => async function (sessionRef, questionId, answer, ...rest) {
+    const found = remoteCard(rt, String(questionId ?? ''))
+    if (found === undefined) return answerQuestion.call(this, sessionRef, questionId, answer, ...rest)
+    const label = Array.isArray(answer?.selected) ? answer.selected[0] : undefined
+    const option = found.card.options.find(item => item.label === label)
+    const text = typeof answer?.custom === 'string' ? answer.custom.trim() : ''
+    if (option === undefined && text === '') throw Object.assign(new Error('Nothing to send'), { code: 'bot/invalid' })
+    await sendBotAction(rt, found.bot, 'card-answer', { cardId: found.card.id, ...(option ? { choice: option.id } : {}), ...(text ? { text } : {}) })
+    await dropCard(rt, found.bot, found.card.id)
+    return true
+  })
+  extendCardRoute(rt.learningEndpoint, learningEndpoint => async function (endpoint, body, ...rest) {
+    const found = endpoint === 'learning-answer' ? remoteCard(rt, String(body?.id ?? '')) : undefined
+    if (found === undefined) return learningEndpoint.call(this, endpoint, body, ...rest)
+    const choice = body.approve === true ? (body.teamReusable === true ? 'approve-team' : 'approve') : 'decline'
+    await sendBotAction(rt, found.bot, 'card-answer', { cardId: found.card.id, choice })
+    await dropCard(rt, found.bot, found.card.id)
+    return { applied: body.approve === true }
+  })
+  extendCardRoute(rt.stopTask, stopTask => async function (botId, taskId, ...rest) {
+    const bot = rt.botOf?.(botId)
+    if (!joinedShadow(bot) || rt.nodeTaskOf(bot, taskId) === undefined) return stopTask.call(this, botId, taskId, ...rest)
+    const result = await sendBotAction(rt, bot, 'task-stop', { taskId })
+    return result.detail === 'stopped'
+  })
+  extendCardRoute(rt.deliverToTask, deliverToTask => async function (taskId, options = {}, ...rest) {
+    const found = remoteTask(rt, String(taskId ?? ''))
+    if (found === undefined) return deliverToTask.call(this, taskId, options, ...rest)
+    await sendBotAction(rt, found.bot, 'task-send', { taskId, text: String(options?.text ?? '') })
+    return true
+  })
 }
 
 export function install(rt) {

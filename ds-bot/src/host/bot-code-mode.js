@@ -281,7 +281,7 @@ export function installBotCodeMode(rt, { ctx: scopeCtx = rt.ctx, plugin, config 
       }
     }
     const key = scopeOf(agent.ctx)
-    if (key === undefined) throw new Error('DS Bot code-mode requires an Agent registration scope')
+    if (key === undefined) throw new Error('Cluster-Bot code-mode requires an Agent registration scope')
     releasedAgents.delete(agent)
     clearFallback(key, true, id)
     const scope = createScope(scopeCtx, key)

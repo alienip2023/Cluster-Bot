@@ -488,7 +488,7 @@ export function install(rt) {
     }
   }
   const readOnly = () => {
-    if (stuck !== undefined) return `The Bot team file ${statePath} could not be read (${stuck}). DS Bot does not change it; fix or move the file and reload.`
+    if (stuck !== undefined) return `The Bot team file ${statePath} could not be read (${stuck}). Cluster-Bot does not change it; fix or move the file and reload.`
     if (holder === undefined) return undefined
     const where = holder.pid ? `pid ${holder.pid}${holder.host ? ` on ${holder.host}` : ''}` : 'unknown process'
     return `The Bot team in ${home} is open in another dsh (Web or Desktop, ${where}). This window shows the team but cannot change it; close the other one and reload.`
@@ -540,7 +540,7 @@ export function install(rt) {
       stuck = undefined
       return parsed
     }
-    stuck = 'saved by a newer DS Bot; update DS Bot'
+    stuck = 'saved by a newer Cluster-Bot; update Cluster-Bot'
     return undefined
   }
   // Side-effect-free async snapshot read: reads contents and stat from the SAME opened
@@ -577,7 +577,7 @@ export function install(rt) {
     if (parsed?.version === 1 || parsed?.version === STATE_VERSION) {
       return { state: parsed, seen: nextSeen, stuck: undefined }
     }
-    return { state: undefined, seen: nextSeen, stuck: 'saved by a newer DS Bot; update DS Bot' }
+    return { state: undefined, seen: nextSeen, stuck: 'saved by a newer Cluster-Bot; update Cluster-Bot' }
   }
   const prepareReadStateAsync = async (snapshot) => {
     if (snapshot.readError !== undefined) {
@@ -1443,7 +1443,11 @@ export function install(rt) {
           revert?.()
         }
       } else {
-        if (!force && seen !== '' && serialize() === savedSnapshot) return { epoch }
+        // An identical snapshot is not proof of ownership or of a completed
+        // directory fsync. In particular a published swap may be retrying EIO.
+        if (!force && !requireDurable && !beforeCommit && !commit && !lease && seen !== ''
+          && savedSnapshot !== undefined && serialize() === savedSnapshot
+          && (lockBroken || (ownsLock() && stamp() === seen))) return { epoch }
         state.revision += 1
         if (state.exchanges.length > MAX_EXCHANGES) state.exchanges = state.exchanges.slice(-MAX_EXCHANGES)
         snapshot = serialize()
@@ -2187,4 +2191,12 @@ export function migrateLocalRoutes(state) {
     }
   }
   return changed
+}
+
+// Run post-load cleanup only after a successful load, once for concurrent callers.
+export function afterFirstLoad(rt, cleanup) {
+  const original = rt.load?.bind(rt)
+  if (!original) return
+  let ready
+  rt.load = () => (ready ??= (async () => { await original(); cleanup() })())
 }

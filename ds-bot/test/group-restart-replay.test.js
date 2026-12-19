@@ -942,13 +942,13 @@ test('image-bearing recovery enforces FIFO prefix truncation, bidirectional isol
       3000,
       'imageA round completion and dispatch seal',
     )
-    await delay(30)
-    if (delivered.length < 2) {
-      const openedSecond = await rt.recoverPendingRoomLedgerDispatches(room.id)
-      assert.equal(openedSecond, 1, 'plainB should open its own round once imageA round finishes')
-    }
+    // Recovery may already own the second post before member delivery.
+    // Concurrent probes must not schedule two rounds for the same post.
+    await rt.recoverPendingRoomLedgerDispatches(room.id)
     await waitFor(() => delivered.length >= 2, 3000, 'delivery of plainB in separate round')
     await waitFor(() => ![...rt.roomProgress.values()].some(r => r.roomId === room.id), 3000, 'plainB round completion')
+    assert.equal(delivered.length, 2, 'plainB should open its own round once imageA round finishes')
+    assert.equal(rt.ledger.records(book).filter(r => r.event === 'dispatched' && r.targetSeq === 2).length, 1)
     assert.equal(delivered[1].toId, worker.id)
     const thisRoundIdx = delivered[1].text.indexOf('This round so far')
     assert.notEqual(thisRoundIdx, -1, 'plainB prompt should include current-round section')
@@ -1021,13 +1021,13 @@ test('image-bearing recovery enforces FIFO prefix truncation, bidirectional isol
     assert.ok(delivered[0].text.includes('plain first A'))
     assert.deepEqual(delivered[0].images ?? [], [], 'plainA round must not include imageB')
 
-    await delay(30)
-    if (delivered.length < 2) {
-      const openedSecond = await rt.recoverPendingRoomLedgerDispatches(room.id)
-      assert.equal(openedSecond, 1, 'imageB should open in its own follow-up round')
-    }
+    // Recovery may already own the second post before member delivery.
+    // Concurrent probes must not schedule two rounds for the same post.
+    await rt.recoverPendingRoomLedgerDispatches(room.id)
     await waitFor(() => delivered.length >= 2, 3000, 'delivery of imageB')
     await waitFor(() => ![...rt.roomProgress.values()].some(r => r.roomId === room.id), 3000, 'imageB round finish')
+    assert.equal(delivered.length, 2, 'imageB should open in its own follow-up round')
+    assert.equal(rt.ledger.records(book).filter(r => r.event === 'dispatched' && r.targetSeq === 2).length, 1)
     assert.deepEqual(delivered[1].images, [imgB])
     await ctx.dispose()
   }

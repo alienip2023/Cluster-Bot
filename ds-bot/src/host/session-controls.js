@@ -1609,7 +1609,7 @@ export function install(rt) {
     offProjections?.()
     observedColdQuestions.clear()
     for (const entry of Array.from(pendingQuestions.values())) {
-      entry.reject(userQuestionError('DS Bot is shutting down', 'ASK_ABORTED'))
+      entry.reject(userQuestionError('Cluster-Bot is shutting down', 'ASK_ABORTED'))
     }
     pendingQuestions.clear()
   }, 'ds-bot: session controls')

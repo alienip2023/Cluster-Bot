@@ -65,7 +65,7 @@ function Card({ tmpl, featured = false, onOpen, onAdd, busy }) {
         h('span', { className: 'bt-market-name' }, tmpl.name),
         h('span', { className: 'bt-market-meta' },
           tmpl.role ? h('span', { className: 'bt-market-role' }, tmpl.role) : null,
-          h('span', { className: 'bt-market-creator' }, t('by {creator}', { creator: tmpl.creator || 'DS Bot' }))),
+          h('span', { className: 'bt-market-creator' }, t('by {creator}', { creator: tmpl.creator || 'Cluster-Bot' }))),
         h('span', { className: 'bt-market-desc' }, tmpl.description || ''),
         featured ? h('span', { className: 'bt-market-cat-label' }, label) : null)),
     h('button', {
@@ -92,7 +92,7 @@ function Detail({ tmpl, onBack, onCreate, busy, result }) {
       h('div', { className: 'bt-market-hero-text' },
         h('h2', { className: 'bt-market-title' }, tmpl.name),
         h('div', { className: 'bt-market-meta' },
-          h('span', { className: 'bt-market-creator' }, t('by {creator}', { creator: tmpl.creator || 'DS Bot' })),
+          h('span', { className: 'bt-market-creator' }, t('by {creator}', { creator: tmpl.creator || 'Cluster-Bot' })),
           tmpl.source === 'user' ? h('span', { className: 'bt-market-badge' }, t('Your template')) : null),
         h('div', { className: 'bt-market-chips' },
           tmpl.category ? h('span', { className: 'bt-chip' }, tmpl.category) : null,

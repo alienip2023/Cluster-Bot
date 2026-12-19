@@ -157,7 +157,7 @@ export async function handoff(rt, { sender, target, text, parent, fromPart, when
   const id = randomUUID()
   const body = String(text ?? '').slice(0, TEXT_MAX)
   // The asker's conversation, for peers that still route deliveries by part.
-  const part = `${fromRef.nodeId}:${rt.partKeyOf?.(fromPart) ?? fromPart ?? 'main'}`
+  const part = `${fromRef.nodeId}:${fromPart ?? 'main'}`
   const chain = chainFor(rt, parent, sender)
   const coordParent = parent && rt.state.works?.[parent] === undefined ? rt.coordDb?.getWork(parent) : undefined
   if (coordParent && (coordParent.botId !== sender.id || TERMINAL_WORK_STATUSES.has(coordParent.status))) {

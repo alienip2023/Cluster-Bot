@@ -16,7 +16,7 @@ import { approvedRealDirectory, readFileWithinRoot, rootedAccessPath } from './s
 import { extractLocalMarkdownImages } from './im/outbound-images.js'
 import { PREVIEW_EDGE, previewImage } from './preview.js'
 import { addressOf } from './session-follow.js'
-import { serviceOf } from './services.js'
+import { readSessionEvents, serviceOf } from './services.js'
 import { presentedFileName, presentedFiles, relayRange, stripRelayPrefix } from '../shared/group-replies.js'
 import { textOf } from './text.js'
 import { hourKeys } from './usage.js'
@@ -163,7 +163,7 @@ function isSystemOrSqliteError(node) {
 // Distinguishes permanently unreadable/missing persisted session logs for the
 // target `sessionId` from transient, timeout/abort, OS/SQLite I/O, whole-root
 // misconfiguration (encoding mismatch / flat-file layout), or cross-session
-// migration scan failures against DSH 0.2.2-rc.5's `sessionController.page()` contract.
+// migration scan failures against DSH 0.2.2-rc.5's `sessionController.events()` contract.
 export function isUnreadableHistoryPartError(error, signal, sessionId) {
   if (signal?.aborted === true) return false
   if (error === undefined || error === null || typeof error !== 'object') return false
@@ -775,7 +775,7 @@ export function install(rt) {
     // in `ds-bot/src/host/groups.js`, which increments `room.seq`. Therefore:
     //   1. When `currentSeq === after.seq && currentRoomSeq === after.roomSeq` and running
     //      round open counts are unchanged, zero visible rows or session events landed ->
-    //      return an empty delta with zero `sessionController.page()` I/O.
+    //      return an empty delta with zero `sessionController.events()` I/O.
     //   2. When `currentSeq > after.seq` with no previously open live rounds, fetch only the
     //      small delta window (provided any `room.seq` bump is covered by a round in the delta).
     //   3. All other cases (live round appends/cancellations, `room.seq` bumps without matching
@@ -823,7 +823,7 @@ export function install(rt) {
       } else if (openCompatible && currentSeq > after.seq && prevCallIds.length === 0) {
         const seqGap = currentSeq - after.seq
         if (seqGap <= ROOM_PAGE) {
-          const deltaPage = await ctx.sessionController.page({
+          const deltaPage = await readSessionEvents(ctx.sessionController, {
             address: { kind: 'session', sessionId: headPart.sessionId },
             ...(headThroughSeq !== undefined ? { throughSeq: headThroughSeq } : {}),
             maxMessages: Math.min(ROOM_PAGE, seqGap + 4),
@@ -896,7 +896,7 @@ export function install(rt) {
       if (curThrough === undefined || curThrough >= 0) {
         let page
         try {
-          page = await ctx.sessionController.page({
+          page = await readSessionEvents(ctx.sessionController, {
             address: { kind: 'session', sessionId: curPart.sessionId },
             ...(curThrough !== undefined ? { throughSeq: curThrough } : {}),
             ...(curBeforeSeq !== undefined ? { beforeSeq: curBeforeSeq } : {}),
@@ -1143,7 +1143,7 @@ export function install(rt) {
       const signal = AbortSignal.timeout(HISTORY_TIMEOUT_MS)
       let page
       try {
-        page = await ctx.sessionController.page({
+        page = await readSessionEvents(ctx.sessionController, {
           address,
           ...(throughSeq !== undefined ? { throughSeq } : {}),
           ...(beforeSeq !== undefined ? { beforeSeq } : {}),
@@ -1206,7 +1206,7 @@ export function install(rt) {
     for (let i = 1; i < hops.length; i += 1) {
       const hopAddr = addressOf({ sessionId: hops[i].sessionId, parent: hops[i - 1].sessionId, mode: hops[i].mode })
       try {
-        await ctx.sessionController.page({ address: hopAddr, maxMessages: 1 }, AbortSignal.timeout(HISTORY_TIMEOUT_MS))
+        await readSessionEvents(ctx.sessionController, { address: hopAddr, maxMessages: 1 }, AbortSignal.timeout(HISTORY_TIMEOUT_MS))
       } catch {
         return false
       }
@@ -1407,7 +1407,7 @@ export function install(rt) {
         const signal = AbortSignal.timeout(HISTORY_TIMEOUT_MS)
         let page
         try {
-          page = await ctx.sessionController.page({
+          page = await readSessionEvents(ctx.sessionController, {
             address: { kind: 'session', sessionId: targetId },
             ...(throughSeq !== undefined ? { throughSeq } : {}),
             ...(beforeSeq !== undefined ? { beforeSeq } : {}),
@@ -1520,7 +1520,7 @@ export function install(rt) {
     const matchingResults = new Set()
     let beforeSeq
     do {
-      const page = await ctx.sessionController.page({
+      const page = await readSessionEvents(ctx.sessionController, {
         address: { kind: 'session', sessionId },
         ...(beforeSeq === undefined ? {} : { beforeSeq }),
         maxMessages: ROOM_PAGE,

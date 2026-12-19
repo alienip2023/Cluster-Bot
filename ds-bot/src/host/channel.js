@@ -1,5 +1,8 @@
+import { mountCardRoutes } from './services.js'
+import { buffer as readStream } from 'node:stream/consumers'
 // Client channel: the team view the browser renders, and the POST /api/bot endpoints.
 import { randomUUID } from 'node:crypto'
+import { readSessionEvents } from './services.js'
 import { createUserMessage } from '@deepseek-ai/dsh-llm'
 import { PUBLISH_ISSUE } from './issue-report.js'
 import { install as installBtw } from './btw.js'
@@ -281,7 +284,7 @@ async function historySeedTurn(controller, request, firstEvent, signal) {
   if (firstEvent?.type === 'turn/start') return undefined
   let beforeSeq = firstEvent?.seq
   while (Number.isInteger(beforeSeq)) {
-    const back = await controller.page({ ...request, beforeSeq }, signal)
+    const back = await readSessionEvents(controller, { ...request, beforeSeq }, signal)
     const events = back.records.map(record => record.event)
     const lastStart = events.findLast(event => event.type === 'turn/start')
     if (lastStart !== undefined) return Number.isInteger(lastStart.data?.turn) ? lastStart.data.turn : undefined
@@ -300,7 +303,7 @@ async function threadPage(rt, ctx, thread, cursor) {
     ...(Number.isInteger(cursor?.beforeSeq) ? { beforeSeq: cursor.beforeSeq } : {}),
     maxMessages: 60,
   }
-  const page = await ctx.sessionController.page(request, signal)
+  const page = await readSessionEvents(ctx.sessionController, request, signal)
   const events = page.records.map(record => record.event)
   const seedTurn = session === undefined && page.hasMore
     ? await historySeedTurn(ctx.sessionController, request, events[0], signal)
@@ -364,7 +367,7 @@ export function createSendUser(rt, { ctx, ownThreadTarget, markOwnerPrompt, forg
           blocks.splice(file.contentIndex ?? blocks.length, 0, { type: 'file', receiptId: file.receiptId })
           continue
         }
-        if (file.load === undefined && file.bytes === undefined) {
+        if (file.load === undefined && file.bytes === undefined && !file.stream) {
           throw Object.assign(new Error('A file did not arrive. Send it again.'), { code: 'bot/stale' })
         }
         const cached = fileReceipts?.get(file.id)
@@ -375,7 +378,8 @@ export function createSendUser(rt, { ctx, ownThreadTarget, markOwnerPrompt, forg
         }
         const timeout = AbortSignal.timeout(30_000)
         const signal = dispatchSignal ? AbortSignal.any([dispatchSignal, timeout]) : timeout
-        const bytes = file.load !== undefined ? await file.load(signal) : file.bytes
+        const bytes = file.load !== undefined ? await file.load(signal)
+          : joined && file.stream ? await readStream(file.stream(signal)) : file.bytes
         await checkFileDispatch?.()
         signal.throwIfAborted()
         const name = sanitizeFileName(file.name) || 'upload.bin'
@@ -384,7 +388,7 @@ export function createSendUser(rt, { ctx, ownThreadTarget, markOwnerPrompt, forg
           continue
         }
         const receipt = await uploads.uploadStream({
-          sessionId, name, signal, data: (async function* () { yield bytes })(),
+          sessionId, name, signal, data: file.stream ? file.stream(signal) : (async function* () { yield bytes })(),
         })
         await checkFileDispatch?.()
         fileReceipts?.set(file.id, { sessionId, receiptId: receipt.receiptId })
@@ -1623,7 +1627,7 @@ export function install(rt) {
         }
         // Model providers and their keys, for a window without DSH's own Models page.
         case 'providers':
-          return ok(await rt.providersView())
+          return ok(await rt.providersView({ overview: body.overview === true }))
         case 'chatgpt':
           return ok(await rt.chatgpt())
         case 'chatgpt-sign-in':
@@ -1766,7 +1770,7 @@ export function install(rt) {
         }
         case 'usage':
           await rt.load()
-          return ok(await rt.usageView({ timeZone: typeof body.timeZone === 'string' ? body.timeZone.slice(0, 64) : undefined }))
+          return ok(await rt.usageView({ overview: body.overview === true, timeZone: typeof body.timeZone === 'string' ? body.timeZone.slice(0, 64) : undefined }))
         case 'room-progress': {
           // Any part id of the group's own Session means the group itself.
           const room = rt.roomOf(body.roomId) ?? rt.roomOf(rt.pastOwners.get(body.roomId)?.roomId)
@@ -2230,7 +2234,7 @@ export function install(rt) {
         case 'stage-image': {
           const mediaType = String(body.mediaType ?? '')
           const data = typeof body.data === 'string' ? body.data : ''
-          if (!STAGED_TYPES.has(mediaType)) return fail('This is not a photo DS Bot can send', 'bot/invalid')
+          if (!STAGED_TYPES.has(mediaType)) return fail('This is not a photo Cluster-Bot can send', 'bot/invalid')
           const hostImageMax = ctx.get?.('attachments')?.imageLimits?.maxImageBytes
           const maxBytes = Number.isFinite(hostImageMax) && hostImageMax > 0
             ? Math.min(hostImageMax, STAGED_FILE_MAX)
@@ -2242,7 +2246,7 @@ export function install(rt) {
               : `${Math.max(1, Math.round(maxBytes / 1024))} KB`
             return fail(`This file is too large to send (max ${label})`, 'bot/refused')
           }
-          if (decoded.invalid) return fail('This is not a photo DS Bot can send', 'bot/invalid')
+          if (decoded.invalid) return fail('This is not a photo Cluster-Bot can send', 'bot/invalid')
           const name = body.name === undefined ? '' : sanitizeFileName(body.name)
           const now = Date.now()
           const byteLength = data.length
@@ -2260,11 +2264,11 @@ export function install(rt) {
           const name = sanitizeFileName(body.name)
           const data = typeof body.data === 'string' ? body.data : null
           if (name === '' || data === null) {
-            return fail('This is not a file DS Bot can send', 'bot/invalid')
+            return fail('This is not a file Cluster-Bot can send', 'bot/invalid')
           }
           const decoded = decodeCanonicalBase64(data, STAGED_FILE_MAX, { allowEmpty: true })
           if (decoded.tooLarge) return fail('This file is too large to send (max 16 MB)', 'bot/refused')
-          if (decoded.invalid) return fail('This is not a file DS Bot can send', 'bot/invalid')
+          if (decoded.invalid) return fail('This is not a file Cluster-Bot can send', 'bot/invalid')
           const now = Date.now()
           pruneStaged(stagedFiles, decoded.bytes.length, now)
           const id = randomUUID()
@@ -2294,7 +2298,10 @@ export function install(rt) {
           }
           if (targetThread?.archived === true) return fail('This thread is archived', 'bot/thread-archived')
           sweepStaged(Date.now())
-          const images = ids.map(id => staged.get(id))
+          const images = ids.map(id => {
+            const entry = staged.get(id)
+            return entry !== undefined && stagedUploads.ownerMatches(entry, ownerId) ? entry : undefined
+          })
           const missingImage = images.some(entry => entry === undefined)
           const files = fileIds.map(id => {
             const entry = stagedFiles.get(id)
@@ -2397,7 +2404,7 @@ export function install(rt) {
                 ...(text === '' ? [] : [{ type: 'text', text }]),
                 ...imageBlocks,
               ],
-              ...(files.length > 0 ? { files } : {}),
+              ...(files.length > 0 ? { files: files.map((file, i) => ({ ...file, id: fileIds[i] })) } : {}),
             })
           }
           let queued
@@ -3657,7 +3664,8 @@ export function install(rt) {
     return issueReportResult === undefined ? true : { issueReportResult }
   }
 
-  Object.assign(rt, { sendUser, answerQuestion, answerView, resolveUserQuestionWait })
+  mountCardRoutes(rt, { answerQuestion, answerView })
+  Object.assign(rt, { sendUser, resolveUserQuestionWait })
 
   async function handleBinaryUpload(request) {
     const jsonRes = (payload, status = 200) => new Response(JSON.stringify(payload), {
@@ -3676,10 +3684,27 @@ export function install(rt) {
         .trim()
         .toLowerCase()
       const rawSessionId = String(request.headers.get('x-session-id') ?? '').trim()
+      const rawIdempotencyKey = String(request.headers.get('x-upload-idempotency-key') ?? '').trim()
+      const idempotencyKey = /^[\w-]{1,128}$/.test(rawIdempotencyKey) ? rawIdempotencyKey : ''
+      const findIdempotentStaged = (map, expectedSessionId) => {
+        if (idempotencyKey === '') return undefined
+        sweepStaged(Date.now())
+        for (const [existingId, entry] of map) {
+          if (entry.ownerId !== 'local' || entry.idempotencyKey !== idempotencyKey) continue
+          if (expectedSessionId !== undefined && (entry.targetSessionId ?? null) !== expectedSessionId) continue
+          return existingId
+        }
+        return undefined
+      }
 
       if (kind === 'image') {
         if (!STAGED_TYPES.has(rawMediaType)) {
-          return jsonRes(fail('This is not a photo DS Bot can send', 'bot/invalid'), 200)
+          return jsonRes(fail('This is not a photo Cluster-Bot can send', 'bot/invalid'), 200)
+        }
+        const existingId = findIdempotentStaged(staged)
+        if (existingId !== undefined) {
+          void request.body?.cancel?.().catch(() => {})
+          return jsonRes(ok({ id: existingId }), 200)
         }
         const hostImageMax = ctx.get?.('attachments')?.imageLimits?.maxImageBytes
         const maxBytes = Number.isFinite(hostImageMax) && hostImageMax > 0
@@ -3693,14 +3718,26 @@ export function install(rt) {
           return jsonRes(fail(`This file is too large to send (max ${label})`, 'bot/refused'), 200)
         }
         if (!read.bytes || read.bytes.length === 0) {
-          return jsonRes(fail('This is not a photo DS Bot can send', 'bot/invalid'), 200)
+          return jsonRes(fail('This is not a photo Cluster-Bot can send', 'bot/invalid'), 200)
+        }
+        const existingAfterRead = findIdempotentStaged(staged)
+        if (existingAfterRead !== undefined) {
+          return jsonRes(ok({ id: existingAfterRead }), 200)
         }
         const data = read.bytes.toString('base64')
         const now = Date.now()
         const byteLength = data.length
         pruneStaged(staged, byteLength, now)
         const id = randomUUID()
-        staged.set(id, { mediaType: rawMediaType, data, byteLength, ...(name ? { name } : {}), at: now, ownerId: 'local' })
+        staged.set(id, {
+          mediaType: rawMediaType,
+          data,
+          byteLength,
+          ...(name ? { name } : {}),
+          ...(idempotencyKey !== '' ? { idempotencyKey } : {}),
+          at: now,
+          ownerId: 'local',
+        })
         return jsonRes(ok({ id }), 200)
       }
 
@@ -3709,7 +3746,7 @@ export function install(rt) {
         return jsonRes(fail('File uploads are not available on this host', 'bot/refused'), 200)
       }
       if (name === '') {
-        return jsonRes(fail('This is not a file DS Bot can send', 'bot/invalid'), 200)
+        return jsonRes(fail('This is not a file Cluster-Bot can send', 'bot/invalid'), 200)
       }
       const declaredLength = Number(request.headers.get('content-length') ?? '')
       if (Number.isFinite(declaredLength) && declaredLength > UPLOAD_FILE_MAX) {
@@ -3729,6 +3766,12 @@ export function install(rt) {
           || rt.roomOf?.(resolved) !== undefined
           || rt.botOf?.(resolved) !== undefined
         if (isOwned) targetSessionId = resolved
+      }
+
+      const existingFileId = findIdempotentStaged(stagedFiles, targetSessionId)
+      if (existingFileId !== undefined) {
+        void request.body?.cancel?.().catch(() => {})
+        return jsonRes(ok({ id: existingFileId }), 200)
       }
 
       if (targetSessionId !== null && request.body) {
@@ -3761,10 +3804,21 @@ export function install(rt) {
             data: streamChunks(),
             signal: request.signal ?? AbortSignal.timeout(120_000),
           })
+          const existingAfterStream = findIdempotentStaged(stagedFiles, targetSessionId)
+          if (existingAfterStream !== undefined) return jsonRes(ok({ id: existingAfterStream }), 200)
           const now = Date.now()
           pruneStaged(stagedFiles, 0, now)
           const id = randomUUID()
-          stagedFiles.set(id, { name, receiptId: receipt.receiptId, targetSessionId, byteLength: 0, fileSize: totalBytes, at: now, ownerId: 'local' })
+          stagedFiles.set(id, {
+            name,
+            receiptId: receipt.receiptId,
+            targetSessionId,
+            byteLength: 0,
+            fileSize: totalBytes,
+            ...(idempotencyKey !== '' ? { idempotencyKey } : {}),
+            at: now,
+            ownerId: 'local',
+          })
           return jsonRes(ok({ id }), 200)
         } catch (error) {
           if (tooLarge || error?.code === 'bot/refused') {
@@ -3782,7 +3836,14 @@ export function install(rt) {
       const now = Date.now()
       pruneStaged(stagedFiles, read.bytes.length, now)
       const id = randomUUID()
-      stagedFiles.set(id, { name, bytes: read.bytes, byteLength: read.bytes.length, at: now, ownerId: 'local' })
+      stagedFiles.set(id, {
+        name,
+        bytes: read.bytes,
+        byteLength: read.bytes.length,
+        ...(idempotencyKey !== '' ? { idempotencyKey } : {}),
+        at: now,
+        ownerId: 'local',
+      })
       return jsonRes(ok({ id }), 200)
     } catch (error) {
       if (request.signal?.aborted) return jsonRes(fail('Upload aborted', 'bot/aborted'), 200)

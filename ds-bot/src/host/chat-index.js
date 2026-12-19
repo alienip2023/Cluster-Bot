@@ -12,6 +12,7 @@
 import { statSync } from 'node:fs'
 import { mkdir, unlink } from 'node:fs/promises'
 import { join } from 'node:path'
+import { readSessionEvents } from './services.js'
 import { ANCHOR_LINE_MAX, HISTORY_PAGE, HISTORY_PAGES_MAX, HISTORY_SCAN_PAGES, HISTORY_TIMEOUT_MS, OWN_CHAT_BRIEF, OWN_CHAT_LINE_MAX, OWN_CHAT_READ, OWN_CHAT_SEARCH, VAULT_SHELL_TOOL } from './constants.js'
 import { formatOwnChatBrief, isReplacementToolResult } from './context-pack.js'
 import { imChannelNameOfSource } from './context-messages.js'
@@ -318,7 +319,7 @@ export function install(rt) {
   let indexOpening
 
   // A Session's events from newest to oldest, also for an archived part.
-  // Uses non-hydrating live lookup or DSH's cold sessionController.page so archived
+  // Uses non-hydrating live lookup or DSH's cold sessionController.events so archived
   // parts never wake live ReactLoopAgents and stay readable if their workDir is gone.
   async function* eventsBackwards(sessionId, signal, maxPages = HISTORY_PAGES_MAX, read, maxSeq) {
     if (read !== undefined) Object.assign(read, { complete: false, capped: false })
@@ -345,7 +346,7 @@ export function install(rt) {
       }
       let page
       try {
-        page = await ctx.sessionController.page({
+        page = await readSessionEvents(ctx.sessionController, {
           address: { kind: 'session', sessionId },
           ...(throughSeq === undefined ? {} : { throughSeq }),
           ...(beforeSeq === undefined ? {} : { beforeSeq }),
@@ -1232,7 +1233,7 @@ export function install(rt) {
       if (beforeSeq <= 0) {
         let hasLater = false
         try {
-          const probe = await ctx.sessionController.page({
+          const probe = await readSessionEvents(ctx.sessionController, {
             address: { kind: 'session', sessionId: part.sessionId },
             ...(knownThroughSeq === undefined ? {} : { throughSeq: knownThroughSeq }),
             maxMessages: 1,
@@ -1247,7 +1248,7 @@ export function install(rt) {
         return { part, lines: [], firstSeq: undefined, lastSeq: undefined, hasEarlier: false, hasLater, capped: false, failed }
       }
       try {
-        const probe = await ctx.sessionController.page({
+        const probe = await readSessionEvents(ctx.sessionController, {
           address: { kind: 'session', sessionId: part.sessionId },
           ...(knownThroughSeq === undefined ? {} : { throughSeq: knownThroughSeq }),
           maxMessages: 1,

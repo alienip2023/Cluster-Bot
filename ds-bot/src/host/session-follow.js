@@ -18,11 +18,12 @@ import { errorCode } from './errors.js'
 import { redactDeep, streamVaultText } from './secrets.js'
 import { CLASSIC_STATS_KEYS, classicStatsValue, requireClassicSession } from './classic-session.js'
 import { HANDOFF_ACK, ROUTE, VAULT_SHELL_TOOL } from './constants.js'
-import { serviceOf } from './services.js'
+import { readSessionEvents, serviceOf } from './services.js'
 import { stripReasoning } from './text.js'
 
 export const SESSION_ROUTE = `${ROUTE}/session`
 const KEEPALIVE_MS = 20_000
+const OPENING_TIMEOUT_MS = 30_000
 // A window that stops reading is let go once this many frames wait for it; it opens again.
 const MAX_QUEUED = 512
 const SUBAGENT_MODES = new Set(['one-shot', 'continuable', 'unknown'])
@@ -366,13 +367,14 @@ export function install(rt) {
     const pages = []
     let beforeSeq = boundary
     for (;;) {
+      signal.throwIfAborted()
       const request = {
         address,
         beforeSeq,
         throughSeq: opening.cursor,
         ...(maxMessages === undefined ? {} : { maxMessages }),
       }
-      const page = await controller().events(request, signal).catch((error) => { throw windowError(error) })
+      const page = await readSessionEvents(controller(), request, signal).catch((error) => { throw windowError(error) })
       const events = (page.records ?? []).map(record => record.event).filter(event => Number.isSafeInteger(event?.seq))
       if (events.length === 0) {
         if (page.hasMore) throw stale('Session history could not be paged to the reconnect position')
@@ -393,24 +395,43 @@ export function install(rt) {
     throw stale('Session history no longer reaches the reconnect position')
   }
 
-  async function* resumedFollow(request, after, signal) {
-    const stream = controller().follow(request, signal)
-    const iterator = stream[Symbol.asyncIterator]()
+  async function* resumedFollow(request, after, parent) {
+    const deadline = new AbortController()
+    const signal = AbortSignal.any([parent, deadline.signal])
+    signal.throwIfAborted()
+    const iterator = controller().follow(request, signal)[Symbol.asyncIterator]()
+    const limit = rt.config?.sessionFollowOpeningTimeoutMs
+    const timer = setTimeout(() => {
+      deadline.abort(Object.assign(new Error('Opening session snapshot timed out'), { code: 'bot/unavailable' }))
+    }, Number.isFinite(limit) && limit > 0 ? limit : OPENING_TIMEOUT_MS)
+    timer.unref?.()
+    const cancelled = Promise.withResolvers()
+    const onAbort = () => cancelled.reject(signal.reason)
+    signal.addEventListener('abort', onAbort, { once: true })
     try {
-      const first = await iterator.next()
-      if (first.done) return
-      const opening = first.value
-      if (opening?.type === 'snapshot' && after !== undefined) {
-        for (const frame of await gapBefore(request.address, after, opening, request.maxMessages, signal)) yield frame
+      let first, gap
+      try {
+        first = await Promise.race([iterator.next(), cancelled.promise])
+        if (first.done) return
+        if (first.value?.type === 'snapshot' && after !== undefined) {
+          gap = await Promise.race([gapBefore(request.address, after, first.value, request.maxMessages, signal), cancelled.promise])
+        }
+      } finally {
+        // Backpressure and a quiet live stream are not opening timeouts.
+        clearTimeout(timer)
+        signal.removeEventListener('abort', onAbort)
       }
-      yield opening
+      if (gap) yield* gap
+      yield first.value
       for (;;) {
         const next = await iterator.next()
         if (next.done) return
         yield next.value
       }
     } finally {
-      await iterator.return?.()
+      // Async generators queue return() behind next(), which may never settle.
+      if (signal.aborted) void Promise.resolve().then(() => iterator.return?.()).catch(() => {})
+      else await iterator.return?.()
     }
   }
 
@@ -504,7 +525,7 @@ export function install(rt) {
     await rt.loadSecrets()
     const deadline = AbortSignal.timeout(10_000)
     const readSignal = signal ? AbortSignal.any([signal, deadline]) : deadline
-    const read = params => controller().events({ address, maxMessages: 30, ...params }, readSignal)
+    const read = params => readSessionEvents(controller(), { address, maxMessages: 30, ...params }, readSignal)
       .catch(error => {
         const code = windowError(error).code
         if (code === 'bot/not-found') throw missing('The group activity is no longer available')
@@ -583,8 +604,7 @@ export function install(rt) {
     }
     requireGenericRead(request.address)
     if (groupAddress(request.address)) await rt.loadSecrets()
-    // `events` is DSH's name for the page read (`page` stays for its own web client).
-    const page = await controller().events(request, signal ?? AbortSignal.timeout(30_000)).catch((error) => { throw windowError(error) })
+    const page = await readSessionEvents(controller(), request, signal ?? AbortSignal.timeout(30_000)).catch((error) => { throw windowError(error) })
     return withMentionRecords(request.address, page)
   }
 

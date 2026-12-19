@@ -968,11 +968,14 @@ test('updating or removing a profile during an active reply fails the stream exp
     tools: [],
   }))
   await waitUntil(() => adapter.live.get('s-preinit')?.waiters.length > 0 && records['s-preinit']?.handedId === 'm2', 'pre-init stream to park in drain')
-  await adapter.closeRoute('local-claude-code@work', 'the local agent configuration changed', { code: 'LOCAL_AGENT_EXIT' })
-  await assert.rejects(
+  // Teardown waits for the child to exit; the stream can reject before
+  // closeRoute resolves, so install its rejection handler first.
+  const rejected = assert.rejects(
     preInitPromise,
     err => err.code === 'LOCAL_AGENT_EXIT' && /configuration changed/i.test(err.message),
   )
+  await adapter.closeRoute('local-claude-code@work', 'the local agent configuration changed', { code: 'LOCAL_AGENT_EXIT' })
+  await rejected
   assert.equal(records['s-preinit'].handedId, 'm1', 'unread marker must roll back to handedBefore when interrupted pre-init')
   await adapter.dispose()
 

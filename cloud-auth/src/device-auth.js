@@ -283,7 +283,7 @@ export async function handleDeviceVerifyGet(request, env, { issuer, nowMs }) {
   if (!txId || txId.length > 128) {
     return htmlResponse(renderErrorPage({
       title: 'Invalid sign-in link',
-      message: 'Return to DS Bot and start signing in again.',
+      message: 'Return to Cluster-Bot and start signing in again.',
       code: 'invalid_request',
     }), { status: 400 })
   }
@@ -308,7 +308,7 @@ export async function handleDeviceVerifyGet(request, env, { issuer, nowMs }) {
   if (!session || session.consumed_at !== null || session.expires_at < nowMs) {
     return htmlResponse(renderErrorPage({
       title: 'Sign-in link expired',
-      message: 'Return to DS Bot and start signing in again.',
+      message: 'Return to Cluster-Bot and start signing in again.',
       code: 'expired_token',
     }), { status: 400 })
   }
@@ -316,10 +316,10 @@ export async function handleDeviceVerifyGet(request, env, { issuer, nowMs }) {
   if (session.status === 'approved') {
     return deviceStatusResponse(request, {
       ok: true,
-      title: 'Signed in to DS Bot',
-      message: 'You can close this tab and return to DS Bot.',
-      zhTitle: '已登录 DS Bot',
-      zhMessage: '你可以关闭此标签页并返回 DS Bot。',
+      title: 'Signed in to Cluster-Bot',
+      message: 'You can close this tab and return to Cluster-Bot.',
+      zhTitle: '已登录 Cluster-Bot',
+      zhMessage: '你可以关闭此标签页并返回 Cluster-Bot。',
       status: 200,
     })
   }
@@ -328,9 +328,9 @@ export async function handleDeviceVerifyGet(request, env, { issuer, nowMs }) {
     return deviceStatusResponse(request, {
       ok: false,
       title: 'Sign-in cancelled',
-      message: 'You can close this tab and return to DS Bot.',
+      message: 'You can close this tab and return to Cluster-Bot.',
       zhTitle: '已取消登录',
-      zhMessage: '你可以关闭此标签页并返回 DS Bot。',
+      zhMessage: '你可以关闭此标签页并返回 Cluster-Bot。',
       status: 200,
     })
   }
@@ -379,7 +379,7 @@ export async function handleDeviceVerifyPost(request, env, { issuer, nowMs }) {
   if (!parsed.ok) {
     return htmlResponse(renderErrorPage({
       title: 'Invalid request',
-      message: 'Please reopen the sign-in link from DS Bot and try again.',
+      message: 'Please reopen the sign-in link from Cluster-Bot and try again.',
       code: parsed.error,
     }), { status: parsed.status })
   }
@@ -392,7 +392,7 @@ export async function handleDeviceVerifyPost(request, env, { issuer, nowMs }) {
   if (!txId || !csrfToken || (decision !== 'continue' && decision !== 'deny')) {
     return htmlResponse(renderErrorPage({
       title: 'Invalid request',
-      message: 'Please reopen the sign-in link from DS Bot and try again.',
+      message: 'Please reopen the sign-in link from Cluster-Bot and try again.',
       code: 'invalid_request',
     }), { status: 400 })
   }
@@ -401,7 +401,7 @@ export async function handleDeviceVerifyPost(request, env, { issuer, nowMs }) {
   if (!browserSecret) {
     return htmlResponse(renderErrorPage({
       title: 'Verification failed',
-      message: 'Please reopen the sign-in link from DS Bot and try again.',
+      message: 'Please reopen the sign-in link from Cluster-Bot and try again.',
       code: 'invalid_csrf',
     }), { status: 403 })
   }
@@ -426,7 +426,7 @@ export async function handleDeviceVerifyPost(request, env, { issuer, nowMs }) {
   if (!session || session.consumed_at !== null || session.expires_at < nowMs || session.status !== 'pending') {
     return htmlResponse(renderErrorPage({
       title: 'Sign-in link expired',
-      message: 'Return to DS Bot and start signing in again.',
+      message: 'Return to Cluster-Bot and start signing in again.',
       code: 'expired_token',
     }), { status: 400 })
   }
@@ -435,7 +435,7 @@ export async function handleDeviceVerifyPost(request, env, { issuer, nowMs }) {
   if (!constantTimeEqual(csrfToken, expectedCsrf)) {
     return htmlResponse(renderErrorPage({
       title: 'Verification failed',
-      message: 'Please reopen the sign-in link from DS Bot and try again.',
+      message: 'Please reopen the sign-in link from Cluster-Bot and try again.',
       code: 'invalid_csrf',
     }), { status: 403 })
   }
@@ -459,9 +459,9 @@ export async function handleDeviceVerifyPost(request, env, { issuer, nowMs }) {
     return deviceStatusResponse(request, {
       ok: false,
       title: 'Sign-in cancelled',
-      message: 'You can close this tab and return to DS Bot.',
+      message: 'You can close this tab and return to Cluster-Bot.',
       zhTitle: '已取消登录',
-      zhMessage: '你可以关闭此标签页并返回 DS Bot。',
+      zhMessage: '你可以关闭此标签页并返回 Cluster-Bot。',
       status: 200,
     })
   }
@@ -490,7 +490,7 @@ export async function handleDeviceVerifyPost(request, env, { issuer, nowMs }) {
     if ((bump?.meta?.changes ?? 0) !== 1 || afterBump?.status !== 'pending') {
       return htmlResponse(renderErrorPage({
         title: 'Sign-in cancelled',
-        message: 'Too many incorrect confirmation codes. Return to DS Bot and start signing in again.',
+        message: 'Too many incorrect confirmation codes. Return to Cluster-Bot and start signing in again.',
         code: 'too_many_attempts',
       }), { status: 400 })
     }
@@ -501,8 +501,8 @@ export async function handleDeviceVerifyPost(request, env, { issuer, nowMs }) {
       txId: session.id,
       csrfToken: expectedCsrf,
       errorMessage: lang === 'zh'
-        ? '确认码不正确，请核对 DS Bot 屏幕后重试。'
-        : 'Incorrect confirmation code. Check DS Bot and try again.',
+        ? '确认码不正确，请核对 Cluster-Bot 屏幕后重试。'
+        : 'Incorrect confirmation code. Check Cluster-Bot and try again.',
       lang,
     }), { status: 400 })
   }
@@ -561,7 +561,7 @@ export async function handleDeviceOAuthCallback(request, env, {
   if (!txId || !expectedNonceHash || authReq.expires_at < nowMs) {
     return htmlResponse(renderErrorPage({
       title: 'Sign-in expired',
-      message: 'Return to DS Bot and start signing in again.',
+      message: 'Return to Cluster-Bot and start signing in again.',
       code: 'expired_state',
     }), { status: 400 })
   }
@@ -596,7 +596,7 @@ export async function handleDeviceOAuthCallback(request, env, {
     if (isMissingDeviceTableError(err)) {
       return htmlResponse(renderErrorPage({
         title: 'Remote sign-in unavailable',
-        message: 'Return to DS Bot and try again.',
+        message: 'Return to Cluster-Bot and try again.',
         code: 'device_flow_unavailable',
       }), { status: 503, extraHeaders })
     }
@@ -612,7 +612,7 @@ export async function handleDeviceOAuthCallback(request, env, {
   ) {
     return htmlResponse(renderErrorPage({
       title: 'Sign-in could not be verified',
-      message: 'Return to DS Bot and start signing in again.',
+      message: 'Return to Cluster-Bot and start signing in again.',
       code: 'invalid_state',
     }), { status: 400, extraHeaders })
   }
@@ -638,9 +638,9 @@ export async function handleDeviceOAuthCallback(request, env, {
       return deviceStatusResponse(request, {
         ok: false,
         title: 'Sign-in cancelled',
-        message: 'You can close this tab and return to DS Bot.',
+        message: 'You can close this tab and return to Cluster-Bot.',
         zhTitle: '已取消登录',
-        zhMessage: '你可以关闭此标签页并返回 DS Bot。',
+        zhMessage: '你可以关闭此标签页并返回 Cluster-Bot。',
         status: 200,
         extraHeaders,
       })
@@ -648,9 +648,9 @@ export async function handleDeviceOAuthCallback(request, env, {
     return deviceStatusResponse(request, {
       ok: false,
       title: 'Sign-in failed',
-      message: 'Return to DS Bot and try again.',
+      message: 'Return to Cluster-Bot and try again.',
       zhTitle: '登录失败',
-      zhMessage: '请返回 DS Bot 重试。',
+      zhMessage: '请返回 Cluster-Bot 重试。',
       status: 400,
       extraHeaders,
     })
@@ -660,9 +660,9 @@ export async function handleDeviceOAuthCallback(request, env, {
     return deviceStatusResponse(request, {
       ok: false,
       title: 'Sign-in failed',
-      message: 'Return to DS Bot and try again.',
+      message: 'Return to Cluster-Bot and try again.',
       zhTitle: '登录失败',
-      zhMessage: '请返回 DS Bot 重试。',
+      zhMessage: '请返回 Cluster-Bot 重试。',
       status: 400,
       extraHeaders,
     })
@@ -676,9 +676,9 @@ export async function handleDeviceOAuthCallback(request, env, {
     return deviceStatusResponse(request, {
       ok: false,
       title: 'Sign-in failed',
-      message: 'Could not verify your account with the provider. Return to DS Bot and try again.',
+      message: 'Could not verify your account with the provider. Return to Cluster-Bot and try again.',
       zhTitle: '登录失败',
-      zhMessage: '无法验证账号信息，请返回 DS Bot 重试。',
+      zhMessage: '无法验证账号信息，请返回 Cluster-Bot 重试。',
       status: 502,
       extraHeaders,
     })
@@ -697,9 +697,9 @@ export async function handleDeviceOAuthCallback(request, env, {
     return deviceStatusResponse(request, {
       ok: false,
       title: 'Sign-in failed',
-      message: 'A server error interrupted sign-in. Return to DS Bot and try again.',
+      message: 'A server error interrupted sign-in. Return to Cluster-Bot and try again.',
       zhTitle: '登录失败',
-      zhMessage: '服务器发生错误导致登录中断，请返回 DS Bot 重试。',
+      zhMessage: '服务器发生错误导致登录中断，请返回 Cluster-Bot 重试。',
       status: 500,
       extraHeaders,
     })
@@ -709,9 +709,9 @@ export async function handleDeviceOAuthCallback(request, env, {
     return deviceStatusResponse(request, {
       ok: false,
       title: 'Sign-in not completed',
-      message: 'This sign-in attempt expired or was cancelled. Return to DS Bot and try again.',
+      message: 'This sign-in attempt expired or was cancelled. Return to Cluster-Bot and try again.',
       zhTitle: '未完成登录',
-      zhMessage: '本次登录已过期或被取消，请返回 DS Bot 重试。',
+      zhMessage: '本次登录已过期或被取消，请返回 Cluster-Bot 重试。',
       status: 400,
       extraHeaders,
     })
@@ -719,10 +719,10 @@ export async function handleDeviceOAuthCallback(request, env, {
 
   return deviceStatusResponse(request, {
     ok: true,
-    title: 'Signed in to DS Bot',
-    message: 'You can close this tab and return to DS Bot.',
-    zhTitle: '已登录 DS Bot',
-    zhMessage: '你可以关闭此标签页并返回 DS Bot。',
+    title: 'Signed in to Cluster-Bot',
+    message: 'You can close this tab and return to Cluster-Bot.',
+    zhTitle: '已登录 Cluster-Bot',
+    zhMessage: '你可以关闭此标签页并返回 Cluster-Bot。',
     status: 200,
     extraHeaders,
   })

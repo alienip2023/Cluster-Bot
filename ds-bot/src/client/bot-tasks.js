@@ -637,7 +637,7 @@ export const TASKS_CSS = `
 .bt-btask-card{display:flex;flex-direction:column;gap:9px;padding:12px 16px 14px;font-size:13px;line-height:18px}
 .bt-btask-head{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:24px}
 .bt-btask-meta{display:flex;align-items:center;gap:6px;min-width:0;font-size:12px;line-height:16px;color:var(--bt-ink-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.bt-btask-dot{width:6px;height:6px;box-shadow:none!important}
+.bt-btask-dot{width:6px;height:6px;box-shadow:none}
 .bt-btask-who{font-weight:600}
 .bt-btask-status{font-weight:500}
 .bt-btask-status[data-status=running]{color:var(--bt-accent)}
@@ -747,5 +747,5 @@ body[data-ds-dark-theme] .bt-btask-btn.is-danger:hover:not(:disabled){background
 .bt-tlist-go{flex:none;display:inline-flex;color:var(--bt-ink-3);opacity:.6;transition:opacity .12s ease,transform .12s ease}
 .bt-tlist-row:hover .bt-tlist-go{opacity:1;transform:translateX(1px)}
 
-@media (prefers-reduced-motion:reduce){.bt-task-bar,.bt-task-panel{animation:none!important}}
+@media (prefers-reduced-motion:reduce){.bt-task-bar,.bt-task-panel{animation:none}}
 `

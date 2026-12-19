@@ -487,7 +487,7 @@ test('theme import accepts both ds-bot theme files and VS Code themes', async (t
   await sleep(10)
   assert.equal(sent.length, 2)
   assert.equal(errors.length, 1)
-  assert.match(errors[0].message, /not a DS Bot theme/)
+  assert.match(errors[0].message, /not a Cluster-Bot theme/)
   harness.unmount()
 })
 

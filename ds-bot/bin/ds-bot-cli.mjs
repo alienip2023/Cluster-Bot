@@ -133,7 +133,9 @@ function usage() {
     '  send                    Send a message (with optional --attach <path>) to a Bot or group',
     '  bots                    List authorized Bots',
     '  groups                  List authorized group chats',
-    '  run <runId>             Inspect or --cancel a Run',
+    '  run <runId>             Inspect, --wait <seconds> or --cancel a Run',
+    '  team export <file>      Export public Bots and groups only',
+    '  team import <file>      Preview changes; use --apply to create missing entries',
     '  event                   Submit an external event to /v1/events',
     '  health                  Check local API server health',
     '  doctor [--fix]          Diagnose or repair stale DSH package pins',
@@ -485,7 +487,32 @@ export async function main(argv) {
       else for (const g of data.groups ?? []) console.log(`${g.id}\t${g.name}\t${(g.members ?? []).length} members\t${g.busy ? 'busy' : 'idle'}`)
       return 0
     }
+    if (command === 'team') {
+      const [action, file] = positional
+      if (!['export', 'import'].includes(action) || !file || positional.length !== 2
+        || (flags.apply !== undefined && (flags.apply !== true || action !== 'import'))) {
+        console.error('Usage: ds-bot team export <file> | team import <file> [--apply]')
+        return 2
+      }
+      const { runTeamCommand } = await import('./ds-bot-team.mjs')
+      const result = await runTeamCommand({
+        action, file, apply: flags.apply === true,
+        request: (path, method, body) => apiRequest({ endpoint, token, path, method, body }),
+      })
+      console.log(JSON.stringify(result, null, 2))
+      return 0
+    }
     if (command === 'run') {
+      if (flags.wait !== undefined && flags.cancel !== undefined) {
+        console.error('--wait and --cancel cannot be used together')
+        return 2
+      }
+      if (flags.wait !== undefined && (typeof flags.wait !== 'string' || !flags.wait.trim()
+        || !Number.isFinite(Number(flags.wait)) || Number(flags.wait) < 0 || Number(flags.wait) > 300)) {
+        console.error('Run wait must be between 0 and 300 seconds')
+        return 2
+      }
+      const query = flags.wait === undefined ? '' : '?wait=' + encodeURIComponent(flags.wait)
       const runId = positional[0]
       if (!runId) {
         console.error('ds-bot run: missing <runId>')
@@ -493,7 +520,7 @@ export async function main(argv) {
       }
       const data = flags.cancel === true
         ? await apiRequest({ endpoint, token, method: 'POST', path: `/v1/runs/${encodeURIComponent(runId)}/cancel` })
-        : await apiRequest({ endpoint, token, path: `/v1/runs/${encodeURIComponent(runId)}` })
+        : await apiRequest({ endpoint, token, path: `/v1/runs/${encodeURIComponent(runId)}${query}` })
       if (asJson) console.log(JSON.stringify(data, null, 2))
       else {
         console.log(`${data.runId} · ${data.status}`)

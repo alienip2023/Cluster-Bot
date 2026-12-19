@@ -26,6 +26,22 @@ export function appChatGPTRequest(method, body, ipc = process) {
   })
 }
 
+// Direct adapters use the loop's session ID to locate the agent and workspace.
+// A missing/incomplete provider directory is not evidence of a direct route.
+function isDirectAdapter(ctx, provider) {
+  if (!provider || provider === CHATGPT_PROVIDER) return false
+  const llm = serviceOf(ctx, 'llm')
+  try {
+    const routes = llm?.listConfigurableProviders?.()
+    if (!Array.isArray(routes) || !routes.length || routes.some(route =>
+      typeof route?.provider !== 'string' || !route.provider.trim() || route.provider === provider)) return false
+    const live = llm.listProviders?.()
+    return Array.isArray(live) && live.some(route => route?.id === provider)
+  } catch {
+    return false
+  }
+}
+
 export function install(rt, { env = process.env, request = appChatGPTRequest, ipc = process } = {}) {
   const enabled = env.DS_BOT_APP === '1'
   const call = (method, body) => enabled ? request(method, body) : Promise.resolve(unsupported())
@@ -106,6 +122,7 @@ export function install(rt, { env = process.env, request = appChatGPTRequest, ip
     if (typeof options.sessionId !== 'string' || options.sessionId === '') return next()
     if (rt.ownRequest?.(options) && !['aside', 'compaction', 'handoff', 'steward'].includes(options.purpose)) return next()
     if (rt.isLocalAgentRoute?.(options.provider) === true) return next()
+    if (options.purpose === undefined && isDirectAdapter(rt.ctx, options.provider)) return next()
     const affinity = rt.cacheAffinityOf?.(options.sessionId) ?? options.sessionId
     let cacheSessionId
     if (options.purpose === 'session-title') {
