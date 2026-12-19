@@ -84,7 +84,10 @@ test('a Bot-to-Bot message shows on the joined page and the answer lands there',
   assert.equal(w.warnings.length, 0)
 })
 
-test('a timeout leaves the page turn open until the late result arrives', async () => {
+test('a timeout leaves the page turn open until the late result arrives', async t => {
+  // Emulate the open socket while awaiting the unref'ed RPC deadline on Node 22.
+  const transport = setTimeout(() => {}, 5_000)
+  t.after(() => clearTimeout(transport))
   const w = makeWorld({ timeoutMs: 20 })
   const result = await handleJoinedTurn(w.rt, {
     fromId: w.local.id, toId: w.shadow.id, text: 'anyone there', exchangeId: 'ex-2', role: 'request',

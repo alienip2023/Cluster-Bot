@@ -837,6 +837,17 @@ function attachDurableMemberDelivery(ctx, rt, delivered, { onDeliver } = {}) {
 }
 
 test('image-bearing recovery enforces FIFO prefix truncation, bidirectional isolation against running image rounds, and idle batch splitting (#3719)', async (t) => {
+  // A retry scan can seal the whole round immediately after the member
+  // receipt. They are different events; neither may occur twice.
+  const assertSingleMemberReceipt = (records, botId) => {
+    const receipts = records.filter(r => r.event === 'dispatched' && r.targetSeq === 2)
+    const member = receipts.filter(r => !r.all)
+    assert.deepEqual(member.map(r => [r.botId, r.proof]), [[botId, 'native']])
+    const seals = receipts.filter(r => r.all)
+    assert.ok(seals.length <= 1)
+    assert.ok(seals.every(r => r.botId === undefined && !r.cancelled && !r.skipped))
+  }
+
   // Part A: [imageA, plainB] without originTime:
   // 1) while a plain round is running, plainB must NOT jump ahead of head imageA;
   // 2) once idle, imageA starts in its own isolated round (not merged with plainB);
@@ -948,7 +959,7 @@ test('image-bearing recovery enforces FIFO prefix truncation, bidirectional isol
     await waitFor(() => delivered.length >= 2, 3000, 'delivery of plainB in separate round')
     await waitFor(() => ![...rt.roomProgress.values()].some(r => r.roomId === room.id), 3000, 'plainB round completion')
     assert.equal(delivered.length, 2, 'plainB should open its own round once imageA round finishes')
-    assert.equal(rt.ledger.records(book).filter(r => r.event === 'dispatched' && r.targetSeq === 2).length, 1)
+    assertSingleMemberReceipt(rt.ledger.records(book), worker.id)
     assert.equal(delivered[1].toId, worker.id)
     const thisRoundIdx = delivered[1].text.indexOf('This round so far')
     assert.notEqual(thisRoundIdx, -1, 'plainB prompt should include current-round section')
@@ -1027,7 +1038,7 @@ test('image-bearing recovery enforces FIFO prefix truncation, bidirectional isol
     await waitFor(() => delivered.length >= 2, 3000, 'delivery of imageB')
     await waitFor(() => ![...rt.roomProgress.values()].some(r => r.roomId === room.id), 3000, 'imageB round finish')
     assert.equal(delivered.length, 2, 'imageB should open in its own follow-up round')
-    assert.equal(rt.ledger.records(book).filter(r => r.event === 'dispatched' && r.targetSeq === 2).length, 1)
+    assertSingleMemberReceipt(rt.ledger.records(book), admin.id)
     assert.deepEqual(delivered[1].images, [imgB])
     await ctx.dispose()
   }

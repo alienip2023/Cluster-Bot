@@ -1,9 +1,18 @@
 // Shared fixture of the joined-prompt tests: a real install(rt) on a controller stand-in with
 // real Session events (test/joined-prompt.test.js, test/joined-stop-real.test.js).
 import EventEmitter from 'node:events'
+import { beforeEach } from 'node:test'
 import { install } from '../src/host/joined-prompt.js'
 import { createTurnTracker } from '../src/host/turn-tracker.js'
 import { isDsh03 } from './session-test-plugins.js'
+
+// The real transport keeps the event loop alive while awaiting unref'ed
+// refusal/receipt deadlines. Our in-memory transport has no socket, and
+// Node 22 does not keep the loop alive for the runner's own timeout.
+beforeEach(t => {
+  const transport = setTimeout(() => {}, 30_000)
+  t.after(() => clearTimeout(transport))
+})
 
 const sessionApi = await import('@deepseek-ai/dsh-session')
 let makeSession = id => new sessionApi.Session(id)

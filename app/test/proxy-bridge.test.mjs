@@ -825,6 +825,7 @@ test('forwarded https:// to a trusted IP-literal target verifies IP SAN without 
   // end to end (single connection, IP SAN check via tlsTargetOptions, no IP SNI per RFC 6066).
   let serverConnections = 0
   let seenServername
+  const tlsErrors = []
   const { key, cert } = createSelfSignedLoopbackCert()
   const tlsTarget = https.createServer({ key, cert }, (req, res) => {
     seenServername = req.socket.servername
@@ -832,6 +833,7 @@ test('forwarded https:// to a trusted IP-literal target verifies IP SAN without 
     res.end(`tls-ok:${req.url}`)
   })
   tlsTarget.on('connection', () => { serverConnections += 1 })
+  tlsTarget.on('tlsClientError', error => tlsErrors.push(error.code ?? 'TLS_ERROR'))
   const tlsPort = await listen(tlsTarget)
 
   const dir = mkdtempSync(join(tmpdir(), 'dsb-proxy-tls-'))
@@ -842,6 +844,7 @@ test('forwarded https:// to a trusted IP-literal target verifies IP SAN without 
     const scriptPath = join(dir, 'probe.mjs')
     writeFileSync(scriptPath, [
       "import http from 'node:http'",
+      "const warnings = []",
       `import { createProxyBridge } from ${JSON.stringify(bridgeModuleUrl)}`,
       'const bridge = await createProxyBridge({',
       "  getPrefs: () => ({ mode: 'direct', url: '', bypass: '' }),",
@@ -849,6 +852,7 @@ test('forwarded https:// to a trusted IP-literal target verifies IP SAN without 
       "  getEnvProxy: () => ({ http: null, https: null, noProxy: '' }),",
       '  allowLoopbackTargets: true,',
       '  timeoutMs: 4000,',
+      '  log: { warn: message => warnings.push(message) }',
       '})',
       'try {',
       "  const auth = 'Basic ' + Buffer.from(new URL(bridge.proxyUrl).username + ':' + new URL(bridge.proxyUrl).password).toString('base64')",
@@ -865,7 +869,7 @@ test('forwarded https:// to a trusted IP-literal target verifies IP SAN without 
       '    req.on("error", reject)',
       '    req.end()',
       '  })',
-      '  process.stdout.write(JSON.stringify(out))',
+      '  process.stdout.write(JSON.stringify({ out, warnings }))',
       '} finally {',
       '  await bridge.close()',
       '}',
@@ -874,8 +878,9 @@ test('forwarded https:// to a trusted IP-literal target verifies IP SAN without 
       env: { ...process.env, NODE_EXTRA_CA_CERTS: caPath },
       timeout: 10_000,
     })
-    const result = JSON.parse(stdout)
-    assert.deepEqual(result, { status: 200, body: 'tls-ok:/verified-ip' })
+    const { out, warnings } = JSON.parse(stdout)
+    assert.deepEqual(out, { status: 200, body: 'tls-ok:/verified-ip' },
+      JSON.stringify({ serverConnections, tlsErrors, warnings }))
     assert.equal(serverConnections, 1, 'positive HTTPS forwarding must open exactly 1 TCP connection')
     assert.equal(Boolean(seenServername), false, 'IP literal target must not emit TLS SNI (RFC 6066)')
   } finally {

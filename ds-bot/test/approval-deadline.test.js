@@ -28,7 +28,8 @@ test('D1 deadlineScope cleanup settles a pending approval as cancelled', async (
 test('D3 an unresolved approval fixture fails naturally by its deadline and cleans up', async () => {
   const fixture = fileURLToPath(new URL('./fixtures/approval-unresolved.fixture.js', import.meta.url))
   const cwd = fileURLToPath(new URL('..', import.meta.url))
-  const child = spawn(process.execPath, ['--import', './test/harness-resolve.mjs', '--test', '--test-isolation=none', fixture], { cwd, env: Object.fromEntries(Object.entries(process.env).filter(([key]) => key !== 'NODE_TEST_CONTEXT')), stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true })
+  const isolation = process.allowedNodeEnvironmentFlags.has('--test-isolation') ? '--test-isolation=none' : '--experimental-test-isolation=none'
+  const child = spawn(process.execPath, ['--import', './test/harness-resolve.mjs', '--test', isolation, fixture], { cwd, env: Object.fromEntries(Object.entries(process.env).filter(([key]) => key !== 'NODE_TEST_CONTEXT')), stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true })
   let out = ''
   child.stdout.on('data', chunk => { out += chunk })
   child.stderr.on('data', chunk => { out += chunk })

@@ -172,7 +172,10 @@ test('a local card still takes the local path; the node\'s refusals reach the us
   assert.equal(w.bot.nodeCards.length, 1, 'a refused answer leaves the card')
 })
 
-test('proposals, task stop and follow-up go to the node; an offline node and a timeout are refusals', async () => {
+test('proposals, task stop and follow-up go to the node; an offline node and a timeout are refusals', async t => {
+  // Emulate the open socket while awaiting the unref'ed RPC deadline on Node 22.
+  const transport = setTimeout(() => {}, 5_000)
+  t.after(() => clearTimeout(transport))
   const w = hubWorld()
   w.bot.nodeCards = [nodeCard({ id: 'learning:p1', kind: 'skill', options: [] })]
   w.bot.nodeTasks = [{ id: 't1', title: 'Build', status: 'running', startedAt: 1 }]
