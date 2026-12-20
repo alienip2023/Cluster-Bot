@@ -1,13 +1,14 @@
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, realpathSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { test } from 'node:test'
 import { installWorkspaceGitBoundary } from '../src/host/workspace-git-boundary.js'
 
 function fixture(t, custom = false) {
-  const userHome = mkdtempSync(join(tmpdir(), 'dsbot-git-root-'))
+  // Git expands Windows 8.3 aliases (and resolves symlinked temp roots).
+  const userHome = realpathSync.native(mkdtempSync(join(tmpdir(), 'dsbot-git-root-')))
   t.after(() => rmSync(userHome, { recursive: true, force: true, maxRetries: 5 }))
   const dshHome = join(userHome, custom ? 'custom' : '.dsh')
   const home = join(dshHome, 'bot')
