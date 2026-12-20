@@ -6,6 +6,7 @@ Inbox dismissal controls, session interaction bridge, script schedules, stalled 
 Smoke bench calibration follows Fei-Craft/DS-Bot #4271 / PR #4291 (7a5806b9c), Apache-2.0.
 Delivered image decode error cleanup follows Fei-Craft/DS-Bot #4355 (4be41fc65), Apache-2.0.
 Shared DSH bundle ownership, bounded verification retry and enforcement tests adapted from Fei-Craft/DS-Bot (2a58a1963, #4131), Apache-2.0.
+WeChat transport error reporting and signed media URL redaction adapted from Fei-Craft/DS-Bot (7fbb60e4f, #3812), Apache-2.0.
 Session follow opening and disposal fixes adapted from Fei-Craft/DS-Bot (5e0baeefb, 4c7e21104), Apache-2.0.
 
 DS Bot

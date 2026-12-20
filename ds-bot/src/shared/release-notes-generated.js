@@ -1,6 +1,26 @@
 // Generated from src/shared/release-notes.json and ../CHANGELOG.md by `npm run build` (scripts/build-client.mjs). Do not edit by hand.
 export const RELEASE_NOTES = [
   {
+    "version": "4.14.9",
+    "date": "2026-12-20",
+    "notes": {
+      "zh": {
+        "items": [
+          "节点回执按交换 ID 分发，掉线后收到迟到回复或等待结束时释放回调。",
+          "减少设置总览和插件列表的重复计算。建议搭配 AI Cluster 0.5.0。"
+        ],
+        "intro": "Cluster-Bot ds-v4.14.9"
+      },
+      "en": {
+        "items": [
+          "Route node replies by exchange and release late listeners after a reply or timeout.",
+          "Reduce repeated work in Overview and Plugins. Pair with AI Cluster 0.5.0."
+        ],
+        "intro": "Cluster-Bot ds-v4.14.9"
+      }
+    }
+  },
+  {
     "version": "4.14.8",
     "date": "2026-12-20",
     "notes": {

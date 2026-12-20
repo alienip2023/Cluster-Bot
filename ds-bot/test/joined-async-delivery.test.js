@@ -235,6 +235,7 @@ test('the link drops while the node works: the sender is told it is not a failur
   assert.equal(w.replies.length, 2)
   assert.match(w.replies[1].text, /连接恢复后，节点送回了结果[^]*finished while the link was down/)
   assert.equal(w.registry.listenerCount('botTurnResult'), 0, 'one answer, then done')
+  assert.equal(w.rt.joinedLate.size, 0, 'release the late reply closure before unloading')
   assert.match(JSON.stringify(w.session.log), /节点迟到回复[^"]*finished while the link was down/, 'and it is on the Bot\'s page')
 })
 

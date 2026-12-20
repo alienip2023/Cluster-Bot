@@ -46,3 +46,20 @@ test('a stopped Bot receipt does not hide a real bridge loss for another Bot on 
     assert.equal(lost.error, 'bridge-down')
   } finally { receipt.cancel(); other.cancel() }
 })
+
+test('a busy registry shares listeners and dispatches replies and disconnects only to their waiters', async () => {
+  const registry = new EventEmitter()
+  const waits = Array.from({ length: 256 }, (_, i) => listenBotTurnResult(registry, 'x' + i, 'n' + (i % 2), 1000))
+  try {
+    assert.equal(registry.listenerCount('botTurnResult'), 1)
+    assert.equal(registry.listenerCount('nodeOffline'), 1)
+    registry.emit('botTurnResult', { nodeId: 'n1', exchangeId: 'x0', ok: true })
+    assert.equal(waits[0].received(), false)
+    registry.emit('nodeOffline', { nodeId: 'n1' })
+    for (let i = 0; i < waits.length; i += 2) registry.emit('botTurnResult', { nodeId: 'n0', exchangeId: 'x' + i, ok: true })
+    const results = await Promise.all(waits.map(wait => wait.pending))
+    assert.ok(results.every((result, i) => i % 2 ? result.error === 'bridge-down' : result.exchangeId === 'x' + i))
+    assert.equal(registry.listenerCount('botTurnResult'), 0)
+    assert.equal(registry.listenerCount('nodeOffline'), 0)
+  } finally { for (const wait of waits) wait.cancel() }
+})

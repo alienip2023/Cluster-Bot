@@ -96,9 +96,8 @@ function pluginKindLabel(kind) {
   return 'DSH'
 }
 
-function pluginMatches(plugin, query, category) {
+function pluginMatches(plugin, q, category) {
   if (category !== 'all' && plugin.category !== category && plugin.slot !== category) return false
-  const q = query.trim().toLowerCase()
   if (!q) return true
   const haystack = [
     plugin.id,
@@ -843,28 +842,30 @@ export function PluginsPage({ roster, actions, Section, Row, initialFilter = nul
     () => plugins.filter(p => p.installed || p.active),
     [plugins],
   )
-  const activeInstalledIcons = useMemo(
-    () => installedAll.filter(p => p.active || (!p.slot && p.enabled)).concat(installedAll.filter(p => !p.active && (p.slot || !p.enabled))),
-    [installedAll],
-  )
+  const activeInstalledIcons = useMemo(() => {
+    const icons = []
+    const inactive = []
+    for (const plugin of installedAll) {
+      if (plugin.active || (!plugin.slot && plugin.enabled)) icons.push(plugin)
+      else if (inactive.length < 3) inactive.push(plugin)
+      if (icons.length === 3) break
+    }
+    return icons.concat(inactive).slice(0, 3)
+  }, [installedAll])
 
-  const filtered = useMemo(
-    () => plugins.filter(p => pluginMatches(p, query, category)),
-    [plugins, query, category],
-  )
-
-  const browserList = useMemo(
-    () => filtered.filter(p => p.slot === 'browser'),
-    [filtered],
-  )
-  const generalInstalled = useMemo(
-    () => filtered.filter(p => !p.slot && p.installed),
-    [filtered],
-  )
-  const generalDiscover = useMemo(
-    () => filtered.filter(p => !p.slot && !p.installed && !p.builtin),
-    [filtered],
-  )
+  const { browserList, generalInstalled, generalDiscover } = useMemo(() => {
+    const browserList = []
+    const generalInstalled = []
+    const generalDiscover = []
+    const q = query.trim().toLowerCase()
+    for (const plugin of plugins) {
+      if ((q || category !== 'all') && !pluginMatches(plugin, q, category)) continue
+      if (plugin.slot === 'browser') browserList.push(plugin)
+      else if (!plugin.slot && plugin.installed) generalInstalled.push(plugin)
+      else if (!plugin.slot && !plugin.builtin) generalDiscover.push(plugin)
+    }
+    return { browserList, generalInstalled, generalDiscover }
+  }, [plugins, query, category])
 
   const banners = [
     roster.readOnly ? h('div', { key: 'ro', className: 'bt-plg-banner', 'data-tone': 'warn', role: 'status' },

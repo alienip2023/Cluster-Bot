@@ -1,4 +1,4 @@
-import { createElement as h, useEffect, useState } from 'react'
+import { createElement as h, useEffect, useMemo, useState } from 'react'
 import { BotAvatar } from './mark.js'
 import { ChevronRightIcon, PlusIcon, SearchIcon } from './icons.js'
 import { KeyIcon } from './secret-card.js'
@@ -155,10 +155,17 @@ function Tiles({ roster, actions, icons, missing, hasProviders, narrow, onNaviga
   const week = useWeek(actions, !narrow)
   const schedules = useSchedules(actions)
   const prefs = roster.prefs ?? {}
-  const models = roster.models ?? []
-  const usable = models.filter(entry => entry.needsKey !== true && !isLocalRoute(entry.ref))
   const keyless = uniq(missing.map(({ provider }) => provider.name))
-  const providers = uniq(usable.map(entry => entry.providerName ?? entry.ref.split('/')[0])).filter(name => !keyless.includes(name))
+  const providers = new Set()
+  let usable = 0
+  for (const model of roster.models ?? []) {
+    if (model.needsKey === true || isLocalRoute(model.ref)) continue
+    usable++
+    // The tile shows at most three names, regardless of catalog size.
+    if (providers.size === 3) continue
+    const name = model.providerName ?? model.ref.split('/')[0]
+    if (name && !keyless.includes(name)) providers.add(name)
+  }
   const local = (roster.bots ?? []).filter(bot => isLocalRoute(modelRefOf(bot))).length
 
   const connectors = roster.connectors ?? {}
@@ -180,8 +187,8 @@ function Tiles({ roster, actions, icons, missing, hasProviders, narrow, onNaviga
   const peak = week ? Math.max(1, ...week.days) : 1
 
   return h('section', { className: 'bt-ov-tiles', 'aria-label': t('Overview') },
-    h(Tile, { icon: icons.models, title: t('Models'), onOpen: () => navigate(hasProviders ? 'models' : 'bot-models'), value: usable.length, unit: t('models') },
-      providers.slice(0, 3).map(name => h(Chip, { key: name }, name)),
+    h(Tile, { icon: icons.models, title: t('Models'), onOpen: () => navigate(hasProviders ? 'models' : 'bot-models'), value: usable, unit: t('models') },
+      [...providers].map(name => h(Chip, { key: name }, name)),
       keyless.map(name => h(Chip, { key: `k:${name}`, tone: 'warn' }, name)),
       local > 0 ? h(Chip, null, t('Local {count}', { count: local })) : null),
     h(Tile, { icon: icons.connectors, title: t('Connect'), onOpen: () => navigate('connectors'), value: connected, unit: t('connected') },
@@ -259,13 +266,16 @@ export function OverviewPage({ roster, actions, run, icons, hasProviders, needsM
   const [view, setView, loaded] = useProviders(actions, keyMissing || needsModel || (roster.bots ?? []).some(bot => bot.blocked !== undefined))
   // Share one provider lookup across the warning rows and model tiles.
   // Index missing keys once instead of rescanning every model for each Bot.
-  const keylessRefs = new Set()
-  for (const model of roster.models ?? []) if (model.needsKey === true && model.ref) keylessRefs.add(model.ref)
+  const keylessRefs = useMemo(() => {
+    const refs = new Set()
+    for (const model of roster.models ?? []) if (model.needsKey === true && model.ref) refs.add(model.ref)
+    return refs
+  }, [roster.models])
   const needsKey = bot => keylessRefs.has(modelRefOf(bot))
-  const missing = (view?.providers ?? [])
+  const missing = useMemo(() => (view?.providers ?? [])
     .filter(provider => provider.key && !provider.key.configured)
     .map(provider => ({ provider, users: usersOf(provider, roster) }))
-    .filter(entry => entry.users.length > 0)
+    .filter(entry => entry.users.length > 0), [view, roster])
   return [
     h('button', { key: 'search', type: 'button', className: 'bt-ov-search', 'data-tour': 'search', onClick: onSearch }, h(SearchIcon), h('span', null, t('Search'))),
     roster.clusterMode && actions.setClusterMode ? h(ClusterMode, { key: 'mode', mode: roster.clusterMode, actions, run, readOnly: roster.readOnly }) : null,

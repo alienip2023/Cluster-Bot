@@ -89,6 +89,40 @@ function trimmed(value) {
   return typeof value === 'string' ? value.trim() : ''
 }
 
+// Share one listener per registry/event. Results normally touch just one
+// exchange even when a busy node has hundreds of turns waiting for replies.
+const registryEvents = new WeakMap()
+
+function watchTurn(registry, event, key, handler) {
+  let events = registryEvents.get(registry)
+  if (!events) { events = new Map(); registryEvents.set(registry, events) }
+  let channel = events.get(event)
+  if (!channel) {
+    const byKey = new Map()
+    const dispatch = payload => {
+      const id = event === 'nodeOffline' ? payload?.nodeId : payload?.exchangeId
+      const listeners = event === 'nodeOffline' && !id
+        ? Array.from(byKey.values(), set => [...set]).flat()
+        : [...(byKey.get(id) ?? [])]
+      for (const listener of listeners) listener(payload)
+    }
+    channel = { byKey, dispatch }
+    registry.on?.(event, dispatch)
+    events.set(event, channel)
+  }
+  const handlers = channel.byKey.get(key) ?? new Set()
+  channel.byKey.set(key, handlers)
+  handlers.add(handler)
+  return () => {
+    if (!handlers.delete(handler)) return
+    if (!handlers.size) channel.byKey.delete(key)
+    if (!channel.byKey.size) {
+      registry.off?.(event, channel.dispatch)
+      events.delete(event)
+    }
+  }
+}
+
 export function listenBotTurnResult(registry, exchangeId, nodeId, timeoutMs, remoteBotId, { lateWindowMs = 0, onTimeout } = {}) {
   let settled = false
   let received = false   // the node's answer for THIS exchange has arrived (not a cancel/timeout/offline)
@@ -105,8 +139,8 @@ export function listenBotTurnResult(registry, exchangeId, nodeId, timeoutMs, rem
     if (settled) return
     settled = true
     clearTimeout(timer)
-    registry.off?.('botTurnResult', onResult)
-    registry.off?.('nodeOffline', onOffline)
+    unwatchResult()
+    unwatchOffline()
     if (tracked.get(exchangeId)?.finish === finish) tracked.delete(exchangeId)
     if (tracked.size === 0) inflightByNode.delete(nodeId)
     // Only the stop receipt may treat a dropped bridge as the stop taking effect.
@@ -141,8 +175,8 @@ export function listenBotTurnResult(registry, exchangeId, nodeId, timeoutMs, rem
     onTimeout?.()
   }, timeoutMs)
   timer.unref?.()
-  registry.on?.('botTurnResult', onResult)
-  registry.on?.('nodeOffline', onOffline)
+  const unwatchResult = watchTurn(registry, 'botTurnResult', exchangeId, onResult)
+  const unwatchOffline = watchTurn(registry, 'nodeOffline', nodeId, onOffline)
   return { pending, completion, cancel: () => finish({ ok: false, error: 'bridge-down', exchangeId }), received: () => received }
 }
 
@@ -340,7 +374,12 @@ function armAnswerAfterLinkLoss(rt, { registry, nodeId, xid, fromId, toId, work,
   if (typeof registry?.on !== 'function' || rt.joinedLateClosed === true) return
   const windowMs = Number.isFinite(rt.joinedLateWindowMs) ? Math.max(1, rt.joinedLateWindowMs) : JOINED_LATE_WINDOW_MS
   let timer
-  const end = () => { clearTimeout(timer); registry.off?.('botTurnResult', onResult) }
+  const disposers = joinedLateOf(rt)
+  const end = () => {
+    clearTimeout(timer)
+    unwatch()
+    disposers.delete(end)
+  }
   const onResult = (payload) => {
     if (payload?.exchangeId !== xid || (payload.nodeId && payload.nodeId !== nodeId)) return
     if (payload.ok === false || typeof payload.text !== 'string') return   // not an answer: keep waiting for the real one
@@ -359,10 +398,10 @@ function armAnswerAfterLinkLoss(rt, { registry, nodeId, xid, fromId, toId, work,
       } catch (error) { rt.warn?.('ds-bot: the answer that came after the link was lost was not delivered: %s', error?.message ?? error) }
     })()
   }
-  registry.on('botTurnResult', onResult)
+  const unwatch = watchTurn(registry, 'botTurnResult', xid, onResult)
   timer = setTimeout(end, windowMs)
   timer.unref?.()
-  joinedLateOf(rt).add(end)
+  disposers.add(end)
 }
 
 export async function handleJoinedTurn(rt, msg = {}) {

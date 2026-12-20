@@ -22,6 +22,22 @@ try {
     await mkdir(dirname(out), { recursive: true })
     await copyFile(join(root, path), out)
   }
+  // Keep code mode optional and its sandbox worker in the original directory.
+  // Bundle its synchronous dependencies separately to avoid a second file graph.
+  await build({
+    absWorkingDir: root,
+    entryPoints: ['src/host/code-mode.js'],
+    outfile: join(stage, 'src/host/code-mode.js'),
+    platform: 'node',
+    format: 'esm',
+    target: 'node22',
+    bundle: true,
+    packages: 'external',
+    external: ['./code-mode/sandbox-host.js', './code-mode/preflight.js'],
+    minify: true,
+    keepNames: true,
+    charset: 'utf8',
+  })
   const result = await build({
     absWorkingDir: root,
     entryPoints: ['index.js'],
