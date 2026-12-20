@@ -36,7 +36,10 @@ describe('S33-real: Stop and a real Agent', { skip: REAL_AGENT_SKIP }, () => {
       assert.deepEqual(ack, { accepted: true })
       for (const [id, agent] of agents) assert.equal(agent.cancel.mock.callCount(), 0, `${id}: Agent.cancel was not called`)
       assert.equal(w.cancelCalls.length, 0, 'the original cancel was not called')
-      assert.equal(w.sessionOf(MIRROR).log.at(-1).data.reason.kind, 'aborted')
+      // W4: the mirror copies the node's history; Stop must not invent a local turn end.
+      assert.equal(w.rt.joinedInFlight.has(w.bot.id), false)
+      assert.ok(w.frames.some(frame => frame.type === 'bot/stop'))
+      assert.deepEqual(types(w.sessionOf(MIRROR)), [])
       assert.equal(types(agents.get(MIRROR).session).includes('turn/start'), false, 'the mirror Agent started no turn')
     } finally { await real.dispose() }
   })

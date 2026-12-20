@@ -7,7 +7,7 @@ import EventEmitter from 'node:events'
 import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { describe, it, mock } from 'node:test'
+import { beforeEach, describe, it, mock } from 'node:test'
 import { createRuntime, MODULES } from '../index.js'
 import * as turns from '../src/host/turns.js'
 import * as channel from '../src/host/channel.js'
@@ -20,6 +20,13 @@ import { JOINED_TURN_TIMEOUT_MS } from '../src/host/joined-turn.js'
 import { trackerSweepMs } from '../src/host/channel.js'
 
 const { Session } = await import('./session-fixture.js')
+
+// Like joined-world.js: a real registry has a live socket. The stub does
+// not, and Node 22 otherwise exits before the unref'ed refusal window ends.
+beforeEach(t => {
+  const transport = setTimeout(() => {}, 30_000)
+  t.after(() => clearTimeout(transport))
+})
 
 function world({ withPrompt = true, config = {} } = {}) {
   const emitter = new EventEmitter()

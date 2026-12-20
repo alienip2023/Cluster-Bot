@@ -38,6 +38,10 @@ test('a lost reply keeps the change queued and the retry reuses its requestId', 
   t.after(() => stop())
   await rt.load()
 
+  // Stand in for the open socket while the real, unref'ed reply deadline
+  // fires. A worker no longer starts a gateway that incidentally kept it alive.
+  const transport = setTimeout(() => {}, 5_000)
+  t.after(() => clearTimeout(transport))
   hub.silent = true
   assert.match(await tool('bot_remember', { text: 'written once' }), /waits in its outbox/)
   const queued = rt.memoryNode.outbox()
