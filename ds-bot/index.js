@@ -2,6 +2,7 @@
 // Every Bot is one root Session; the roster, rooms, and the bot-to-bot exchange log live
 // in one JSON file under DSH_HOME so they survive restarts without new Session event types.
 import { join } from 'node:path'
+import { clusterMode } from './src/host/cluster-mode.js'
 import { installSocketTosGuard } from './src/host/socket-tos-guard.js'
 import * as diagnostics from './src/host/diagnostics.js'
 import * as branding from './src/host/branding.js'
@@ -158,6 +159,20 @@ export const MODULES = [
   capabilityShare, waker,
 ]
 
+// Keep local delivery, IM, mirror protection and recovery independent of AC.
+const ALLIANCE = new Set([
+  rosterJoin, federation, memoryFederation, nodeTeam, configSource,
+  botNetwork, botLink, convReplica, teamAct, capabilityShare,
+  joinedTurn, joinedCreate, joinedAttachments, joinedPage, nodeCards,
+])
+
+function existingCluster(ctx) {
+  for (const name of ['remote-agent:role', 'remote-agent:memory-link', 'remote-agent:node-policy', 'remote-agent:registry', 'remote-agent:bot-network', 'remote-agent:config-sync', 'remote-agent:roster-report']) {
+    try { if (ctx.get?.(name)) return true } catch { /* optional service */ }
+  }
+  return false
+}
+
 export function apply(ctx, config = {}) {
   ctx.effect(() => installSocketTosGuard(), 'ds-bot: socket type of service')
   return createRuntime(ctx, config)
@@ -170,6 +185,7 @@ export function createRuntime(ctx, config = {}, codeMode) {
     ctx,
     config,
     dshHome,
+    clusterMode: clusterMode(ctx, () => existingCluster(ctx), dshHome),
     home,
     statePath: join(home, 'state.json'),
     // The Bot-only tools each module defines; tools.js registers them in each
@@ -187,8 +203,21 @@ export function createRuntime(ctx, config = {}, codeMode) {
   rt.botHomeEnabled = config.features?.botHome !== false
   // How long a joined Bot's turn waits for the node (config.joinedTurnTimeoutMs, default 10 minutes).
   rt.joinedTurnTimeoutMs = joinedTimeoutFrom(config.joinedTurnTimeoutMs)
-  for (const module of MODULES) module.install(rt)
+  const alliance = !rt.clusterMode.standalone
+  for (const module of MODULES) {
+    if (alliance || !ALLIANCE.has(module)) module.install(rt)
+  }
   installJoinedSettings(rt)
+  if (!alliance) {
+    federation.installLocal(rt)
+    memoryFederation.installLocal(rt)
+    botLink.installLocal(rt)
+    rosterJoin.installLocal(rt)
+    rt.clusterMode.onLegacy(() => {
+      for (const module of MODULES) if (ALLIANCE.has(module)) module.install(rt)
+      installJoinedSettings(rt)
+    })
+  }
   if (codeMode !== undefined) installBotCodeMode(rt, codeMode)
   rt.installed = true
   // A live Agent can be scoped before the last module has added its tools (the memory

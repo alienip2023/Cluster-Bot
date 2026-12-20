@@ -483,6 +483,10 @@ async function migrateJoined(rt, opts) {
   return { migrated, skipped, failed, errors, deferred }
 }
 
+export function installLocal(rt) {
+  rt.joinedRosterReady = () => false
+}
+
 export function install(rt) {
   const ctx = rt.ctx
   let stopped = false

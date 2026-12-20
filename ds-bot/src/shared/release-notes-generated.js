@@ -1,6 +1,26 @@
 // Generated from src/shared/release-notes.json and ../CHANGELOG.md by `npm run build` (scripts/build-client.mjs). Do not edit by hand.
 export const RELEASE_NOTES = [
   {
+    "version": "4.14.8",
+    "date": "2026-12-20",
+    "notes": {
+      "zh": {
+        "items": [
+          "总览可切换与 AI Cluster 共用的运行模式。默认单机，保留已有联盟。",
+          "单机暂停节点同步与跨机队列重试。仅在打开插件页时加载插件目录。"
+        ],
+        "intro": "Cluster-Bot ds-v4.14.8"
+      },
+      "en": {
+        "items": [
+          "Switch modes in Overview. AI Cluster shares the choice. Fresh installs start standalone.",
+          "Standalone pauses node sync and remote queue retries. Load the plugin catalog only on the Plugins page."
+        ],
+        "intro": "Cluster-Bot ds-v4.14.8"
+      }
+    }
+  },
+  {
     "version": "4.14.7",
     "date": "2026-12-20",
     "notes": {

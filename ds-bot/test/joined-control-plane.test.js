@@ -47,7 +47,7 @@ function team() {
 async function start(seed) {
   const home = mkdtempSync(join(tmpdir(), 'ds-bot-control-plane-'))
   writeFileSync(join(home, 'state.json'), JSON.stringify(seed))
-  const ctx = fakeContext()
+  const ctx = fakeContext({ services: { 'remote-agent:role': 'hub' } })
   const sessions = new Map()
   const resolved = []
   Object.assign(ctx, {

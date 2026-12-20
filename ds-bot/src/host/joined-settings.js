@@ -50,6 +50,10 @@ async function onNode(rt, bot, op, args, requestId) {
 }
 
 export function installJoinedSettings(rt) {
+  if (rt.clusterMode?.standalone) {
+    rt.joinedSettings = async () => { throw Object.assign(new Error('The node is offline in standalone mode'), { code: 'bot/refused' }) }
+    return
+  }
   const pending = new Map()
   let network
   let offRequest

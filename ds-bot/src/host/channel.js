@@ -1084,6 +1084,7 @@ export function install(rt) {
       // Plugin runtime summary (active slots, restart status, installed count) updates
       // asynchronously as slots reconcile, so it rides on live().
       plugins: rt.pluginsSummary?.() ?? null,
+      clusterMode: rt.clusterMode?.view() ?? null,
       // Whether DSH's speech-to-text controller (Voice Input plugin) is active on this host.
       speech: Boolean(ctx.get?.('speechController')),
       // Pending DSH user-questions & plan-review requests (Classic sessions & own-window fallback).
@@ -1152,6 +1153,12 @@ export function install(rt) {
   registerChannelRoutes('bot-market', botMarketRoutes(rt))
   registerChannelRoutes('diagnostics', diagnosticsRoutes(rt))
   registerChannelRoutes('telemetry', telemetryRoutes(rt))
+  registerChannelRoutes('cluster-mode', {
+    'set-cluster-mode': { handler: async ({ remote, body }) => {
+      if (remote || rt.readOnly()) throw Object.assign(new Error('This setting is only available on the computer'), { code: 'bot/refused' })
+      return rt.clusterMode.select(body.mode)
+    } },
+  })
   registerChannelRoutes('sidebar', {
     'pin-order': {
       handler: async ({ body }) => {

@@ -27,6 +27,7 @@ export const LIVE_ROSTER_FIELDS = [
   { key: 'imVia', mode: 'json', fallback: {} },
   { key: 'apiVia', mode: 'json', fallback: {} },
   { key: 'memoryReviews', mode: 'json', fallback: {} },
+  { key: 'clusterMode', mode: 'json', fallback: null },
   { key: 'plugins', mode: 'json', fallback: null },
   { key: 'inbox', mode: 'json', fallback: null },
   { key: 'botTails', mode: 'json', fallback: {} },

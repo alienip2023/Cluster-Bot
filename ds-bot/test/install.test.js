@@ -52,8 +52,8 @@ test('approval context reads full group messages through the ledger interface', 
 
 // Listeners run in registration order; the team tools are not in this list
 // because they are registered per Bot session scope, not globally.
-test('apply registers listeners and effects in a fixed order', (t) => {
-  const { ctx, stop } = start()
+test('alliance mode registers listeners and effects in a fixed order', (t) => {
+  const { ctx, stop } = start(undefined, { services: { 'remote-agent:role': 'hub' } })
   t.after(stop)
   assert.deepEqual(ctx.calls, [
     'effect ds-bot: diagnostics log',

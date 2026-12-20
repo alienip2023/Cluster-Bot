@@ -94,7 +94,7 @@ export function installJoinedQueue(rt) {
   }
 
   function flush(botId) {
-    if (closed || rt.readOnly?.() !== undefined || active.has(botId) || (retryAt.get(botId) ?? 0) > Date.now()) return
+    if (closed || rt.clusterMode?.standalone || rt.readOnly?.() !== undefined || active.has(botId) || (retryAt.get(botId) ?? 0) > Date.now()) return
     const item = items(botId)[0]
     if (item === undefined || committing.has(item.queueId)) return
     const bot = rt.botOf?.(botId)
@@ -115,7 +115,7 @@ export function installJoinedQueue(rt) {
   }
 
   function wake() {
-    if (closed) return
+    if (closed || rt.clusterMode?.standalone) return
     clearTimeout(timer)
     timer = undefined
     const ids = Object.keys(rt.state?.replicas ?? {}).filter(id => !active.has(id) && items(id).length > 0)
@@ -155,6 +155,7 @@ export function installJoinedQueue(rt) {
   }
 
   async function enqueue(botId, { requestId, text, abortStale = false }) {
+    if (rt.clusterMode?.standalone) throw Object.assign(new Error('The node is offline in standalone mode'), { code: 'bot/refused' })
     const finished = await change(async () => {
       if (has(botId, requestId)) return
       const attachments = await snapshotQueuedAttachments(rt, attachmentsOf(requestId))

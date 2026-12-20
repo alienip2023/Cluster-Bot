@@ -352,7 +352,7 @@ export async function setFederationLevel(rt, level) {
   state.prefs.federation = level
   if (level === 'off') clearPeerState(state)
   await rt.save()
-  const targets = onlinePeerNodes(rt)
+  const targets = rt.clusterMode?.standalone ? [] : onlinePeerNodes(rt)
   for (const nodeId of targets) await pushPeerRoster(rt, nodeId)
   return { level, allowPeerToMain: state.federation.allowPeerToMain === true }
 }
@@ -473,7 +473,15 @@ export function federationView(rt) {
   }
 }
 
+// Local sharing preferences and read-only shadows remain accessible offline.
+export function installLocal(rt) {
+  rt.setFederationLevel = (level) => setFederationLevel(rt, level)
+  rt.federationView = () => federationView(rt)
+  rt.peerBots = () => Object.values(rt.state.bots ?? {}).filter(isPeerBot)
+}
+
 export function install(rt) {
+  installLocal(rt)
   ensureRegistrySubscription(rt)
   watchServices(rt, ['remote-agent:registry'], () => ensureRegistrySubscription(rt))
   rt.ctx?.effect?.(() => () => {
@@ -494,7 +502,4 @@ export function install(rt) {
     /* a host without provide (an old runtime) still pushes; it just cannot receive */
   }
   rt.markPeerRosterDirty = (nodeId) => markPeerRosterDirty(rt, nodeId)
-  rt.setFederationLevel = (level) => setFederationLevel(rt, level)
-  rt.federationView = () => federationView(rt)
-  rt.peerBots = () => Object.values(rt.state.bots ?? {}).filter(isPeerBot)
 }

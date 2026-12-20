@@ -740,6 +740,14 @@ async function onPair(rt, msg) {
 
 const HANDLERS = { 'work/handoff': onHandoff, 'work/status': onStatus, 'work/clarification': onClarification, 'work/result': onResult, 'work/cancel': onCancel, 'team/pair': onPair }
 
+export function installLocal(rt) {
+  rt.link = {
+    available: () => false,
+    cancel: () => false,
+    handoff: async () => ({ ok: false, error: 'cross-machine work is not available on this machine' }),
+  }
+}
+
 export function install(rt) {
   const { ctx } = rt
   ctx?.provide?.('remote-agent:bot-work-artifact', input => readGrantedWorkArtifact(rt, input))

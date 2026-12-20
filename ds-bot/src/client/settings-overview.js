@@ -225,6 +225,34 @@ function HomeList({ groups, icons, status, onOpen }) {
         h(ChevronRightIcon))))))
 }
 
+function ClusterMode({ mode, actions, run, readOnly }) {
+  const [choosing, setChoosing] = useState(mode.firstRun)
+  const [saving, setSaving] = useState(false)
+  const [saved, setSaved] = useState(null)
+  useEffect(() => { setSaved(null); setChoosing(mode.firstRun) }, [mode.active, mode.selected, mode.firstRun])
+  const current = saved ?? mode
+  const select = async value => {
+    setSaving(true)
+    await run(actions.setClusterMode(value).then(next => {
+      setSaved(next)
+      setChoosing(false)
+      window.dispatchEvent(new Event('dsh-cluster-mode'))
+    }))
+    setSaving(false)
+  }
+  const label = value => value === 'alliance' ? t('Alliance mode') : t('Standalone mode')
+  const open = choosing
+  return h('section', { className: 'bt-ov-attention' },
+    h('div', { className: 'bt-ov-alert' },
+      h('span', { className: 'bt-ov-alert-copy' },
+        h('span', { className: 'bt-ov-alert-title' }, label(current.active)),
+        current.active !== current.selected ? h('span', { role: 'status' }, t('After restarting DSH: {mode}', { mode: label(current.selected) })) : null,
+        open ? h('span', { className: 'bt-ov-alert-meta' }, t('Shared with AI Cluster. Standalone is local only (default). Alliance enables LAN and VPS collaboration. Finish remote tasks before restarting DSH to switch.')) : null),
+      h('button', { type: 'button', className: 'bt-soft bt-soft-sm', disabled: readOnly || saving, onClick: () => setChoosing(!choosing) }, t('Switch operating mode'))),
+    open ? h('div', { className: 'bt-ov-alert' }, ['standalone', 'alliance'].map(value =>
+      h('button', { type: 'button', key: value, className: 'bt-soft bt-soft-sm', disabled: readOnly || saving, 'aria-pressed': value === current.selected, onClick: () => select(value) }, label(value)))) : null)
+}
+
 export function OverviewPage({ roster, actions, run, icons, hasProviders, needsModel, keyMissing = false, narrow = false, homeGroups, homeStatus, onHomeOpen, onNavigate, onSearch }) {
   // A healthy roster already contains every label the overview uses.
   // Do not enumerate providers or read credential metadata just to open it.
@@ -240,6 +268,7 @@ export function OverviewPage({ roster, actions, run, icons, hasProviders, needsM
     .filter(entry => entry.users.length > 0)
   return [
     h('button', { key: 'search', type: 'button', className: 'bt-ov-search', 'data-tour': 'search', onClick: onSearch }, h(SearchIcon), h('span', null, t('Search'))),
+    roster.clusterMode && actions.setClusterMode ? h(ClusterMode, { key: 'mode', mode: roster.clusterMode, actions, run, readOnly: roster.readOnly }) : null,
     h(Attention, { key: 'attention', roster, actions, run, missing, needsKey, setView, loaded, needsModel, keyMissing, onNavigate }),
     h(Team, { key: 'team', roster, actions, needsKey, onNavigate }),
     narrow

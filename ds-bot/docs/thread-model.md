@@ -22,7 +22,7 @@ in a comment or **IMPLEMENTED** when enforced by code.
   Use the row's actions menu to open available legacy threads and work history.
 - At most `MAX_THREADS_PER_BOT = 10` Threads per Bot, Main included (`src/host/constants.js:22-23`). **IMPLEMENTED**:
   `createThread` refuses the eleventh Thread with `bot/refused` (`src/host/roster.js:844-846`), reached by the
-  `thread-create` route (`src/host/channel.js:1203-1208`) and tested by `test/thread-t2-api.test.js:55-65`.
+  `thread-create` route (`src/host/channel.js:1213-1218`) and tested by `test/thread-t2-api.test.js:55-65`.
 - One turn per Bot runs at a time across its Threads (section 4.5).
 
 ### 1.3 Process / profile-wide
@@ -43,7 +43,7 @@ in a comment or **IMPLEMENTED** when enforced by code.
 - **IMPLEMENTED**: the per-Bot slot. A turn starts only when `slot.running === null`; otherwise it is pushed on
   `slot.queue` (`src/host/thread-queue.js:339-366`). The gate keys on `owner.botId`, so two Threads of one
   Bot share a slot.
-- The send endpoint reaches the gate through `rt.sendThreadTurn` (`src/host/channel.js:2265-2279`).
+- The send endpoint reaches the gate through `rt.sendThreadTurn` (`src/host/channel.js:2285-2422`).
 - A turn accepted but never started is let go after `ACCEPT_WAIT_MS = 60_000` (`src/host/thread-queue.js:17`).
 
 ### Approval answers
@@ -51,7 +51,7 @@ in a comment or **IMPLEMENTED** when enforced by code.
 - `answerApproval` checks that the decision is still open, validates any supplied binding, and requires
   the owning Session (`src/host/approvals.js:455-464`). A decision being saved is marked as settling
   (`:477`). Settlement removes the pending entry (`:279-281`).
-- The desktop channel passes the Session and optional binding (`src/host/channel.js:1835`).
+- The desktop channel passes the Session and optional binding (`src/host/channel.js:2047`).
   An IM approval card requires a stored Session and fingerprint and waits for the decision to settle
   (`src/host/im/index.js:1403-1421`).
 - `cancelApprovals(sessionId)` cancels pending approvals whose Session lineage includes that Session
@@ -102,10 +102,10 @@ Checked by `test/thread-model-anchors.test.js`: each row's line must contain its
 | `src/host/store.js:1823` | `bySessionIdFullMap.set` |
 | `src/host/store.js:1823` | `bySessionIdFullMap.set` |
 | `src/host/store.js:2097` | `thread-model.md §1.3` |
-| `src/host/channel.js:1132` | `READS` |
-| `src/host/channel.js:1206` | `thread-create` |
-| `src/host/channel.js:2034` | `approval-answer` |
-| `src/host/channel.js:2412` | `sendThreadTurn` |
+| `src/host/channel.js:1133` | `READS` |
+| `src/host/channel.js:1213` | `thread-create` |
+| `src/host/channel.js:2041` | `approval-answer` |
+| `src/host/channel.js:2419` | `sendThreadTurn` |
 | `src/host/delivery.js:866` | `thread-model §4.5` |
 | `src/host/thread-queue.js:5` | `maxParallelThreads` |
 | `src/host/thread-queue.js:35` | `slots` |

@@ -414,6 +414,8 @@ export interface HostRuntime {
   cloudAuthToken: any
   /** @owner src/host/cloud-auth.js */
   cloudAuthView: any
+  /** @owner index.js */
+  clusterMode: any
   /** @owner src/host/bot-code-mode.js */
   codeModeDeltaFor: any
   /** @owner src/host/bot-code-mode.js */

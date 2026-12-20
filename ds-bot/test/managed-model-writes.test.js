@@ -30,7 +30,7 @@ const TEAM = {
 function start(team = TEAM) {
   const home = mkdtempSync(join(tmpdir(), 'ds-bot-managed-writes-'))
   if (!existsSync(join(home, 'state.json'))) writeFileSync(join(home, 'state.json'), JSON.stringify(team))
-  const ctx = fakeContext()
+  const ctx = fakeContext({ services: { 'remote-agent:role': 'worker' } })
   Object.assign(ctx, {
     llm: {
       listProviders: () => [{ id: 'deepseek', name: 'DeepSeek' }, { id: 'm3probe', name: 'M3 probe' }],

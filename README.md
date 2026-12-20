@@ -1,14 +1,16 @@
 # Cluster-Bot
 
-[ds-v4.14.7 · 更新说明与已知问题](docs/ds-v4.14.md)
+[ds-v4.14.8 · 更新说明与已知问题](docs/ds-v4.14.md)
 
-Use the local archive for the first upgrade from `fork.190`. Package version `4.14.7` corresponds to release `ds-v4.14.7`. The DSH 0.3.0 compatibility matrix includes RC.1–RC.4. Check outstanding tasks before restarting a busy node.
+Use the local archive for the first upgrade from `fork.190`. Package version `4.14.8` corresponds to release `ds-v4.14.8`. The DSH 0.3.0 compatibility matrix includes RC.1–RC.4. Check outstanding tasks before restarting a busy node.
 
 **让一组长期协作的 Bot 在 DSH Desktop 和 Web 中工作。** 在同一个群聊里分派任务，让有权限的节点就地调用工具，最后把结果交回主控。
 
 [中文使用指南](README.zh.md) · [Download plugin](https://github.com/alienip2023/Cluster-Bot/releases/latest) · [AC companion](https://github.com/alienip2023/dsh-ai-cluster) · [Report a bug](https://github.com/alienip2023/Cluster-Bot/issues/new/choose)
 
 Cluster-Bot is a DeepSeek Harness (DSH) plugin for teams of persistent Bots. Give each Bot its own model, working folder and permissions. Talk to one Bot directly, or bring several into a group and delegate work across machines.
+
+**Operating mode**: choose on first opening Overview. Standalone is the default. Both plugins share a choice per DSH_HOME. Existing configured roles, connection addresses and pairings are retained. Use **Switch operating mode** to change it, finish pending work and receipts, then restart DSH.
 
 ## How a team works
 
@@ -23,10 +25,10 @@ Suppose a build runs on Linux and the release notes live on a workstation. A coo
 
 ## Install
 
-1. Download `cluster-bot-ds-v4.14.7.tgz` and `SHA256SUMS-ds-v4.14.7.txt` from the [ds-v4.14.7 release](https://github.com/alienip2023/Cluster-Bot/releases/tag/ds-v4.14.7). For newer builds, use [Latest](https://github.com/alienip2023/Cluster-Bot/releases/latest).
-2. Compare the archive checksum with the corresponding entry. On Windows, run `Get-FileHash .\cluster-bot-ds-v4.14.7.tgz -Algorithm SHA256`.
+1. Download `cluster-bot-ds-v4.14.8.tgz` and `SHA256SUMS-ds-v4.14.8.txt` from the [ds-v4.14.8 release](https://github.com/alienip2023/Cluster-Bot/releases/tag/ds-v4.14.8). For newer builds, use [Latest](https://github.com/alienip2023/Cluster-Bot/releases/latest).
+2. Compare the archive checksum with the corresponding entry. On Windows, run `Get-FileHash .\cluster-bot-ds-v4.14.8.tgz -Algorithm SHA256`.
 3. In DSH Desktop, open **Settings → Plugins** in the active profile and choose the local archive. If `ds-bot` already exists, update that entry. Restart the host after active work finishes.
-4. Open **About** and check the version, team and workspace. For multi-machine use, see [AC pairing](ds-bot/docs/ac-pairing.md). The reference pairing for this release is AC `0.4.41-rc.27`.
+4. Open **About** and check the version, team and workspace. For multi-machine use, see [AC pairing](ds-bot/docs/ac-pairing.md). The reference pairing for this release is AC `0.4.41-rc.28`.
 
 ### Moving from DS-Bot
 

@@ -85,6 +85,16 @@ const CODES = {
 
 const text = value => (typeof value === 'string' ? value.trim() : '')
 
+// No network identity, remote tools or outbox drain on a standalone host.
+export function installLocal(rt) {
+  if (!rt.memoryHost || rt.memoryEnabled === false || rt.config?.memory === false) return
+  rt.memoryHubEndpoint = async () => { throw Object.assign(new Error('Alliance mode required'), { code: 'bot/refused' }) }
+  rt.memoryNode = Object.freeze({
+    nodeId: () => undefined, enabled: () => false, groupCached: () => undefined, outbox: () => [],
+  })
+  rt.memoryFederationView = () => ({ nodeId: null, canFederate: false, hub: false })
+}
+
 export function install(rt) {
   const { ctx } = rt
 
