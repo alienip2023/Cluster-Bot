@@ -359,3 +359,30 @@ test('P1b2-skip-notice: without the remote-agent checkout the node-side tests ar
   const required = run({ DSH_REQUIRE_REMOTE_AGENT: '1' })
   assert.notEqual(required.status, 0, 'CI mode: a missing checkout is a failure, not a skip')
 })
+
+test('FallbacksChain requires an opted-in Node; only model routing travels to it', () => {
+  const value = {
+    chains: [{ id: 'Auto', label: '默认', entries: ['alpha/m1', 'deepseek-official/deepseek-flash'], extra: 'private',
+      timeSlots: [{ kind: 'custom', start: '10:00', end: '12:00', days: [1], chain: ['alpha/m2'], unknown: 'private' }] }],
+    roles: { list: [{ id: 'writer', chain: 'Auto', persona: 'private', prompt: 'private', permissions: { allow: ['private'] } }] },
+    triggerCodes: ['RATE_LIMIT'], recovery: 'half-open', cooldownMs: 100, maxSwitchesPerStep: 2, extra: 'private',
+  }
+  for (const enabled of [false, true]) {
+    const { source, store, rt, readRefs } = installed({ caps: enabled ? ['config-sync/2', 'config-sync/llm-fallbacks/1'] : ['config-sync/2'] })
+    store.settings.describe().push({ ns: 'llm-fallbacks', value })
+    const wire = source('n-known')
+    const fallback = wire.plugins.find(p => p.entryId === 'llm-fallbacks')
+    assert.equal(!!fallback, enabled)
+    assert.equal(JSON.stringify(wire).includes('private'), false)
+    if (enabled) {
+      assert.deepEqual(fallback.config.roles, { list: [{ id: 'writer', chain: 'Auto' }] })
+      assert.deepEqual(fallback.config.chains[0].timeSlots[0].days, [1])
+      assert.equal(fallback.config.recovery, 'half-open')
+      assert.deepEqual(fallback.credentialRefs, [])
+    }
+    const choose = defaultModel => buildConfigPayload(rt, { schema: 2, readRefs, defaultModel, fallbacks: enabled }).defaultModel
+    assert.equal(choose('FallbacksChain/Auto'), enabled ? 'FallbacksChain/Auto' : null)
+    assert.equal(choose('FallbacksChain/Missing'), null)
+    assert.equal(choose('deepseek-official/deepseek-flash'), 'deepseek-official/deepseek-flash')
+  }
+})

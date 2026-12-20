@@ -1,6 +1,26 @@
 // Generated from src/shared/release-notes.json and ../CHANGELOG.md by `npm run build` (scripts/build-client.mjs). Do not edit by hand.
 export const RELEASE_NOTES = [
   {
+    "version": "4.14.10",
+    "date": "2026-12-20",
+    "notes": {
+      "zh": {
+        "items": [
+          "两端启用 LLM Fallbacks 后，可从主控同步模型和降级链。",
+          "新 Bot 可继承主控默认模型，本地偏好优先。"
+        ],
+        "intro": "Cluster-Bot ds-v4.14.10"
+      },
+      "en": {
+        "items": [
+          "Sync models and chains from the Hub with LLM Fallbacks enabled on both ends.",
+          "New Bots can inherit the Hub default while keeping local preferences."
+        ],
+        "intro": "Cluster-Bot ds-v4.14.10"
+      }
+    }
+  },
+  {
     "version": "4.14.9",
     "date": "2026-12-20",
     "notes": {

@@ -67,6 +67,15 @@ function makeRt({ gatewayPort = 0, gatewayHost = '127.0.0.1', hasSyncService = t
   return { rt, warns, getSetSource: () => setSourceCb, getProvidedPort: () => providedPort, dispose }
 }
 
+test('a worker with no Hub config-sync service does not open a model gateway', async () => {
+  const { rt, getProvidedPort, dispose } = makeRt({ hasSyncService: false })
+  install(rt)
+  try {
+    await new Promise(resolve => setTimeout(resolve, 120))
+    assert.equal(getProvidedPort(), null)
+  } finally { await dispose() }
+})
+
 // --- 1A3-start: install starts gateway, ctx.provide gets real port ---
 test('1A3-start: install starts gateway, provide gives real port', async () => {
   const { rt, getProvidedPort, dispose } = makeRt({ gatewayPort: 0 })

@@ -15,7 +15,7 @@ import { createHash, randomBytes } from 'node:crypto'
 import { createGatewayServer } from '../gateway/index.js'
 import { createTokenStore } from '../gateway/token-store.js'
 import { readUpstreamProviders } from '../gateway/upstream.js'
-import { DEEPSEEK_ENTRY, deepseekPlugin, modelV2, nodeSpeaksV2, providerExtrasV2 } from './config-v2.js'
+import { DEEPSEEK_ENTRY, FALLBACKS_CAP, fallbackPlugin, deepseekPlugin, modelV2, nodeSpeaksV2, providerExtrasV2 } from './config-v2.js'
 
 export const PROVIDER_ID = /^[A-Za-z0-9._-]+$/
 const CRED_REF = /^[A-Za-z_][A-Za-z0-9_]*$/
@@ -131,18 +131,18 @@ function readConfigInputs(rt, readRefs) {
   const ctx = rt.ctx
   const settings = ctx.get?.('settings')
   const entries = typeof ctx.llm?.listConfigurableProviders === 'function' ? ctx.llm.listConfigurableProviders() : []
-  if (!settings || entries.length === 0) return null
+  if (!settings) return null
   // Preserve the credential read even when the settings service throws.
   const refs = readRefs(rt)
   const sections = new Map(settings.describe({ redactSecrets: true }).map(section => [section.ns, section]))
   return { entries, refs, sections }
 }
 
-export function buildConfigPayload(rt, { defaultModel = null, readRefs = readRefsFile, gateway, schema = 1 } = {}) {
-  return buildPayload(rt, readConfigInputs(rt, readRefs), { defaultModel, gateway, schema })
+export function buildConfigPayload(rt, { defaultModel = null, readRefs = readRefsFile, gateway, schema = 1, fallbacks = false } = {}) {
+  return buildPayload(rt, readConfigInputs(rt, readRefs), { defaultModel, gateway, schema, fallbacks })
 }
 
-function buildPayload(rt, inputs, { defaultModel, gateway, schema }) {
+function buildPayload(rt, inputs, { defaultModel, gateway, schema, fallbacks }) {
   const providers = []
   const plugins = []
   let skipped = 0
@@ -236,12 +236,15 @@ function buildPayload(rt, inputs, { defaultModel, gateway, schema }) {
   warnCount(rt, 'provider-fields', v2 ? providerTally.n : 0, 'ds-bot: config-source v2 left out %d provider/model field(s) (invalid for the node, or never synced)', providerTally.n)
   warnCount(rt, 'loopback', v2 ? loopbackBaseURLs : 0, 'ds-bot: config-source v2 did not send %d baseURL(s) that point at the main itself', loopbackBaseURLs)
   warnCount(rt, 'clashing', clashingProviders, 'ds-bot: config-source v2 left out %d provider(s) whose credential ref clashes with a plugin key', clashingProviders)
+  const fallback = v2 && fallbacks ? fallbackPlugin(inputs?.sections.get('llm-fallbacks')) : null
+  if (fallback) plugins.push(fallback)
   // Ensure defaultModel's provider is among the pushed providers
   let validatedDefault = null
-  if (typeof defaultModel === 'string' && defaultModel !== '' && providers.length > 0) {
+  if (typeof defaultModel === 'string' && defaultModel !== '') {
     const pushedProviderIds = new Set(providers.map(p => p.id))
     const defaultProviderId = defaultModel.includes('/') ? defaultModel.split('/')[0] : defaultModel
-    if (pushedProviderIds.has(defaultProviderId)) {
+    if (plugins.some(p => p.entryId === DEEPSEEK_ENTRY.entryId)) pushedProviderIds.add(DEEPSEEK_ENTRY.provider)
+    if (pushedProviderIds.has(defaultProviderId) || fallback?.config.chains.some(chain => chain.entries?.length && defaultModel === 'FallbacksChain/' + chain.id)) {
       validatedDefault = defaultModel
     }
   }
@@ -398,7 +401,11 @@ export function install(rt) {
     return { refName, value }
   }
 
-  ctx?.effect?.(() => {
+  // Only the Hub publishes config-sync. A worker must not bind a second
+  // gateway (or contend with the Hub for its port on a shared machine).
+  let canListen = false
+  const startGateway = () => {
+    if (!canListen || gwServer || disposed) return
     void (async () => {
       const { host, port, loopback, from } = readGatewaySettings()
       gwHost = host ?? '127.0.0.1'
@@ -420,6 +427,10 @@ export function install(rt) {
         }
       }
     })().catch(err => rt.warn?.('ds-bot: model gateway start failed: %s', err?.message ?? err))
+  }
+  ctx?.effect?.(() => {
+    canListen = true
+    if (binding) startGateway()
     return () => {
       disposed = true
       clearInterval(timer)
@@ -482,7 +493,7 @@ export function install(rt) {
   }
 
   // The same providers and defaultModel the source would hand a node, minus its gateway
-  // token: schema 1, no gateway option, so no per-node bytes enter the hash.
+  // token: include v2 plugin-only changes, no gateway option, so no per-node bytes enter the hash.
   //
   // Building that payload reads settings, the provider catalog and the credentials file,
   // and none of them emits a change event, so a tick cannot know for certain that nothing
@@ -525,9 +536,9 @@ export function install(rt) {
     // A hint that could not be read, or a build whose settings threw: both are doubts, so
     // both rebuild. A build that throws yields an empty payload rather than killing the tick.
     let payload
-    try { payload = buildConfigPayload(rt, { defaultModel }) } catch { payload = { providers: [], defaultModel: null } }
+    try { payload = buildConfigPayload(rt, { defaultModel, schema: 2, fallbacks: true }) } catch { payload = { providers: [], defaultModel: null } }
     const fingerprint = createHash('sha256')
-      .update(JSON.stringify({ providers: payload?.providers ?? [], defaultModel: payload?.defaultModel ?? null }))
+      .update(JSON.stringify(payload))
       .digest('hex')
     if (settled !== undefined) { lastHint = settled; hintedFingerprint = fingerprint }
     return fingerprint
@@ -671,13 +682,14 @@ export function install(rt) {
 
   // schema:2 only for a node whose hello announced `config-sync/2`; an unknown node, a missing registry or a
   // registry that throws all mean v1, the payload every node has always understood.
-  const schemaOf = (nodeId) => {
-    if (typeof nodeId !== 'string' || nodeId === '') return 1
+  const capsOf = (nodeId) => {
+    if (typeof nodeId !== 'string' || nodeId === '') return []
     try {
-      const registry = ctx?.get?.('remote-agent:registry')
-      return nodeSpeaksV2(registry?.getNode?.(nodeId)?.hello?.caps) ? 2 : 1
-    } catch { return 1 }
+      const caps = ctx?.get?.('remote-agent:registry')?.getNode?.(nodeId)?.hello?.caps
+      return Array.isArray(caps) ? caps : []
+    } catch { return [] }
   }
+  const schemaOf = nodeId => nodeSpeaksV2(capsOf(nodeId)) ? 2 : 1
   const syncService = () => {
     try { return ctx?.get?.('remote-agent:config-sync') } catch { return undefined }
   }
@@ -693,6 +705,7 @@ export function install(rt) {
       lastFingerprint = null
     }
     if (typeof service?.setSource !== 'function') return
+    startGateway()
     // setSource receives nodeId per-payload; use it to ensure the node has its own token.
     // MUST remain synchronous — ra rejects a Promise source.
     const slot = sourceSlot((nodeId) => {
@@ -714,7 +727,8 @@ export function install(rt) {
         ? { host: reachable, port: actualPort, token: ensureToken(nodeId, readRefs) }
         : null
       if (batch.inputs === undefined) batch.inputs = readConfigInputs(rt, readRefs)
-      return buildPayload(rt, batch.inputs, { defaultModel, gateway: gw, schema: schemaOf(nodeId) })
+      const caps = capsOf(nodeId)
+      return buildPayload(rt, batch.inputs, { defaultModel, gateway: gw, schema: nodeSpeaksV2(caps) ? 2 : 1, fallbacks: caps.includes(FALLBACKS_CAP) })
     })
     service.setSource(slot.source)
     binding = { service, release: slot.release }

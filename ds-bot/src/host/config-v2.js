@@ -228,3 +228,36 @@ export function deepseekPlugin(profile, keyOf) {
     loopback,
   }
 }
+
+// Only model routing crosses the wire. In particular a role's prompt, persona,
+// permissions and any future settings are not a remote configuration surface.
+export const FALLBACKS_CAP = 'config-sync/llm-fallbacks/1'
+
+export function fallbackPlugin(section) {
+  const value = section?.value
+  if (!value || section.disabled === true || !Array.isArray(value.chains)) return null
+  if (!value.chains.length && !Object.hasOwn(section.user ?? {}, 'chains')) return null
+  const pick = (row, keys) => Object.fromEntries(keys.filter(k => typeof row?.[k] === 'string').map(k => [k, row[k]]))
+  const strings = rows => Array.isArray(rows) ? rows.filter(item => typeof item === 'string') : []
+  const config = pick(value, ['revertPolicy', 'tz', 'recovery', 'presets'])
+  if (Array.isArray(value.triggerCodes)) config.triggerCodes = strings(value.triggerCodes)
+  for (const k of ['cooldownMs', 'maxSwitchesPerStep']) {
+    if (Number.isSafeInteger(value[k])) config[k] = value[k]
+  }
+  const slotOf = slot => ({
+    ...pick(slot, slot.kind === 'preset' ? ['kind', 'preset'] : ['kind', 'start', 'end', 'name']),
+    ...(slot.kind === 'custom' && Array.isArray(slot.days) ? { days: slot.days.filter(Number.isInteger) } : {}),
+    chain: strings(slot.chain),
+  })
+  config.chains = value.chains.filter(isPlain).map(chain => ({
+    ...pick(chain, ['id', 'label']),
+    entries: strings(chain.entries),
+    timeSlots: Array.isArray(chain.timeSlots) ? chain.timeSlots.filter(isPlain).map(slotOf) : [],
+  }))
+  const ids = new Set(config.chains.map(chain => chain.id))
+  const list = Array.isArray(value.roles?.list) ? value.roles.list
+    .filter(role => typeof role?.id === 'string' && typeof role.chain === 'string' && ids.has(role.chain))
+    .map(role => ({ id: role.id, chain: role.chain })) : []
+  if (list.length) config.roles = { list }
+  return { entryId: 'llm-fallbacks', config, credentialRefs: [] }
+}

@@ -215,3 +215,18 @@ test('B4 a schema 1 node counts as applied when the push leaves, so no receipt i
   for (let i = 0; i < 3; i += 1) { t.mock.timers.tick(5_000); await flush() }
   assert.deepEqual(world.pushes, ['n1'], 'and it is not pushed again')
 })
+
+test('a routing-only edit reaches an online Node without touching provider credentials', async t => {
+  const world = makeWorld()
+  const settings = world.store.settings
+  const sections = settings.describe()
+  const value = { chains: [{ id: 'Auto', label: 'Auto', entries: ['alpha/m1'] }], cooldownMs: 100 }
+  settings.describe = () => [...sections, { ns: 'llm-fallbacks', value }]
+  world.store['remote-agent:registry'].getNode = () => ({ hello: { caps: ['config-sync/2', 'config-sync/llm-fallbacks/1'] } })
+  await settle(t, world)
+  value.cooldownMs = 500
+  t.mock.timers.tick(5000)
+  await flush()
+  assert.deepEqual(world.pushes, ['n1'])
+  assert.equal(world.service.source('n1').plugins[0].config.cooldownMs, 500)
+})

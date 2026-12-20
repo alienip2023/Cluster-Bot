@@ -925,7 +925,12 @@ export function install(rt) {
   // change of either default leaves the Bot alone.
   const pickBotDefault = (entries) => {
     const preferred = state.prefs.defaultBotModel
-    return !isLocal(preferred) && entries.some(entry => entry.ref === preferred) ? preferred : pickDefault(entries)
+    if (!isLocal(preferred) && entries.some(entry => entry.ref === preferred)) return preferred
+    // A paired worker may inherit the Hub's choice for NEW Bots only. Never
+    // rewrite existing Bots or DSH sessions, or pick an unavailable route.
+    const shared = !rt.clusterMode?.standalone && serviceOf(ctx, 'remote-agent:node-policy')?.defaultBotModel
+    if (shared && answerable(usableOf(entries)).some(entry => entry.ref === shared)) return shared
+    return pickDefault(entries)
   }
   const defaultBotModel = async () => pickBotDefault(await catalog())
 

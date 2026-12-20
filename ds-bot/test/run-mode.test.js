@@ -514,6 +514,21 @@ test('a fresh part whose run mode did not apply waits instead of running on the 
 // -----------------------------------------------------------------------------
 // No Bot lands on a local agent, or leaves one, by itself.
 
+test('new Bot inherits a served Hub default, not a missing route or an override of a local preference', async t => {
+  const { rt } = await start(t)
+  const policy = { defaultBotModel: 'ds/pro' }
+  rt.ctx.provide('remote-agent:node-policy', policy)
+  rt.clusterMode = { standalone: true }
+  assert.equal(await rt.defaultBotModel(), DS)
+  rt.clusterMode = { standalone: false }
+  assert.equal(await rt.defaultBotModel(), 'ds/pro')
+  rt.state.prefs.defaultBotModel = DS
+  assert.equal(await rt.defaultBotModel(), DS)
+  delete rt.state.prefs.defaultBotModel
+  policy.defaultBotModel = 'ds/gone'
+  assert.equal(await rt.defaultBotModel(), DS)
+})
+
 test('a fallback never crosses the line, in either direction', async (t) => {
   const env = await start(t, { saved: { ...team({ c: { id: 'c', name: 'Local', role: '', sessionId: 'c', createdAt: 3, model: 'local-acp-gone/default', appliedModel: 'local-acp-gone/default' } }) } })
   const { rt } = env
