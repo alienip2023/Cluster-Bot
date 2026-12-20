@@ -443,6 +443,26 @@ async function realLocale() {
   return new LocaleRuntime({ emit() {}, effect: fn => fn() })
 }
 
+test('cold activation avoids publishing unused host supplements and switches synchronously', async () => {
+  await loadAllLocales()
+  const mock = fakeLocale('en')
+  const owner = { en: { 'open.title': 'Open' }, zh: { 'open.title': '打开' } }
+  mock.register('open-in-app', owner)
+  const off = installLocale(mock)
+  try {
+    const map = mock.dicts.get('open-in-app')
+    assert.equal(map.size, 2)
+    mock.setActive('ko')
+    assert.equal(map.get('ko')['open.title'], '{app}에서 열기')
+    assert.equal(map.has('zh-tw'), false)
+    mock.setActive('zh-TW')
+    assert.equal(map.get('zh-tw')['open.title'], '打開')
+  } finally {
+    off()
+  }
+  assert.equal(mock.dicts.get('open-in-app').size, 2)
+})
+
 test('a generated zh-TW dictionary leaves with the namespace owner', async (t) => {
   const locale = await realLocale()
   if (!locale) return t.skip('this DSH has no locale runtime to load')

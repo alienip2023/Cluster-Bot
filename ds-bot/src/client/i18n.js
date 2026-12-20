@@ -256,23 +256,31 @@ export function installLocale(locale, options = {}) {
   let syncing = false
   let disposed = false
   const registeredLangs = new Set()
+  // Bot dictionaries stay synchronous in every language. Supplement other
+  // plugins only for languages the user has selected: each registration
+  // publishes a locale change to the entire host. Keep visited languages
+  // in sync with late namespace owners, without churn on language switches.
+  const visited = typeof locale.subscribe === 'function' && typeof locale.getLocale === 'function' ? new Set() : null
 
   const syncDshNamespaces = () => {
     if (disposed || syncing || !(locale.dicts instanceof Map)) return
     syncing = true
     try {
+      const active = visited && locale.getLocale()?.active
+      if (active) visited.add(resolveLangKey(active))
       for (const [key, entry] of supplements) {
         const map = locale.dicts.get(entry.ns)
         if (map?.get('en') !== entry.source && map?.get('zh') !== entry.source) dropSupplement(key)
       }
       for (const [langId, namespaces] of Object.entries(DSH_LOCALE_PACKS)) {
+        if (active && !visited.has(langId)) continue
         for (const [ns, dict] of Object.entries(namespaces ?? {})) {
           const map = locale.dicts.get(ns)
           const source = map?.get('en') ?? map?.get('zh')
           if (source) supplement(ns, langId, source, () => dict)
         }
       }
-      if (zhTwTools?.convertDict) {
+      if (zhTwTools?.convertDict && (!active || visited.has('zh-TW'))) {
         for (const [ns, map] of locale.dicts.entries()) {
           const zhDict = map.get('zh')
           if (ns !== NAMESPACE && zhDict) supplement(ns, 'zh-TW', zhDict, () => zhTwTools.convertDict(zhDict))

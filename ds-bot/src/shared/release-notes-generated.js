@@ -1,6 +1,26 @@
 // Generated from src/shared/release-notes.json and ../CHANGELOG.md by `npm run build` (scripts/build-client.mjs). Do not edit by hand.
 export const RELEASE_NOTES = [
   {
+    "version": "4.14.7",
+    "date": "2026-12-20",
+    "notes": {
+      "zh": {
+        "items": [
+          "减少启动和设置总览的重复扫描。没有在线节点时跳过配置指纹计算。",
+          "共享 DSH 配置时尊重外部插件的启用状态，保留撤销检查。桌面图片解码失败后立即释放预览。"
+        ],
+        "intro": "Cluster-Bot ds-v4.14.7"
+      },
+      "en": {
+        "items": [
+          "Avoid redundant startup and overview scans and skip configuration fingerprints when no nodes are online.",
+          "Respect external plugin choices in shared DSH profiles while enforcing revocations. Release failed image previews promptly."
+        ],
+        "intro": "Cluster-Bot ds-v4.14.7"
+      }
+    }
+  },
+  {
     "version": "4.14.6",
     "date": "2026-12-20",
     "notes": {

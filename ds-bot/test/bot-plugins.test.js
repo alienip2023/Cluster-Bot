@@ -86,6 +86,23 @@ test('plugins-list preview uses the bundled catalog without network and cannot o
   assert.equal(requests, 1)
 })
 
+test('a burst of host changes scans bundles once, and explicit refresh still scans again', async t => {
+  let scans = 0
+  const { ctx, rt, call, stop } = startRuntime({ services: { pluginManager: {
+    async listBundles() { scans++; return [] },
+  } } })
+  t.after(stop)
+  await rt.load()
+  await rt.plugins.reconcileAll()
+  const before = scans
+  ctx.emit('plugin-manager/changed')
+  ctx.emit('plugin-manager/changed')
+  await delay(400)
+  assert.equal(scans, before + 1)
+  assert.equal((await call('plugins-list', { refresh: true })).ok, true)
+  assert.equal(scans, before + 2)
+})
+
 test('Classic surface leaves Engine plugins alone and resumes the saved Bot slot once', async (t) => {
   const a = { name: 'saved-browser', availability: 'profile', installed: true, enabled: true, version: '1.0.0' }
   const b = { ...a, name: 'dsh-ego-browser', enabled: false }

@@ -421,30 +421,46 @@ export function install(rt, { fetchImpl = globalThis.fetch } = {}) {
   async function ensureCustomCompat() {
     const found = seams()
     if (found === undefined) return
-    const section = sections(found.settings).get(PI_AI)
+    const map = sections(found.settings)
+    const section = map.get(PI_AI)
     const userProviders = section?.user?.providers
-    if (!userProviders || typeof userProviders !== 'object') return
+    const snapshot = { settings: found.settings, map }
+    if (!userProviders || typeof userProviders !== 'object') return snapshot
     const ops = []
     for (const [id, profile] of Object.entries(userProviders)) {
       const nextCompat = compatForRoute(id, profile)
       if (nextCompat !== undefined) ops.push({ op: 'set', path: ['providers', id, 'compat'], value: nextCompat })
     }
-    if (ops.length === 0) return
+    if (ops.length === 0) return snapshot
     await found.settings.mutate(PI_AI, ops, section.revision)
     rt.dropCatalog()
   }
+  // A redacted describe walks every DSH namespace. Share the read with
+  // same-turn callers, never across a write, service replacement or failure.
+  // Keep only a void promise on the queue, not the full schema graph.
+  let scheduled
   function repairRoutes() {
-    repairing = repairing.then(ensureCustomCompat, ensureCustomCompat).catch(() => {})
-    return repairing
+    if (scheduled) return scheduled
+    scheduled = repairing.then(() => {
+      scheduled = undefined
+      return ensureCustomCompat()
+    }).catch(() => undefined)
+    repairing = scheduled.then(() => {})
+    return scheduled
   }
+  const afterRepair = (settings, snapshot) => snapshot?.settings === settings ? snapshot.map : sections(settings)
   repairRoutes()
 
   // Per provider route, the credential its DSH settings name as its API key. A
   // provider with none authenticates some other way.
   function keyRefs() {
+    return readKeyRefs()
+  }
+
+  function readKeyRefs(snapshot) {
     const found = seams()
     if (found === undefined) return new Map()
-    const map = sections(found.settings)
+    const map = afterRepair(found.settings, snapshot)
     const refs = new Map()
     const llm = serviceOf(ctx, 'llm')
     if (llm === undefined) return refs
@@ -456,9 +472,9 @@ export function install(rt, { fetchImpl = globalThis.fetch } = {}) {
   }
 
   async function missingKeys(providers) {
-    await repairRoutes()
+    const snapshot = await repairRoutes()
     let refs
-    try { refs = keyRefs() } catch { return new Set() }
+    try { refs = readKeyRefs(snapshot) } catch { return new Set() }
     const missing = new Set()
     await Promise.all(providers.filter(id => refs.has(id)).map(async (id) => {
       const info = await seams().credentials.describe(refs.get(id)).catch(() => undefined)
@@ -471,10 +487,10 @@ export function install(rt, { fetchImpl = globalThis.fetch } = {}) {
   // can add. A provider with no key and no models (DeepSeek's account route before a
   // sign-in) is left out.
   async function providersView({ overview = false } = {}) {
-    await repairRoutes()
+    const snapshot = await repairRoutes()
     const found = seams()
     if (found === undefined) return { available: false }
-    const map = sections(found.settings)
+    const map = afterRepair(found.settings, snapshot)
     // Overview can share startup's in-flight catalog and its short TTL.
     // The model editor still refreshes immediately after changes.
     const catalog = await rt.catalog({ fresh: !overview })
@@ -1260,9 +1276,9 @@ export function install(rt, { fetchImpl = globalThis.fetch } = {}) {
   }
 
   async function providerDetail(provider, { custom = false } = {}) {
-    await repairRoutes()
+    const snapshot = await repairRoutes()
     const { settings, credentials } = usable()
-    const map = sections(settings)
+    const map = afterRepair(settings, snapshot)
     if (custom) return customTemplate(map, settings)
     const providerId = String(provider ?? '')
     const entry = entryOf(providerId)

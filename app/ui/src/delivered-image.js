@@ -14,6 +14,7 @@ export function DeliveredImage({ card, actionUrl, name, description }) {
   const [zoomed, setZoomed] = useState(false)
   const [ctxMenu, setCtxMenu] = useState(null)
   const ref = useRef(null)
+  const currentUrl = useRef(null)
 
   useEffect(() => {
     const target = presentedFileTarget(actionUrl)
@@ -33,6 +34,7 @@ export function DeliveredImage({ card, actionUrl, name, description }) {
       }
       if (controller.signal.aborted || size === 0) return
       url = URL.createObjectURL(new Blob(parts, { type: mime }))
+      currentUrl.current = url
       setSrc(url)
     }
     const start = () => { void load().catch(() => {}) }
@@ -50,7 +52,10 @@ export function DeliveredImage({ card, actionUrl, name, description }) {
     return () => {
       observer?.disconnect()
       controller.abort()
-      if (url) URL.revokeObjectURL(url)
+      if (url && currentUrl.current === url) {
+        currentUrl.current = null
+        URL.revokeObjectURL(url)
+      }
     }
   }, [actionUrl])
 
@@ -72,7 +77,16 @@ export function DeliveredImage({ card, actionUrl, name, description }) {
       }, h('img', {
         className: 'dsb-timg', src, alt: name, decoding: 'async',
         onLoad: () => setLoadedSrc(src),
-        onError: () => { setSrc(null); setZoomed(false) },
+        onError: () => {
+          // A failed decode may stay mounted in a long transcript. Release
+          // its blob immediately, but never revoke a replacement preview.
+          if (currentUrl.current !== src) return
+          currentUrl.current = null
+          URL.revokeObjectURL(src)
+          setSrc(null)
+          setZoomed(false)
+          setCtxMenu(null)
+        },
       })),
       h(ImageContextMenu, { menu: ctxMenu, src, filename: name, onClose: () => setCtxMenu(null) }),
       h(ImageLightbox, { open: ready && zoomed, src, alt: name, caption: description, downloadName: name, onClose: () => setZoomed(false) })) : null,

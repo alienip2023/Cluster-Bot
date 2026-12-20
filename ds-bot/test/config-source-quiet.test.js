@@ -105,6 +105,27 @@ test('a fan-out reads provider settings and credentials once, with fresh standal
   assert.equal(w.builds() - before, 2, 'one fingerprint build and one shared fan-out read')
 })
 
+test('empty registry skips schema and credential scans but stays ready for the first node', async t => {
+  const w = world()
+  const registry = w.store['remote-agent:registry']
+  const describe = w.store.settings.describe
+  let reads = 0
+  w.store.settings.describe = () => { reads++; return describe() }
+  registry.onlineNodes = () => []
+  await settled(t, w)
+  w.rt.state = { prefs: { defaultBotModel: 'alpha/m2' } }
+  t.mock.timers.tick(5_000)
+  await flush()
+  assert.equal(reads, 0)
+  assert.equal(w.builds(), 0)
+  registry.onlineNodes = () => [{ nodeId: 'n1' }]
+  assert.equal(w.store['remote-agent:config-sync'].source('n1').defaultModel, 'alpha/m2')
+  t.mock.timers.tick(5_000)
+  await flush()
+  assert.deepEqual(w.pushes, ['n1'])
+  assert.ok(reads > 0)
+})
+
 test('three ticks with nothing changed add no repeated count warning', async (t) => {
   const w = world()
   await settled(t, w)

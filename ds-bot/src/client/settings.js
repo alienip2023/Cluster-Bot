@@ -733,8 +733,10 @@ export function SettingsDialog({ page, id, roster, actions, useUpdate, leaving =
     // Only project already loaded rows. No package scan, custom source,
     // reconciliation or consent before the user actually opens Plugins.
     let active = true
+    // Start the slow, opt-out-aware public request in parallel with the
+    // overview reads. Only build preview rows after the first paint.
+    void warmCatalog().catch(() => {})
     const timer = setTimeout(() => {
-      void warmCatalog().catch(() => {})
       if (!preview || pluginsView.current) return
       void Promise.resolve(preview()).then(view => {
         if (active && !pluginsView.current && view?.catalog?.pending) pluginsView.current = view

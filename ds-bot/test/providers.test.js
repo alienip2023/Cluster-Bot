@@ -80,6 +80,23 @@ function dsh({ keys = {}, readOnly = [], user = {}, base = {}, catalog = { anthr
 const needing = async rt => (await rt.catalog({ fresh: true })).filter(entry => entry.needsKey).map(entry => entry.provider)
 const row = (view, id) => view.providers.find(provider => provider.id === id)
 
+test('overview and model probes share one read per turn without caching the next settings snapshot', async () => {
+  const { rt } = dsh()
+  const settings = rt.ctx.get('settings')
+  const describe = settings.describe
+  let calls = 0
+  settings.describe = options => {
+    calls++
+    assert.equal(options.redactSecrets, true)
+    return describe()
+  }
+  rt.catalog = async () => []
+  await Promise.all([rt.providersView({ overview: true }), rt.missingKeys(['deepseek-official'])])
+  assert.equal(calls, 1)
+  await rt.providersView({ overview: true })
+  assert.equal(calls, 2)
+})
+
 test('models of a provider whose API key is set nowhere need the key', async () => {
   const user = { providers: { moonshotai: { apiKeyEnv: 'MOONSHOTAI_API_KEY' }, bedrock: {} } }
   const catalog = { moonshotai: ['kimi-k3'], bedrock: ['nova'] }

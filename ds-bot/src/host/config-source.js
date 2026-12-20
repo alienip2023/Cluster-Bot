@@ -345,7 +345,7 @@ export function install(rt) {
     try {
       const settings = ctx?.get?.('settings')
       if (settings) {
-        const section = settings.describe({ redactSecrets: false })
+        const section = settings.describe({ redactSecrets: true })
           .find(s => s.ns === 'ds-bot' || s.ns === 'ds-bot-main')
         const cfg = section?.value ?? {}
         if (typeof cfg.gatewayHost === 'string' && cfg.gatewayHost !== '') host = cfg.gatewayHost
@@ -506,7 +506,9 @@ export function install(rt) {
     // changed default gives, so it belongs in the hint.
     let pref
     try { pref = JSON.stringify(rt.state?.prefs?.defaultBotModel ?? null) } catch { return undefined }
-    return `${sections}\n${providers}\n${creds}\n${pref}`
+    // Retain only a digest, not a serialized copy of every DSH settings schema.
+    return createHash('sha256').update(sections).update('\n').update(providers)
+      .update('\n').update(creds).update('\n').update(pref).digest('hex')
   }
   const baseFingerprint = async () => {
     const hint = cheapHint()
@@ -590,8 +592,22 @@ export function install(rt) {
     })) lastFingerprint = fingerprint
   }
 
+  let idlePreference
   const compareAndPush = async (current) => {
     const { service } = current
+    // Without a recipient there is no fingerprint to compare. The synchronous
+    // source still reads fresh provider inputs on reconnect, and needs a ready
+    // default model. Resume full drift detection on the first nonempty tick.
+    let empty = false
+    try { empty = registryService()?.onlineNodes?.()?.length === 0 } catch { /* unknown: check normally */ }
+    if (empty) {
+      const pref = rt.state?.prefs?.defaultBotModel
+      const force = lastHint !== undefined || pref !== idlePreference || rt.defaultBotModel !== defaultModelFn || !defaultModelCheckedAt
+      idlePreference = pref
+      lastHint = undefined
+      await refreshDefault({ force })
+      return
+    }
     // The source reads the cached default model synchronously, so it has to be resolved
     // before any source call, even when there is nothing to push yet.
     const fingerprint = await baseFingerprint()

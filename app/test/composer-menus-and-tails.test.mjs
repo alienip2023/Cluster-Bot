@@ -724,6 +724,7 @@ test('Bot deliverables show Save in the image viewer and keep file cards for fai
     assert.equal(save.props.download, 'shot.PNG')
     assert.equal(save.props.href, src)
     preview.props.onError()
+    await assert.rejects(fetch(src), 'failed preview released before unmount')
     tree = inst.render()
     assert.equal(all(tree, node => node.type === 'button' && textOf(node) === 'Save').length, 3)
     assert.match(textOf(tree), /shot\.PNG/)

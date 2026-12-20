@@ -45,8 +45,8 @@ export function formatByteLimit(bytes) {
 }
 
 export class ContentHashError extends Error {
-  constructor(code, message) {
-    super(message)
+  constructor(code, message, options) {
+    super(message, options)
     this.name = 'ContentHashError'
     this.code = code
   }
@@ -100,8 +100,8 @@ export async function hashPluginTree(dir, { maxFiles = CONTENT_HASH_LIMITS.maxFi
   let rootReal
   try {
     rootReal = await realpath(root)
-  } catch {
-    throw new ContentHashError('unreadable', `Plugin directory "${root}" cannot be read.`)
+  } catch (cause) {
+    throw new ContentHashError('unreadable', `Plugin directory "${root}" cannot be read.`, { cause })
   }
   // The entry point itself may be a symlink: pnpm's isolated layout links
   // `<profile>/node_modules/<pkg>` into `.pnpm/`, and `link:` installs link the

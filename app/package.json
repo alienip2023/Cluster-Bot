@@ -1,7 +1,7 @@
 {
   "name": "dsbot",
   "productName": "Cluster-Bot",
-  "version": "4.14.6",
+  "version": "4.14.7",
   "private": true,
   "description": "Cluster-Bot desktop app: the Cluster-Bot team on its own pinned DeepSeek Harness.",
   "author": "Fei2411",
