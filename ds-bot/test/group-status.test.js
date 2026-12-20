@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, writeFileSync } from 'node:fs'
+import { rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
@@ -75,7 +76,11 @@ async function start() {
   const tool = (name, args, sessionId, exec = {}) => rt.teamTools.find(d => d.name === name).execute(args, { agent: { id: sessionId }, ...exec })
   const call = async (endpoint, payload) => (await route.fetch(new Request('http://localhost/api/bot', { method: 'POST', body: JSON.stringify({ endpoint, payload }) }))).json()
   const askApproval = (sessionId, extra = {}, next = () => 'from-dsh') => ctx.listeners.get('approval/request')[0]({ agent: { session: { id: sessionId } }, toolName: 'pwsh', reason: 'escalate sandbox', ...extra }, next)
-  const stop = async () => { await ctx.dispose(); rmSync(home, { recursive: true, force: true, maxRetries: 5 }) }
+  const stop = async () => {
+    await ctx.dispose()
+    // Let queued filesystem completions run between cleanup attempts.
+    await rm(home, { recursive: true, force: true, maxRetries: 5 })
+  }
   await tool('list_bots', {}, 'a')
   return { agentOf, emit, tool, call, askApproval, stop, archived, rt }
 }
@@ -378,12 +383,16 @@ test('an approval asked inside a PTC program shows what that call does', async (
   const result = await openTurn(t, host)
   program(host.emit, 'gb', 'k1')
   dispatch(host.emit, 'gb', 'k1', 1, 'pwsh', { command: 'Copy-Item a.md E:/docs', description: 'Copy the doc' })
-  void host.askApproval('gb', { callId: 'k1:ptc:1' })
+  const outcome = host.askApproval('gb', { callId: 'k1:ptc:1' })
   await result.wait()
   const { value } = await host.call('state', {})
   const [approval] = value.work.approvals
   assert.deepEqual(approval.detail, { text: 'Copy the doc', code: 'Copy-Item a.md E:/docs' })
   assert.equal(value.work.bots.b.tool, 'pwsh')
+  assert.equal((await host.call('approval-answer', {
+    id: approval.id, choice: 'reject', binding: { sessionId: approval.sessionId, fingerprint: approval.fingerprint },
+  })).ok, true)
+  await outcome
 })
 
 test('activityView ignores unanswerable approvals so foreground DM activity stays intact', async (t) => {
