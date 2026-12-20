@@ -725,6 +725,14 @@ export function SettingsDialog({ page, id, roster, actions, useUpdate, leaving =
   const usageFocus = shown === 'usage' && id ? id : null
   const depth = bot || creatingBot || room || enginePlugins || providerRoute ? 1 : 0
   const atHome = shown === 'overview'
+  const warmCatalog = actions.pluginsWarmCatalog
+  useEffect(() => {
+    if (!atHome || leaving || !warmCatalog || roster.readOnly) return undefined
+    // Start after first paint. This never loads a custom registry, executes
+    // plugins or fetches an inventory. The Plugins page still verifies it.
+    const timer = setTimeout(() => { void warmCatalog().catch(() => {}) }, 50)
+    return () => clearTimeout(timer)
+  }, [atHome, leaving, warmCatalog, roster.readOnly])
   const label = section ? section.label : creatingBot ? t('New Bot') : enginePlugins ? t('Engine plugins') : atHome && narrowNav ? t('Settings') : t(activeGroup.label)
   // Phone width: the rail hides and Overview lists the pages, so each page leads back there.
   const back = bot || creatingBot ? t('Back to Bots') : room ? t('Back to group chats') : usageFocus ? t('All usage') : providerRoute ? t('Back to models') : enginePlugins ? t('Back to Plugins') : narrowNav && !atHome ? t('Settings') : null
@@ -1222,7 +1230,7 @@ export function SettingsDialog({ page, id, roster, actions, useUpdate, leaving =
   const showSectionGuide = !section && depth === 0 && !usageFocus && hasSectionTour(guideKey)
 
   // Phone width: Overview's list of pages, in the rail's order.
-  const homeGroups = [
+  const homeGroups = !narrowNav || !atHome ? [] : [
     { key: 'main', items: mainGroups.map(group => ({ key: group.id, label: t(group.label), iconKey: group.icon, page: group.pages[0][0] })) },
     extra.length > 0 ? { key: 'engine', items: extra.map(row => ({ key: `dsh:${row.id}`, label: row.label, icon: h('span', { className: 'bt-settings-icon' }, dshIcon(row, 16, false)), page: 'dsh', id: row.id })) } : null,
     { key: 'last', items: lastGroups.map(group => ({ key: group.id, label: t(group.label), iconKey: group.icon, page: group.pages[0][0] })) },

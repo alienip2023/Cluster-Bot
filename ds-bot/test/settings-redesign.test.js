@@ -500,6 +500,7 @@ test('SettingsDialog opens on Overview, lists 10 nav groups, and switches discre
     assert.equal(textOf(findAll(nav, n => n.props?.className === 'bt-settings-chip')[0]), 'Update')
     assert.equal(findAll(home, n => n.type === 'section' && n.props?.className === 'bt-ov-tiles').length, 1)
     assert.equal(findAll(home, n => n.props?.className === 'bt-ov-team').length, 1)
+    assert.equal(findAll(home, n => n.props?.className === 'bt-ov-list').length, 0, 'wide overview skips the hidden phone navigation')
     // The legacy `guide` landing resolves to Overview.
     assert.equal(textOf(findAll(renderPage('guide'), n => n.type === 'h2')[0]), 'Overview')
 

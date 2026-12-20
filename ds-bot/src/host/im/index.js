@@ -965,6 +965,21 @@ export function install(rt) {
   // Private `ask_user` cards withheld from IM delivery, keyed by question id (memory-only).
   const withheldQuestions = new Map()
   const sentQuestions = new Set()
+  // A fast turn/end may clear origins before the async card queue drains.
+  // Snapshot only the proven Feishu DM at ask_user time; never infer one
+  // from the Bot's paired chats, or inherit the next turn's destination.
+  const questionRoutes = new Map()
+  rt.captureQuestionRoute = sessionId => {
+    const origin = originOf(sessionId)
+    if (origin && (origin.conn.platform !== 'feishu' || origin.chat.kind !== 'direct')) return undefined
+    const direct = origin?.senderId
+      && origin.binding === `bot:${rt.chatOwners.get(sessionId)}`
+      && !apiOrigins.has(sessionId) && !mixed.has(sessionId)
+    return direct ? { ...captureImOrigin(sessionId), account: origin.conn.account?.id } : null
+  }
+  rt.pinQuestionRoute = (id, route) => {
+    if (route !== undefined) questionRoutes.set(id, route)
+  }
   // IM origin held across a part switch until the resumed/handoff message opens.
   const resumedOrigins = new Map()
   const jobImageBytes = (job) => {
@@ -1158,6 +1173,7 @@ export function install(rt) {
     const openIds = new Set(Object.values(state.questions ?? {}).map(question => question?.id).filter(Boolean))
     for (const id of withheldQuestions.keys()) if (!openIds.has(id)) withheldQuestions.delete(id)
     for (const id of sentQuestions) if (!openIds.has(id)) sentQuestions.delete(id)
+    for (const id of questionRoutes.keys()) if (!openIds.has(id)) questionRoutes.delete(id)
   }
   const questionImWithheld = (sessionId, question) => {
     if (question === undefined || typeof question.id !== 'string' || question.id === '') return undefined
@@ -1259,7 +1275,16 @@ export function install(rt) {
   const cardOrigin = (sessionId, card) => {
     const owner = rt.groupOwners.get(sessionId)
     if (owner === undefined) {
-      if (mixed.has(sessionId)) return undefined
+      if (mixed.has(sessionId) || withheldQuestions.has(card.id)) return undefined
+      if (questionRoutes.has(card.id)) {
+        const saved = questionRoutes.get(card.id)
+        if (!saved || apiOrigins.has(sessionId) || saved.binding !== `bot:${rt.chatOwners.get(sessionId)}`) return undefined
+        const live = origins.get(sessionId)
+        if (live && !sameImOrigin(live, saved)) return undefined
+        const route = originFromSaved(saved)
+        return route?.conn.platform === 'feishu' && route.chat.kind === 'direct'
+          && route.conn.account?.id === saved.account ? route : undefined
+      }
       return card.imOrigin === undefined ? originOf(sessionId) : originFromSaved(card.imOrigin)
     }
     const roomSid = rt.roomOf(owner.roomId)?.sessionId ?? owner.roomId
@@ -4824,6 +4849,7 @@ export function install(rt) {
     if (stopped) return
     const hasConns = Object.keys(connections()).length > 0
     if (!hasConns && runners.size === 0 && launchOrigins.size === 0 && sentQuestions.size === 0 && withheldQuestions.size === 0) {
+      if (questionRoutes.size) pruneQuestionImState()
       return
     }
     // A notice can only ever arrive on the exact Session that launched the work,
@@ -4871,6 +4897,7 @@ export function install(rt) {
       taintedCoordWorks.clear()
       withheldQuestions.clear()
       sentQuestions.clear()
+      questionRoutes.clear()
       return Promise.all([...runners.keys()].map(stop)).then(async () => {
         await drainOutboundBounded()
         runtimeWritesClosed = true

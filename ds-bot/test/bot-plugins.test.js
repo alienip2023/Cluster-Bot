@@ -53,6 +53,21 @@ function startRuntime({ state, config = {}, services = {} } = {}) {
   return { ctx, rt, call, stop, home }
 }
 
+test('settings warms only the default public catalog and shares it with the verified list', async t => {
+  let requests = 0
+  const { rt, call, stop } = startRuntime({ config: { pluginFetch: async () => {
+    requests++
+    return Response.json({ schemaVersion: 1, plugins: [] })
+  } } })
+  t.after(stop)
+  assert.equal((await call('plugins-list', { warmCatalog: true })).value, true)
+  assert.equal((await call('plugins-list', {})).value.catalog.offline, false)
+  assert.equal(requests, 1)
+  rt.state.plugins.sources = [{ id: 'private', url: 'https://registry.example/plugins.json' }]
+  assert.equal((await call('plugins-list', { warmCatalog: true })).value, false)
+  assert.equal(requests, 1)
+})
+
 test('plugins-list preview uses the bundled catalog without network and cannot override a forced refresh', async t => {
   let requests = 0
   const { call, stop } = startRuntime({ config: { pluginFetch: async () => {

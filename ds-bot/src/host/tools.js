@@ -2820,8 +2820,9 @@ export function install(rt) {
     },
     output,
     async execute(args, exec) {
-      await rt.load()
       const id = exec.agent?.id
+      const questionRoute = rt.captureQuestionRoute?.(id)
+      await rt.load()
       if (rt.taskOwners?.has(id)) return 'Background tasks cannot show question cards directly. Put the question in your reply so it goes back to your own chat, where you can ask the user and start a follow-up task if needed.'
       const owner = rt.groupOwners.get(id)
       if (owner !== undefined && !rt.roomHasImOrigin?.(owner.roomId)) return 'Question cards only work in your own chat. In a group, ask in your message instead.'
@@ -2853,6 +2854,7 @@ export function install(rt) {
         askedAt: Date.now(),
       }
       state.questions[id] = card
+      if (owner === undefined) rt.pinQuestionRoute?.(card.id, questionRoute)
       if (owner !== undefined) {
         rt.logRoom(rt.roomOf(owner.roomId), { who: rt.botOf(owner.botId).name, botId: owner.botId, questionId: card.id, text: `Asked: ${card.question}\n${options.map((option, index) => `${index + 1}. ${option.label}`).join('\n')}` })
       }

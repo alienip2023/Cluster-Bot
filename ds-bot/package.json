@@ -1,7 +1,7 @@
 {
   "name": "ds-bot",
-  "version": "4.14.4",
-  "clusterBotRelease": "ds-v4.14.4",
+  "version": "4.14.5",
+  "clusterBotRelease": "ds-v4.14.5",
   "description": "Cluster-Bot for DeepSeek Harness: persistent Bot teams, group chats, task delegation and node-local tools with DSH AI Cluster",
   "keywords": [
     "dsh-plugin",
@@ -64,6 +64,7 @@
     "LICENSE"
   ],
   "scripts": {
+    "pack:plugin": "node scripts/pack-plugin.mjs",
     "build": "node scripts/build-client.mjs && node scripts/build-link.mjs",
     "test": "node --import ./test/harness-resolve.mjs --test --test-timeout=120000 --test-force-exit \"test/*.test.js\" \"test/gateway/*.test.js\"",
     "test:windows": "node --import ./test/harness-resolve.mjs --test --test-concurrency=2 --test-timeout=120000 --test-force-exit \"test/*.test.js\" \"test/gateway/*.test.js\"",

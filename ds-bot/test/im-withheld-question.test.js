@@ -266,6 +266,44 @@ test('normal Feishu private turn (including desktop input joining) delivers card
   assert.equal((await s.questions()).a?.imWithheld, undefined)
 })
 
+test('a Feishu DM question survives turn/end before async delivery and its buttons are answerable', async t => {
+  const s = await start()
+  t.after(s.stop)
+  await s.addAndPair(['u1', 'u2'])
+  await s.dm('u1', 'choose')
+  s.imTurn()
+  s.emitEvent('a', 'user/message', { source: { kind: 'user', rpcId: 'desktop-join' } })
+  const asking = s.ask('a', 'Pick one')
+  s.emitEvent('a', 'turn/end', { turn: 1, reason: { kind: 'completed' } })
+  await asking
+  await s.flush()
+  assert.equal(s.fake.sent.length, 1)
+  const [card] = s.fake.sent
+  assert.equal(card.chat.key, 'dm-u1')
+  assert.equal(card.buttons.length, 2)
+  assert.equal((await s.questions()).a.imWithheld, undefined)
+  const action = { chat: card.chat, sender: { id: 'u1' }, data: card.buttons[1].data, messageId: card.messageId }
+  await s.fake.handlers.onAction({ ...action, chat: { key: 'dm-u2', kind: 'direct' }, sender: { id: 'u2' } })
+  assert.ok(s.rt.state.questions.a)
+  await s.fake.handlers.onAction(action)
+  await s.flush()
+  assert.equal(s.rt.state.questions.a, undefined)
+})
+
+test('a private desktop question must not follow a later Feishu turn', async t => {
+  const s = await start()
+  t.after(s.stop)
+  await s.addAndPair()
+  s.emitEvent('a', 'turn/start', { turn: 1 })
+  await s.ask('a', 'Desktop only')
+  s.emitEvent('a', 'turn/end', { turn: 1, reason: { kind: 'completed' } })
+  await s.dm('u1', 'next')
+  s.imTurn()
+  await s.rt.save()
+  await s.flush()
+  assert.deepEqual(s.fake.sent, [])
+})
+
 test('desktop-only turns and desktop turns with unowned notices never mark imWithheld', async (t) => {
   const s = await start()
   t.after(s.stop)

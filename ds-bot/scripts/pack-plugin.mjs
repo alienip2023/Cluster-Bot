@@ -1,0 +1,61 @@
+// Build the release archive in an isolated directory. Keep the source tree and
+// the entry DSH discovers untouched. Only the hot host graph is consolidated.
+import { execFileSync } from 'node:child_process'
+import { copyFile, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { dirname, join, relative, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { build } from 'esbuild'
+
+const root = fileURLToPath(new URL('../', import.meta.url))
+const local = file => './' + relative(root, file).replaceAll('\\', '/')
+const stage = await mkdtemp(join(tmpdir(), 'cluster-bot-pack-'))
+const destination = resolve(process.argv[2] || '.')
+const pack = (cwd, ...args) => JSON.parse(execFileSync(process.execPath, [
+  process.env.npm_execpath, 'pack', '--ignore-scripts', '--json', ...args,
+], { cwd, encoding: 'utf8', maxBuffer: 8 * 1024 * 1024 }))[0]
+
+try {
+  const manifest = pack(root, '--dry-run')
+  for (const { path } of manifest.files) {
+    const out = join(stage, path)
+    await mkdir(dirname(out), { recursive: true })
+    await copyFile(join(root, path), out)
+  }
+  const result = await build({
+    absWorkingDir: root,
+    entryPoints: ['index.js'],
+    platform: 'node',
+    format: 'esm',
+    target: 'node22',
+    bundle: true,
+    packages: 'external',
+    minifyWhitespace: true,
+    keepNames: true,
+    write: false,
+    plugins: [{
+      name: 'keep-host-paths',
+      setup(builder) {
+        // Workers and lazy imports still live beside their source files.
+        builder.onResolve({ filter: /^\./ }, args => {
+          if (args.kind === 'dynamic-import' || args.path.endsWith('/sandbox-host.js')) {
+            return { path: local(resolve(args.resolveDir, args.path)), external: true }
+          }
+        })
+        builder.onLoad({ filter: /\.js$/ }, async ({ path }) => {
+          const source = await readFile(path, 'utf8')
+          if (source.includes('import.meta.dirname')) throw new Error('Unrelocated host directory: ' + local(path))
+          const url = 'new URL(' + JSON.stringify(local(path)) + ', import.meta.url).href'
+          return { contents: source.replaceAll('import.meta.url', url), loader: 'js' }
+        })
+      },
+    }],
+  })
+  if (result.warnings.length || result.outputFiles.length !== 1) throw new Error('Unexpected host bundle output')
+  await writeFile(join(stage, 'index.js'), result.outputFiles[0].contents)
+  await mkdir(destination, { recursive: true })
+  const archive = pack(stage, '--pack-destination', destination)
+  console.log(archive.filename)
+} finally {
+  await rm(stage, { recursive: true, force: true })
+}

@@ -294,6 +294,8 @@ export interface HostRuntime {
   capsSent: any
   /** @owner src/host/im/index.js */
   captureImOrigin: any
+  /** @owner src/host/im/index.js */
+  captureQuestionRoute: any
   /** @owner src/host/turns.js */
   carryRunawayGuard: any
   /** @owner src/host/usage.js */
@@ -1414,6 +1416,8 @@ export interface HostRuntime {
   pickRoom: any
   /** @owner src/host/worker-bridge.js */
   pickWorkerNode: any
+  /** @owner src/host/im/index.js */
+  pinQuestionRoute: any
   /** @owner src/host/waker.js */
   planWakes: any
   /** @owner src/host/plugins/index.js */

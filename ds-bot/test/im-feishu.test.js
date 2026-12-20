@@ -1277,7 +1277,7 @@ async function scriptableFeishu(respond) {
         }
         return false
       }
-      respond({ req, res, params, json: json(res), canned })
+      respond({ req, res, params, raw: Buffer.concat(chunks), json: json(res), canned })
     })
   })
   await new Promise(resolve => http.listen(0, '127.0.0.1', resolve))
@@ -1477,6 +1477,51 @@ test('a permanent refusal carries no Retry-After steering hint', async (t) => {
   const error = await outcomeOf(handle.send({ key: 'oc_1', kind: 'direct' }, { text: 'hi' }))
   assert.equal(error.permanent, true)
   assert.equal(error.retryAfter, undefined, 'a permanent error is not retried, so the hint would only mislead')
+})
+
+test('Feishu sends a workspace file as multipart then posts the returned key only to the original chat', async t => {
+  let upload
+  let fail = false
+  const fake = await scriptableFeishu(({ req, raw, json, canned }) => {
+    if (canned()) return
+    if (req.url === '/open-apis/im/v1/files') {
+      upload = new Response(raw, { headers: { 'Content-Type': req.headers['content-type'] } }).formData()
+      return json({ code: 0, data: fail ? {} : { file_key: 'file-key' } })
+    }
+    json({ code: 0, data: { message_id: 'om_file' } })
+  })
+  const { handle } = await boot(t, fake)
+  const chat = { key: 'oc_dm', kind: 'direct' }
+  const file = { name: 'work/报告.pdf', data: Buffer.from([1, 2, 255]), mediaType: 'application/pdf' }
+  assert.deepEqual(await handle.sendFile(chat, file), { messageId: 'om_file' })
+  const form = await upload
+  assert.equal(form.get('file_type'), 'stream')
+  assert.equal(form.get('file_name'), '报告.pdf')
+  assert.equal(form.get('file').name, '报告.pdf')
+  assert.deepEqual(Buffer.from(await form.get('file').arrayBuffer()), file.data)
+  const posts = () => fake.calls.filter(c => c.path === '/open-apis/im/v1/messages?receive_id_type=chat_id')
+  assert.deepEqual(posts().map(c => c.params), [{ receive_id: 'oc_dm', msg_type: 'file', content: JSON.stringify({ file_key: 'file-key' }) }])
+  fail = true
+  await assert.rejects(handle.sendFile(chat, file))
+  assert.equal(posts().length, 1)
+  const before = fake.calls.length
+  for (const size of [0, feishu.fileMaxBytes + 1]) {
+    await assert.rejects(handle.sendFile(chat, { data: Buffer.alloc(size) }), { permanent: true })
+  }
+  assert.equal(fake.calls.length, before)
+})
+
+test('Feishu file upload is retryable but a stalled final file POST has unknown delivery', async t => {
+  let hang = true
+  const fake = await scriptableFeishu(({ req, json, canned }) => {
+    if (canned()) return
+    if (!hang && req.url === '/open-apis/im/v1/files') json({ code: 0, data: { file_key: 'uploaded' } })
+  })
+  const { handle } = await boot(t, fake, { fetchTimeoutMs: 150 })
+  const send = () => handle.sendFile({ key: 'oc_dm' }, { data: Buffer.from('ok'), name: 'x.txt' })
+  assert.equal((await outcomeOf(send())).name, 'TimeoutError')
+  hang = false
+  assert.equal((await outcomeOf(send())).unknown, true)
 })
 
 // The image upload posts nothing into any chat: a timeout there is plainly

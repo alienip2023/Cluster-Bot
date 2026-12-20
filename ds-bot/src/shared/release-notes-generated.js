@@ -1,6 +1,26 @@
 // Generated from src/shared/release-notes.json and ../CHANGELOG.md by `npm run build` (scripts/build-client.mjs). Do not edit by hand.
 export const RELEASE_NOTES = [
   {
+    "version": "4.14.5",
+    "date": "2026-12-20",
+    "notes": {
+      "zh": {
+        "items": [
+          "发行包合并宿主启动模块，设置总览只渲染当前屏宽需要的内容，预热默认插件目录。",
+          "飞书可发送工作区文件，私聊选择卡片在回合结束后仍能送达原会话。"
+        ],
+        "intro": "Cluster-Bot ds-v4.14.5"
+      },
+      "en": {
+        "items": [
+          "Bundle startup modules in the release archive, render only the active settings layout and warm the default registry.",
+          "Send workspace files in Feishu and keep private question buttons routed to the original chat after turn end."
+        ],
+        "intro": "Cluster-Bot ds-v4.14.5"
+      }
+    }
+  },
+  {
     "version": "4.14.4",
     "date": "2026-12-19",
     "notes": {

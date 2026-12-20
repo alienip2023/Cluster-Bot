@@ -23,7 +23,7 @@ import { envNullificationOverlay, sanitizePluginEnv } from './env.js'
 import { refreshUserPathDirs, transportPathEnv, userPathDirs } from './user-path.js'
 import { createKillListStore } from './kill-list.js'
 import { normalizeExecutionWithImplied, tryNormalizeExecution } from './tiers.js'
-import { defaultRegistryUrl } from './registry-url.js'
+import { DEFAULT_PLUGIN_REGISTRY_URL, defaultRegistryUrl } from './registry-url.js'
 import { defineBotPlugin, defineBrowserProvider, PLUGIN_CATEGORIES } from './sdk.js'
 import { installPluginManagerBridge } from './bridge.js'
 
@@ -3865,6 +3865,14 @@ function oversizedConsentMessage(hashError) {
     switch (action) {
       case 'list':
         await rt.load()
+        if (body.warmCatalog === true && !body.refresh && !body.preview) {
+          // Only warm the public default on an uncustomized profile. Reuse the
+          // manager's TTL and same-source in-flight promise; no user URLs.
+          if (isReadOnly() || process.env.DS_BOT_CATALOG_PREFETCH === '0'
+            || defaultRegistryUrl() !== DEFAULT_PLUGIN_REGISTRY_URL || pluginStore().sources.length) return false
+          await catalogManager.load({ sources: [], signal })
+          return true
+        }
         // Only the initial read can opt into a local view. Explicit refresh,
         // installation and consent still use the normal verification path.
         return buildPluginsView({ refreshCatalog: body.refresh === true, preview: body.preview === true && body.refresh !== true, signal })

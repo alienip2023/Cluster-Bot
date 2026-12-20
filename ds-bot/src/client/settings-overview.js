@@ -234,7 +234,8 @@ export function OverviewPage({ roster, actions, run, icons, hasProviders, needsM
     h('button', { key: 'search', type: 'button', className: 'bt-ov-search', 'data-tour': 'search', onClick: onSearch }, h(SearchIcon), h('span', null, t('Search'))),
     h(Attention, { key: 'attention', roster, actions, run, missing, needsKey, setView, loaded, needsModel, keyMissing, onNavigate }),
     h(Team, { key: 'team', roster, actions, needsKey, onNavigate }),
-    h(Tiles, { key: 'tiles', roster, actions, icons, missing, hasProviders, narrow, onNavigate }),
-    h(HomeList, { key: 'home', groups: homeGroups, icons, status: homeStatus, onOpen: onHomeOpen }),
+    narrow
+      ? h(HomeList, { key: 'home', groups: homeGroups, icons, status: homeStatus, onOpen: onHomeOpen })
+      : h(Tiles, { key: 'tiles', roster, actions, icons, missing, hasProviders, narrow, onNavigate }),
   ]
 }
