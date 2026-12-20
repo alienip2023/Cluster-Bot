@@ -272,6 +272,29 @@ test('the catalog is every model DSH serves, with no lab', async () => {
   ])
 })
 
+test('cold catalog bounds provider concurrency, isolates failures and preserves fallback order', async () => {
+  const rt = runtime()
+  const waits = Array.from({ length: 7 }, () => Promise.withResolvers())
+  const order = []
+  rt.ctx.llm.listProviders = () => waits.map((_, i) => ({ id: 'p' + i }))
+  rt.ctx.llm.listModels = id => {
+    order.push(id)
+    return waits[Number(id.slice(1))].promise
+  }
+  rt.isLocalAgentRoute = id => id === 'p5'
+  rt.isLocalAgentAvailable = () => false
+  const listing = rt.catalog()
+  await new Promise(resolve => setImmediate(resolve))
+  assert.deepEqual(order, ['p0', 'p1', 'p2', 'p3'])
+  waits[2].reject(new Error('offline'))
+  waits[3].resolve([{ id: 'm' }])
+  await new Promise(resolve => setImmediate(resolve))
+  assert.deepEqual(order.slice(4), ['p4', 'p6'])
+  for (const i of [6, 4, 1, 0]) waits[i].resolve([{ id: 'm' }])
+  assert.deepEqual((await listing).map(entry => entry.ref), ['p0/m', 'p1/m', 'p3/m', 'p4/m', 'p6/m'])
+  assert.equal(await rt.defaultModel(), 'p0/m')
+})
+
 test('a fresh catalog sees a model list changed in DSH settings at once', async () => {
   const { rt, providers } = bench()
   await rt.catalog()

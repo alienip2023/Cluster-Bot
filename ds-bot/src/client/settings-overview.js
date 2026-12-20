@@ -50,9 +50,17 @@ function useWeek(actions, wanted) {
       setWeek({ total: sum.total.total, days: sum.buckets.map(bucket => bucket.sum.total) })
       if (view.scanning) timer = setTimeout(load, 3000)
     }).catch(() => {})
-    void load()
-    return () => { stopped = true; clearTimeout(timer) }
-  }, [wanted])
+    // Usage aggregation is secondary. Let the interactive overview paint
+    // first and avoid starting a scan for a trip straight to another page.
+    const afterPaint = () => { if (!stopped) timer = setTimeout(load, 0) }
+    const frame = globalThis.window?.requestAnimationFrame?.(afterPaint)
+    if (frame === undefined) afterPaint()
+    return () => {
+      stopped = true
+      if (frame !== undefined) window.cancelAnimationFrame(frame)
+      clearTimeout(timer)
+    }
+  }, [wanted, actions.usage])
   return week
 }
 

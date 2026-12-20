@@ -725,14 +725,26 @@ export function SettingsDialog({ page, id, roster, actions, useUpdate, leaving =
   const usageFocus = shown === 'usage' && id ? id : null
   const depth = bot || creatingBot || room || enginePlugins || providerRoute ? 1 : 0
   const atHome = shown === 'overview'
-  const warmCatalog = actions.pluginsWarmCatalog
+  const { pluginsWarmCatalog: warmCatalog, pluginsPreview: preview } = actions
+  const inventoryKey = JSON.stringify(roster.plugins ?? null)
   useEffect(() => {
+    if (atHome && pluginsView.current?.catalog?.pending) pluginsView.current = null
     if (!atHome || leaving || !warmCatalog || roster.readOnly) return undefined
-    // Start after first paint. This never loads a custom registry, executes
-    // plugins or fetches an inventory. The Plugins page still verifies it.
-    const timer = setTimeout(() => { void warmCatalog().catch(() => {}) }, 50)
-    return () => clearTimeout(timer)
-  }, [atHome, leaving, warmCatalog, roster.readOnly])
+    // Only project already loaded rows. No package scan, custom source,
+    // reconciliation or consent before the user actually opens Plugins.
+    let active = true
+    const timer = setTimeout(() => {
+      void warmCatalog().catch(() => {})
+      if (!preview || pluginsView.current) return
+      void Promise.resolve(preview()).then(view => {
+        if (active && !pluginsView.current && view?.catalog?.pending) pluginsView.current = view
+      }).catch(() => {})
+    }, 50)
+    return () => {
+      active = false
+      clearTimeout(timer)
+    }
+  }, [atHome, leaving, warmCatalog, preview, roster.readOnly, inventoryKey])
   const label = section ? section.label : creatingBot ? t('New Bot') : enginePlugins ? t('Engine plugins') : atHome && narrowNav ? t('Settings') : t(activeGroup.label)
   // Phone width: the rail hides and Overview lists the pages, so each page leads back there.
   const back = bot || creatingBot ? t('Back to Bots') : room ? t('Back to group chats') : usageFocus ? t('All usage') : providerRoute ? t('Back to models') : enginePlugins ? t('Back to Plugins') : narrowNav && !atHome ? t('Settings') : null

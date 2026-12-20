@@ -543,6 +543,7 @@ test('built plugin client.js registers all 7 non-English locales synchronously w
   const plugin = entry.factory(() => stub())
   assert.equal(typeof plugin.apply, 'function')
 
+  await loadAllLocales()
   // Verify the built plugin registers all 7 non-English dictionaries synchronously on installLocale.
   const mock = fakeLocale('en')
   const registered = new Map()
@@ -581,6 +582,7 @@ test('built plugin client.js registers all 7 non-English locales synchronously w
     for (const loc of ['zh', 'zh-TW', 'ja', 'ko', 'es', 'fr', 'de']) {
       assert.ok(registered.has(loc), `plugin client.js must synchronously register ${loc}`)
       mock.setActive(loc)
+      assert.deepEqual({ ...registered.get(loc) }, { ...DICTIONARY[loc] }, loc)
       const translated = mock.bind('ds-bot')('Settings')
       assert.notEqual(translated, 'Settings', `plugin client.js must synchronously translate Settings in ${loc}`)
     }

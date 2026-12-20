@@ -119,6 +119,9 @@ import * as deepseekServices from './src/host/deepseek-services.js'
 import * as sideApp from './src/host/side-app.js'
 import * as mentions from './src/host/mentions.js'
 
+// The release host already includes the code-mode bridge. Let plugin.js
+// reuse it rather than loading a second graph with separate module state.
+export { installBotCodeMode }
 export { COLORS } from './src/host/constants.js'
 export { defineBotPlugin, defineBrowserProvider } from './src/host/plugins/sdk.js'
 

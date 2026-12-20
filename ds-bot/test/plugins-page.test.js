@@ -175,6 +175,25 @@ test('Plugins paints the local view before registry I/O and ignores stale refres
   assert.equal(viewCache.current, local)
 })
 
+test('a prewarmed local inventory paints synchronously but stays pending until verified (#4239)', async () => {
+  const viewCache = { current: { ...SAMPLE_VIEW, catalog: { pending: true } } }
+  const remote = Promise.withResolvers()
+  const page = mountPluginsPage({ viewCache, actions: {
+    pluginsPreview: () => assert.fail('redundant preview'),
+    pluginsList: () => remote.promise,
+  } })
+  const first = page.draw()
+  const refresh = tree => findAll(tree, node => node.props?.className === 'bt-plg-refresh')[0]
+  assert.match(textOf(first), /Browser control/)
+  assert.equal(refresh(first).props.disabled, true)
+  assert.equal(findAll(first, node => node.props?.key === 'ro').length, 0, 'pending is not a profile error')
+  remote.resolve(SAMPLE_VIEW)
+  await flush()
+  assert.equal(refresh(page.draw()).props.disabled, false)
+  assert.equal(viewCache.current, SAMPLE_VIEW)
+  page.unmount()
+})
+
 test('a late disk-free preview never replaces the verified plugin inventory', async () => {
   const viewCache = { current: null }
   const preview = Promise.withResolvers()

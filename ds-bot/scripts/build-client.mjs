@@ -23,6 +23,53 @@ export function bundleReleaseNotes() {
   return generateReleaseNotesModule()
 }
 
+// The classic client must register all languages synchronously. Ship the
+// English keys once rather than compiling seven near-identical object
+// literals. Missing entries stay absent; an empty translation is a value.
+async function compactLocales() {
+  const langs = ['zh', 'ja', 'ko', 'fr', 'de', 'es']
+  const packs = await Promise.all(langs.map(lang => import('../src/client/locales/' + lang + '.js')))
+  const { convertDict } = await import('../src/client/locales/zh-tw.js')
+  const dicts = packs.map((pack, i) => pack[langs[i].toUpperCase()])
+  const keys = [...new Set(dicts.flatMap(dict => Object.keys(dict)))]
+  const data = value => 'JSON.parse(' + JSON.stringify(JSON.stringify(value)) + ')'
+  const lines = [
+    'const keys = ' + data(keys),
+    'function unpack(values) { const dict = {}; for (let i = 0; i < keys.length; i++) if (values[i] !== null) dict[keys[i]] = values[i]; return dict }',
+  ]
+  const dictionary = (name, dict) => {
+    const values = keys.map(key => Object.hasOwn(dict, key) ? dict[key] : null)
+    if (Object.values(dict).some(value => typeof value !== 'string')) throw new Error('Unexpected translation in ' + name)
+    lines.push('export const ' + name + ' = unpack(' + data(values) + ')')
+  }
+  dictionary('ZH_TW', convertDict(packs[0].ZH))
+  for (const [i, pack] of packs.entries()) {
+    const name = langs[i].toUpperCase()
+    dictionary(name, dicts[i])
+    for (const [id, value] of Object.entries(pack)) {
+      if (id === name) continue
+      if (id.startsWith('HOST_ERRORS')) {
+        const pairs = value.map(([pattern, replacement]) => {
+          if (!(pattern instanceof RegExp) || typeof replacement !== 'string') throw new Error('Unexpected host error in ' + id)
+          return '[' + pattern.toString() + ',' + JSON.stringify(replacement) + ']'
+        })
+        lines.push('export const ' + id + ' = [' + pairs.join(',') + ']')
+      } else lines.push('export const ' + id + ' = ' + data(value))
+    }
+  }
+  return {
+    name: 'cluster-bot-compact-locales',
+    setup(builder) {
+      builder.onResolve({ filter: /^\.\/(locales\/)?(zh|ja|ko|fr|de|es)\.js$/ }, args => {
+        if (dirname(join(args.resolveDir, args.path)) === join(PLUGIN, 'src/client/locales')) {
+          return { path: 'dictionaries', namespace: 'compact-locales' }
+        }
+      })
+      builder.onLoad({ filter: /.*/, namespace: 'compact-locales' }, () => ({ contents: lines.join('\n') }))
+    },
+  }
+}
+
 export async function bundleClient() {
   const result = await build({
     // Region comments name sources relative to the plugin, wherever the script runs from.
@@ -45,7 +92,7 @@ export async function bundleClient() {
     logLevel: 'silent',
     // Keep heavy visual vendors (Flow/Math/Map) out of eager `client.js`; they load on
     // demand from `/api/bot/deep-view-rich.js` built by `bundleDeepViewRich()`.
-    plugins: [{
+    plugins: [await compactLocales(), {
       name: 'ds-bot-deep-view-rich-split',
       setup(bundler) {
         bundler.onResolve({ filter: /^\.\/rich-lazy\.jsx$/ }, (args) => {

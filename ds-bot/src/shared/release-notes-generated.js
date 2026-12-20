@@ -1,6 +1,26 @@
 // Generated from src/shared/release-notes.json and ../CHANGELOG.md by `npm run build` (scripts/build-client.mjs). Do not edit by hand.
 export const RELEASE_NOTES = [
   {
+    "version": "4.14.6",
+    "date": "2026-12-20",
+    "notes": {
+      "zh": {
+        "items": [
+          "缩小启动脚本，预先生成繁体翻译，减少重复样式处理。",
+          "设置总览先显示操作入口，再统计用量。插件列表可先看本地预览，校验后再操作。"
+        ],
+        "intro": "Cluster-Bot ds-v4.14.6"
+      },
+      "en": {
+        "items": [
+          "Reduce startup script size, precompute Traditional Chinese and avoid processing styles twice.",
+          "Show Settings before aggregating usage and preview local plugins while verification runs."
+        ],
+        "intro": "Cluster-Bot ds-v4.14.6"
+      }
+    }
+  },
+  {
     "version": "4.14.5",
     "date": "2026-12-20",
     "notes": {

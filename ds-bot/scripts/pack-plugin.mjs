@@ -30,7 +30,10 @@ try {
     target: 'node22',
     bundle: true,
     packages: 'external',
-    minifyWhitespace: true,
+    // Preserve reflected function names (tool and runtime registration) and
+    // public properties, but shorten local bindings in the release host.
+    minify: true,
+    charset: 'utf8',
     keepNames: true,
     write: false,
     plugins: [{

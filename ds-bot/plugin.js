@@ -11,13 +11,13 @@ export async function apply(ctx, config = {}) {
   // Import both independent graphs during activation, never during module
   // discovery. A missing optional code-mode dependency must not hide Settings.
   const explicitEnabled = config.codeMode?.enabled === true
-  const optional = Promise.all([import('./code-mode.js'), import('./src/host/bot-code-mode.js')])
-  const [host, code] = await Promise.all([
+  const optional = import('./code-mode.js')
+  const [host, codeMode] = await Promise.all([
     import('./index.js'),
     explicitEnabled ? optional : optional.catch(() => undefined),
   ])
-  if (code && typeof ctx.plugin === 'function') {
-    const [codeMode, { installBotCodeMode }] = code
+  if (codeMode && typeof ctx.plugin === 'function') {
+    const { installBotCodeMode } = host
     const { enabled: _enabled, ...options } = config.codeMode ?? {}
     const codeConfig = codeMode.Config(options)
     const rt = host.apply(ctx, config)

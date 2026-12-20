@@ -804,15 +804,26 @@ export function install(rt) {
     const read = ++catalogReads
     const entries = []
     const failed = new Set()
-    for (const provider of service.listProviders()) {
-      // A local-agent route owned by another adapter is not offered by DS Bot.
-      if (rt.isLocalAgentRoute?.(provider.id) && rt.isLocalAgentAvailable?.(provider.id) === false) continue
-      let models = []
-      try { models = await service.listModels(provider.id) } catch (error) {
-        failed.add(provider.id)
-        rt.warn?.('ds-bot: models of %s not listed: %s', provider.id, error)
-        continue
+    // Do not serialize remote catalogs on the first state request. Keep
+    // provider order (it determines fallback selection), not completion order.
+    const providers = [...service.listProviders()].filter(provider =>
+      !rt.isLocalAgentRoute?.(provider.id) || rt.isLocalAgentAvailable?.(provider.id) !== false)
+    const listings = []
+    let cursor = 0
+    const list = async () => {
+      while (cursor < providers.length && llm() !== undefined) {
+        const index = cursor++
+        const { id } = providers[index]
+        try { listings[index] = await service.listModels(id) } catch (error) {
+          failed.add(id)
+          rt.warn?.('ds-bot: models of %s not listed: %s', id, error)
+        }
       }
+    }
+    await Promise.all(Array.from({ length: Math.min(4, providers.length) }, list))
+    for (const [index, provider] of providers.entries()) {
+      const models = listings[index]
+      if (!models) continue
       const rawProviderName = typeof provider.name === 'string' ? provider.name.trim() : ''
       const providerName = displayNameOf(provider.id, rawProviderName === '' ? provider.id : rawProviderName)
       for (const model of models) {

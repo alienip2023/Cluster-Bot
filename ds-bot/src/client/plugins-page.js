@@ -673,7 +673,7 @@ export function PluginsPage({ roster, actions, Section, Row, initialFilter = nul
   const [showAllDiscover, setShowAllDiscover] = useState(false)
   const [query, setQuery] = useState('')
   const [busyId, setBusyId] = useState(null)
-  const [refreshing, setRefreshing] = useState(false)
+  const [refreshing, setRefreshing] = useState(Boolean(view?.catalog?.pending && actions.pluginsList))
   const aliveRef = useRef(true)
   const seqRef = useRef(0)
   const busySeqRef = useRef(0)
@@ -867,7 +867,7 @@ export function PluginsPage({ roster, actions, Section, Row, initialFilter = nul
   )
 
   const banners = [
-    readOnly ? h('div', { key: 'ro', className: 'bt-plg-banner', 'data-tone': 'warn', role: 'status' },
+    roster.readOnly ? h('div', { key: 'ro', className: 'bt-plg-banner', 'data-tone': 'warn', role: 'status' },
       h('span', null, hostText(roster.readOnly))) : null,
     error ? h('div', { key: 'err', className: 'bt-error', role: 'alert' }, error) : null,
     pendingApproval ? h('div', { key: 'approval', className: 'bt-plg-banner', 'data-tone': 'warn', role: 'alert' },
