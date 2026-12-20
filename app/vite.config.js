@@ -419,8 +419,10 @@ export default defineConfig({
             { name: 'vendor-maplibre', test: /node_modules[\\/]maplibre-gl[\\/]/, priority: 24 },
             { name: 'vendor-deep-view', test: /node_modules[\\/](@dagrejs[\\/]dagre|jsonrepair)[\\/]/, priority: 23 },
             {
+              // Let the bundler place reaction-key and secret-mask with their
+              // consumers. Forcing them here fragments the startup graph.
               name: 'ds-bot-core',
-              test: /ds-bot[\\/]src[\\/](?:client[\\/](?:api|rpc-error|sources|storage|enter-key|draft-keep|open-window|diagnostics|i18n|text|icons|inks|motion|effects|overlay-hooks|popup-ownership|shortcuts-model|sidebar-order|style-install|css-scale|frame-layout|chat-room|cell-empty|memo|lru|reaction-key|message-jump|fold|turn-reasoning|session-mentions|characters|mark-states|mark|reload-action|image-cache|card-hold|request-registry|transcript-tail|approval-match|ui[\\/](?:deep-view|dialog|layers|hover|scroll-fade|index)|avatar[\\/]stage)|shared[\\/](?:mentions|assistant-text|conversation-order|appearance|secret-mask|group-replies|meta-tools|inks|lru|characters|mark-states))\.js$/,
+              test: /ds-bot[\\/]src[\\/](?:client[\\/](?:api|rpc-error|sources|storage|enter-key|draft-keep|open-window|diagnostics|i18n|text|icons|inks|motion|effects|overlay-hooks|popup-ownership|shortcuts-model|sidebar-order|style-install|css-scale|frame-layout|chat-room|cell-empty|memo|lru|message-jump|fold|turn-reasoning|session-mentions|characters|mark-states|mark|reload-action|image-cache|card-hold|request-registry|transcript-tail|approval-match|ui[\\/](?:deep-view|dialog|layers|hover|scroll-fade|index)|avatar[\\/]stage)|shared[\\/](?:mentions|assistant-text|conversation-order|appearance|group-replies|meta-tools|inks|lru|characters|mark-states))\.js$/,
               priority: 15,
             },
             {

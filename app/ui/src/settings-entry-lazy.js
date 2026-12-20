@@ -115,16 +115,13 @@ export function SettingsDialog(props) {
   useEffect(() => scheduleIdlePreload(() => {
     import('./settings-pages-lazy.js')
       .then((mod) => {
-        mod.OverviewPage?.preload?.()
-        mod.SettingsPalette?.preload?.()
-        mod.AppearancePage?.preload?.()
-        mod.BotModelsPage?.preload?.()
-        mod.ProvidersPage?.preload?.()
-        mod.ShortcutsPage?.preload?.()
-        // One level into Team: a Bot's or a group's page, and New Bot.
-        mod.BotSettingsForm?.preload?.()
-        mod.GroupSettingsForm?.preload?.()
-        mod.CreateBot?.preload?.()
+        // Only warm UI code after Settings mounts. Catalog verification
+        // still belongs to the Plugins page, not the desktop startup path.
+        for (const page of [
+          mod.OverviewPage, mod.PluginsPage, mod.SettingsPalette, mod.AppearancePage,
+          mod.BotModelsPage, mod.ProvidersPage, mod.ShortcutsPage,
+          mod.BotSettingsForm, mod.GroupSettingsForm, mod.CreateBot,
+        ]) page?.preload?.()
       })
       .catch(() => {})
   }, 120, 400), [])
