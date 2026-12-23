@@ -1,7 +1,7 @@
 // Build the release archive in an isolated directory. Keep the source tree and
 // the entry DSH discovers untouched. Only the hot host graph is consolidated.
 import { execFileSync } from 'node:child_process'
-import { copyFile, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { appendFile, copyFile, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -22,6 +22,26 @@ try {
     await mkdir(dirname(out), { recursive: true })
     await copyFile(join(root, path), out)
   }
+  // Desktop rejects packages with unapproved build scripts. Ship Koffi's
+  // loader with its existing pinned prebuilds, not its source-build hook.
+  const manifestPath = join(stage, 'package.json')
+  const pkg = JSON.parse(await readFile(manifestPath, 'utf8'))
+  const koffi = join(root, 'node_modules/koffi')
+  const native = JSON.parse(await readFile(join(koffi, 'package.json'), 'utf8'))
+  if (native.version !== pkg.optionalDependencies.koffi || native.license !== 'MIT') throw new Error('Unexpected Koffi distribution')
+  delete pkg.optionalDependencies.koffi
+  for (const [name, version] of Object.entries(native.optionalDependencies)) {
+    if (/^@koromix\/koffi-(darwin|win32)-/.test(name)) pkg.optionalDependencies[name] = version
+  }
+  pkg.imports['#koffi'] = './src/host/koffi.cjs'
+  await build({
+    entryPoints: [join(koffi, 'index.cjs')],
+    outfile: join(stage, pkg.imports['#koffi']),
+    platform: 'node', format: 'cjs', bundle: true, packages: 'external',
+  })
+  await appendFile(join(stage, 'NOTICE'), '\nKoffi loader:\n' + await readFile(join(koffi, 'LICENSE.txt'), 'utf8'))
+  await writeFile(manifestPath, JSON.stringify(pkg, null, 2) + '\n')
+
   // Keep code mode optional and its sandbox worker in the original directory.
   // Bundle its synchronous dependencies separately to avoid a second file graph.
   await build({

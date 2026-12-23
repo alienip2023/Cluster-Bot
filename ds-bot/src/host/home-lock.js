@@ -146,7 +146,7 @@ function nativeWinFileTime(pid) {
   if (process.platform !== 'win32') return WIN_NATIVE_UNAVAILABLE
   if (winNativeProbe === undefined) {
     try {
-      winNativeProbe = createWinProcessTimeProbe(createRequire(import.meta.url)('koffi'))
+      winNativeProbe = createWinProcessTimeProbe(createRequire(import.meta.url)('#koffi'))
     } catch {
       winNativeProbe = null
     }

@@ -4,7 +4,9 @@
 // `npm pack --dry-run --json` is the real packer's own answer; nothing is written, no network is used.
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { existsSync, readdirSync, readFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync } from 'node:fs'
+import { createRequire } from 'node:module'
+import { tmpdir } from 'node:os'
 import { dirname, join, posix } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { test } from 'node:test'
@@ -59,4 +61,25 @@ test('M-pack-closed: every relative import of every packed .js file resolves ins
 test('M-pack-no-secrets: no file the pack ships is a state file, a credentials file or a test fixture', () => {
   const bad = [...packed].filter(path => /(^|\/)(state\.json|\.credentials\.yaml|\.env[^/]*|test\/|dev\/|node_modules\/)/.test(path))
   assert.deepEqual(bad, [])
+})
+
+test('Desktop archive keeps native file checks without the Koffi install script', t => {
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'cluster-bot-release-')))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  const args = ['run', 'pack:plugin', '--', dir]
+  if (npmCli) execFileSync(process.execPath, [npmCli, ...args], packOptions)
+  else execFileSync('npm', args, { ...packOptions, shell: process.platform === 'win32' })
+  execFileSync('tar', ['-xzf', pack.filename], { cwd: dir })
+  const path = join(dir, 'package', 'package.json')
+  const release = JSON.parse(readFileSync(path, 'utf8'))
+  assert.equal(release.optionalDependencies.koffi, undefined)
+  for (const platform of ['darwin-arm64', 'darwin-x64', 'win32-arm64', 'win32-x64', 'win32-ia32']) {
+    assert.equal(release.optionalDependencies['@koromix/koffi-' + platform], pkg.optionalDependencies.koffi)
+  }
+  const local = createRequire(path)
+  assert.equal(local.resolve('#koffi'), join(dir, 'package', 'src', 'host', 'koffi.cjs'))
+  if (['darwin', 'win32'].includes(process.platform)) {
+    symlinkSync(join(ROOT, 'node_modules'), join(dir, 'node_modules'), 'junction')
+    assert.equal(local('#koffi').version, pkg.optionalDependencies.koffi)
+  }
 })

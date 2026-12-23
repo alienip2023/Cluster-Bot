@@ -2,6 +2,9 @@ Cluster-Bot
 Derived from https://github.com/alienip2023/DS-Bot (deebb4368) and https://github.com/Fei-Craft/DS-Bot.
 Modified for Cluster-Bot distribution, branding and project links.
 
+The plugin archive includes the Koffi loader from https://www.npmjs.com/package/koffi
+(MIT, copyright 2026 Niels Martignène). Its license is appended during packaging.
+
 Dialog accessibility and hover guards adapted from Fei-Craft/DS-Bot (880718b0e), Apache-2.0.
 Shared DSH bundle ownership, bounded verification retry and enforcement tests adapted from Fei-Craft/DS-Bot (2a58a1963, #4131), Apache-2.0.
 WeChat transport error reporting and signed media URL redaction adapted from Fei-Craft/DS-Bot (7fbb60e4f, #3812), Apache-2.0.

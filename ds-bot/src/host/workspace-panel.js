@@ -629,7 +629,7 @@ function loadKoffi() {
   candidates.push(resolve(dirname(fileURLToPath(import.meta.url)), '../../dev/harness/package.json'))
   for (const from of candidates) {
     try {
-      cachedKoffi = createRequire(from)('koffi')
+      cachedKoffi = createRequire(from)(from === import.meta.url ? '#koffi' : 'koffi')
       return cachedKoffi
     } catch { /* try next candidate */ }
   }
