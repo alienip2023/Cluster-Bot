@@ -1,6 +1,26 @@
 // Generated from src/shared/release-notes.json and ../CHANGELOG.md by `npm run build` (scripts/build-client.mjs). Do not edit by hand.
 export const RELEASE_NOTES = [
   {
+    "version": "4.14.11",
+    "date": "2026-12-23",
+    "notes": {
+      "zh": {
+        "items": [
+          "设置概览可直接跳到「配对手机」，不必切换联盟模式。",
+          "Desktop 搜索「远程连接」可找到手机配对。"
+        ],
+        "intro": "Cluster-Bot ds-v4.14.11"
+      },
+      "en": {
+        "items": [
+          "Jump to phone pairing from Settings Overview without switching to alliance mode.",
+          "Search for remote connection to find phone pairing on Desktop."
+        ],
+        "intro": "Cluster-Bot ds-v4.14.11"
+      }
+    }
+  },
+  {
     "version": "4.14.10",
     "date": "2026-12-20",
     "notes": {

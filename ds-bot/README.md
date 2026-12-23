@@ -1,10 +1,10 @@
 # Cluster-Bot
 
-Release `ds-v4.14.10` uses package version `4.14.10`. [Upgrade and known issues](https://github.com/alienip2023/Cluster-Bot/blob/ds-v4.14.10/docs/ds-v4.14.md).
+Release `ds-v4.14.11` uses package version `4.14.11`. [Upgrade and known issues](https://github.com/alienip2023/Cluster-Bot/blob/ds-v4.14.11/docs/ds-v4.14.md).
 
 [Cluster-Bot](https://github.com/alienip2023/Cluster-Bot) is a team of persistent Bots for DeepSeek Harness. The DSH package and CLI retain the name `ds-bot` for compatibility.
 
-Plugin compatibility checks cover DSH `0.3.0-rc.1` through `0.3.0-rc.4`.
+Plugin compatibility checks cover DSH `0.3.0-rc.1` through `0.3.0-rc.5`.
 
 > For LLM/automated operations, diagnostics, upgrade playbooks, and recovery, see [Self-Maintenance & Operations Reference](../docs/self-maintenance.md) and the bundled [`ds-bot-maintenance`](src/host/skills/ds-bot-maintenance/SKILL.md) skill. For capabilities, connectors, standalone DSH plugins, local ACP CLIs, and `ds-bot` extension development, see [Plugin & Extension Development Reference](../docs/plugin-development.md) and the bundled [`ds-bot-plugin-dev`](src/host/skills/ds-bot-plugin-dev/SKILL.md) skill.
 

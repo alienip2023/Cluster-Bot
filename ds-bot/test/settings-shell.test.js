@@ -703,6 +703,29 @@ test('a DSH page opens in the dialog and draws that section', () => {
   assert.equal(textOf(walk(page.tree, node => node.type === 'h2')[0]), 'Agent presets')
 })
 
+test('Overview and Connect expose the registered DSH remote connection page above the fold', () => {
+  const remote = { id: 'remote-connection', label: '远程连接' }
+  const shortcut = tree => walk(tree, node => node.props?.className === 'bt-settings-head-end')
+    .flatMap(head => walk(head, node => node.type === 'button' && textOf(node) === remote.label))
+  for (const page of ['overview', 'connectors']) {
+    const desktop = dialog({ page })
+    assert.equal(shortcut(desktop.tree).length, 0)
+    const pair = walk(desktop.tree, node => node.type === 'button' && textOf(node) === 'Pair a phone')
+    assert.equal(pair.length, 1)
+    pair[0].props.onClick()
+    assert.deepEqual(desktop.calls, [['phone']])
+    const view = dialog({ page, sections: [remote] })
+    assert.equal(navLabels(view.tree).filter(label => label === remote.label).length, 1)
+    assert.equal(shortcut(view.tree).length, 1)
+    assert.ok(!view.drawn.some(([name, only]) => name === 'settings.section' && only === remote.id))
+    shortcut(view.tree)[0].props.onClick()
+    assert.deepEqual(view.calls, [['dsh', remote.id]])
+  }
+  const opened = dialog({ page: 'dsh', id: remote.id, sections: [remote] })
+  assert.ok(opened.drawn.some(([name, only]) => name === 'settings.section' && only === remote.id))
+  assert.equal(shortcut(opened.tree).length, 0)
+})
+
 test('a DSH page that left the ledger falls back to Overview', () => {
   const { tree, drawn } = dialog({ page: 'dsh', id: 'gone' })
   assert.equal(textOf(walk(tree, node => node.type === 'h2')[0]), 'Overview')

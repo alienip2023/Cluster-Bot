@@ -260,6 +260,14 @@ test('searchHits finds real granular settings across pages in both Chinese and E
   assert.equal(searchHits('update channel', { roster, dsh: dshDesktop })[0]?.id, 'update-channel')
   assert.equal(searchHits('approval model', { roster, dsh: dshDesktop })[0]?.id, 'approval-model')
   assert.equal(searchHits('openai compatibility', { roster, dsh: dshDesktop })[0]?.id, 'api-openai-compat')
+  const extra = [{ id: 'remote-connection', label: '远程连接' }]
+  for (const query of ['远程连接', '设备管理', 'Remote connection']) {
+    assert.equal(searchHits(query, { roster, extra })[0]?.dshId, 'remote-connection', query)
+  }
+  assert.equal(searchHits('远程连接', { roster }).some(hit => hit.dshId === 'remote-connection'), false)
+  for (const query of ['远程连接', '手机配对', '手机远程访问', 'Remote connection']) {
+    assert.equal(searchHits(query, { roster })[0]?.settingId, 'phone-pair', query)
+  }
   assert.equal(searchHits('toggle sidebar', { roster, dsh: dshDesktop })[0]?.id, 'shortcut:sidebar')
 
   // Desktop-only items stay hidden when ownWindow is false, unless hosted by a matching DSH item.

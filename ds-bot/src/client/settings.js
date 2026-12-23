@@ -725,6 +725,10 @@ export function SettingsDialog({ page, id, roster, actions, useUpdate, leaving =
   const usageFocus = shown === 'usage' && id ? id : null
   const depth = bot || creatingBot || room || enginePlugins || providerRoute ? 1 : 0
   const atHome = shown === 'overview'
+  // DSH Desktop omits the Web login panel. Bot phone pairing is independent:
+  // jump to its controls without enabling access or requesting a code.
+  const remoteConnection = extra.find(row => row.id === 'remote-connection')
+  const showConnectionLinks = atHome || (!narrowNav && activeGroup?.id === 'connect')
   // The Plugins page owns its preview and catalog request. Opening Overview
   // must not start network work or enumerate installed packages.
   useEffect(() => {
@@ -1380,6 +1384,14 @@ export function SettingsDialog({ page, id, roster, actions, useUpdate, leaving =
           back ? h('button', { type: 'button', className: 'bt-icon-btn', 'aria-label': back, title: back, onClick: goBack }, h(ChevronLeftIcon)) : null,
           h('h2', { key: bot?.id ?? (creatingBot ? 'new' : null) ?? room?.id ?? section?.id ?? providerRoute ?? (enginePlugins ? 'dsh' : activeGroup.id) }, bot?.name ?? room?.name ?? label),
           h('div', { className: 'bt-settings-head-end' },
+            showConnectionLinks && (atHome || !remoteConnection) ? h('button', {
+              type: 'button', className: 'bt-soft bt-soft-sm bt-with-icon',
+              onClick: () => pickHit({ page: 'phone', settingId: 'phone-pair' }),
+            }, h(PhoneIcon), t('Pair a phone')) : null,
+            showConnectionLinks && !narrowNav && remoteConnection ? h('button', {
+              type: 'button', className: 'bt-soft bt-soft-sm bt-with-icon',
+              onClick: () => goUser('dsh', remoteConnection.id),
+            }, h(GlobeIcon), remoteConnection.label) : null,
             dsh ? h('div', { className: 'bt-settings-actions' }, dsh.renderSlot('settings.action', {})) : null,
             showSectionGuide ? h('button', {
               type: 'button',

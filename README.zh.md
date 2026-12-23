@@ -1,14 +1,16 @@
 # Cluster-Bot 中文使用指南
 
-[ds-v4.14.10 · 更新说明与已知问题](docs/ds-v4.14.md)
+[ds-v4.14.11 · 更新说明与已知问题](docs/ds-v4.14.md)
 
-从 `fork.190` 首次升级请手动选择新包。安装包版本 `4.14.10` 对应 `ds-v4.14.10`。DSH 0.3.0 系列兼容验证覆盖 RC.1–RC.4。重启前请核对未完成任务。
+从 `fork.190` 首次升级请手动选择新包。安装包版本 `4.14.11` 对应 `ds-v4.14.11`。DSH 0.3.0 系列兼容验证覆盖 RC.1–RC.5。重启前请核对未完成任务。
 
 [项目首页](README.md) · [下载插件](https://github.com/alienip2023/Cluster-Bot/releases/latest) · [AC 节点插件](https://github.com/alienip2023/dsh-ai-cluster/releases) · [提交问题](https://github.com/alienip2023/Cluster-Bot/issues/new/choose)
 
 Cluster-Bot 是运行在 DeepSeek Harness（DSH）Desktop 和 Web 中的多 Bot 协作插件。单机可以用它管理角色、群聊和任务。接入 AC 后，还可以把工作分配给不同机器上的 Bot，让工具在具备运行环境的节点执行。
 
 **运行模式**：首次打开设置总览时选择，默认单机。两插件共用同一 DSH_HOME 下的选择。已有联盟角色、接入地址或配对记录的用户保留原配置。使用「切换运行模式」修改，等待在途任务与回执完成后重启 DSH 生效。
+
+**手机访问**：在 Cluster-Bot 设置概览点「配对手机」，或搜索「远程连接」，再点「开启并配对」。无需联盟模式。Desktop 不显示 DSH Web 的远程登录面板；Cluster-Bot 的配对码只用于访问 Bot 团队，请勿分享。
 
 ## 第一个协作任务
 
@@ -20,13 +22,13 @@ Cluster-Bot 是运行在 DeepSeek Harness（DSH）Desktop 和 Web 中的多 Bot 
 
 ## 安装
 
-1. 从 [GitHub Release](https://github.com/alienip2023/Cluster-Bot/releases/latest) 下载 `cluster-bot-*.tgz` 和 `SHA256SUMS-ds-v4.14.10.txt`。GitHub 自动生成的 Source code 压缩包用于查看源码。
+1. 从 [GitHub Release](https://github.com/alienip2023/Cluster-Bot/releases/latest) 下载 `cluster-bot-*.tgz` 和 `SHA256SUMS-ds-v4.14.11.txt`。GitHub 自动生成的 Source code 压缩包用于查看源码。
 2. Windows 用户在下载目录打开 PowerShell，执行下方命令，将结果和校验文件中同名包的值进行比较。
 3. 在 DSH Desktop 当前配置的 **设置 → 插件** 中选择本地 `.tgz` 安装。已有 `ds-bot` 时更新原插件，避免重复加载。
 4. 等待当前任务结束后重启宿主，在「关于」中确认 Cluster-Bot 和版本号。检查原团队、群聊、工作目录是否正确，再启用自动化。
 
 ```powershell
-Get-FileHash .\cluster-bot-ds-v4.14.10.tgz -Algorithm SHA256
+Get-FileHash .\cluster-bot-ds-v4.14.11.tgz -Algorithm SHA256
 ```
 
 ## 从 DS-Bot 升级

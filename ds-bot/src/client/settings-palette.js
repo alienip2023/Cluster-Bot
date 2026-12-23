@@ -103,7 +103,7 @@ export const SEARCH_ENTRIES = [
   { id: 'phone', label: 'Phone', group: 'Connect', page: 'phone', icon: 'phone', isPage: true, keywords: 'mobile app qr relay tailscale ssh android ios remote 手机 二维码 远控 配对 移动端' },
   { id: 'phone-access', label: 'Phone access', group: 'Connect', section: 'Phone', page: 'phone', icon: 'phone', settingId: 'phone-access', keywords: 'phone access remote enable mobile 手机访问 开启手机远控 远程访问' },
   { id: 'phone-mode', label: 'Connection mode', group: 'Connect', section: 'Phone', page: 'phone', icon: 'phone', settingId: 'phone-mode', keywords: 'connection mode relay tailscale ssh reverse tunnel custom server 连接方式 中继 服务器 反向隧道 内网穿透' },
-  { id: 'phone-pair', label: 'Pair a phone', group: 'Connect', section: 'Phone', page: 'phone', icon: 'phone', settingId: 'phone-pair', keywords: 'pair phone qr code scan 配对手机 显示二维码 扫码配对' },
+  { id: 'phone-pair', label: 'Pair a phone', group: 'Connect', section: 'Phone', page: 'phone', icon: 'phone', settingId: 'phone-pair', keywords: 'pair phone qr code scan 手机远程访问 配对手机 手机配对 显示二维码 扫码配对' },
   { id: 'phone-devices', label: 'Paired devices', group: 'Connect', section: 'Phone', page: 'phone', icon: 'phone', settingId: 'phone-devices', keywords: 'paired devices phones revoke disconnect 已配对设备 手机列表' },
   { id: 'api', label: 'API', group: 'Connect', page: 'api', icon: 'api', isPage: true, keywords: 'token port client external agent mcp api local server 端口 令牌 本地接口' },
   { id: 'api-enable', label: 'Enable local API server', group: 'Connect', section: 'API', page: 'api', icon: 'api', settingId: 'api-enable', keywords: 'local api server port bind host http enable 启用本地 API 服务 端口 本地服务' },
@@ -156,6 +156,7 @@ const DSH_KEYWORDS = {
   account: 'account profile login sign in sync billing balance top up 账户 账号 登录 个人资料 余额 账单 充值',
   plugins: 'plugins web search shell bash agent loop extension 插件 网页搜索 命令执行 运行 扩展',
   'agent-presets': 'agent presets persona prompt template standard ptc minimal creator 预设 角色 提示词 模板 标准 模式',
+  'remote-connection': 'remote connection remote access pairing devices 远程连接 远程访问 访问地址 配对申请 设备管理',
   'archived-sessions': 'archived sessions history chats archive restore 归档 会话 历史 聊天 恢复',
 }
 
@@ -452,6 +453,7 @@ export function searchHits(query, { roster, extra = [], dsh = null, pageAvailabl
       : []),
   ]
   const hasDesktopProxy = Boolean(globalThis.dsBotApp?.proxy)
+  const hasRemoteConnection = extra.some(row => row.id === 'remote-connection')
   const baseSettings = SEARCH_ENTRIES
     .filter(entry => pageAvailable(entry.page)
       && (!entry.requiresSurface || hasSurface)
@@ -465,12 +467,16 @@ export function searchHits(query, { roster, extra = [], dsh = null, pageAvailabl
     .map((entry) => {
       const title = t(entry.label)
       const meta = settingMeta(entry)
+      // Desktop omits Web login. Match its search terms to Bot pairing instead.
+      const searchable = entry.id === 'phone-pair' && !hasRemoteConnection
+        ? { ...entry, keywords: `${entry.keywords} remote connection 远程连接` }
+        : entry
       return {
         ...entry,
         kind: 'setting',
         title,
         meta,
-        ...buildHaystack(entry, title, meta),
+        ...buildHaystack(searchable, title, meta),
       }
     })
   const dshExtraEntries = extra.map((row) => {
