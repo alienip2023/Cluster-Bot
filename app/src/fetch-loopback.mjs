@@ -9,7 +9,9 @@ export async function listenForFetch(server) {
       await once(server, 'listening')
       return server.address().port
     } catch (error) {
-      if (error.code !== 'EADDRINUSE' || attempt === 9) throw error
+      // Windows reports excluded dynamic ports as access denied, not in use.
+      const excluded = process.platform === 'win32' && error.code === 'EACCES' && error.syscall === 'listen'
+      if ((!excluded && error.code !== 'EADDRINUSE') || attempt === 9) throw error
     }
   }
 }

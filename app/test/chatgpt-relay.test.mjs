@@ -8,6 +8,30 @@ import { listenForFetch } from '../src/fetch-loopback.mjs'
 const tick = () => new Promise(resolve => setImmediate(resolve))
 const bounded = promise => Promise.race([promise, new Promise((_, reject) => { const timer = setTimeout(() => reject(new Error('Streaming deadline exceeded')), 2000); timer.unref() })])
 
+test('loopback retries a Windows excluded port but propagates other permission errors', async () => {
+  const server = createServer()
+  let attempts = 0
+  const denied = Object.assign(new Error('excluded port'), { code: 'EACCES', syscall: 'listen' })
+  server.listen = (port, host) => {
+    assert.equal(host, '127.0.0.1')
+    assert.ok(port >= 49152 && port <= 65535)
+    attempts++
+    queueMicrotask(() => attempts === 1 ? server.emit('error', denied) : server.emit('listening'))
+  }
+  server.address = () => ({ port: 51000 })
+  if (process.platform === 'win32') {
+    assert.equal(await listenForFetch(server), 51000)
+    assert.equal(attempts, 2)
+  } else {
+    await assert.rejects(listenForFetch(server), denied)
+    assert.equal(attempts, 1)
+  }
+  attempts = 0
+  denied.syscall = 'open'
+  await assert.rejects(listenForFetch(server), denied)
+  assert.equal(attempts, 1)
+})
+
 async function fixture(t, behavior = {}) {
   const requests = []
   let refreshes = 0
