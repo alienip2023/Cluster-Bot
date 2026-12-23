@@ -12,6 +12,8 @@ Cluster-Bot is a DeepSeek Harness (DSH) plugin for teams of persistent Bots. Giv
 
 **Operating mode**: choose on first opening Overview. Standalone is the default. Both plugins share a choice per DSH_HOME. Existing configured roles, connection addresses and pairings are retained. Use **Switch operating mode** to change it, finish pending work and receipts, then restart DSH.
 
+**Phone access**: in Desktop, open Cluster-Bot **Settings → Engine → Remote connection** or **Overview → Pair a phone**, then **Turn on & pair**. This pairs the Bot team, not the entire DSH host. Keep the code private. DSH Web retains its own login panel.
+
 ## How a team works
 
 Suppose a build runs on Linux and the release notes live on a workstation. A coordinator can ask a build Bot to check the artifact and a documentation Bot to review the changes in parallel. The coordinator receives their results in the same conversation. Each Bot works in its own session.

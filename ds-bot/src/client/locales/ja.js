@@ -410,6 +410,7 @@ export const JA = {
   "Pair a phone": "スマートフォンをペアリング",
   "Paired on {date}": "{date} にペアリング",
   "Phone": "スマートフォン",
+  "Remote connection": "リモート接続",
   "Phone access": "スマートフォンからのアクセス",
   "MCP access": "MCP アクセス",
   "Off. Other agents cannot reach Cluster-Bot.": "オフ。ほかのエージェントは Cluster-Bot に接続できません。",

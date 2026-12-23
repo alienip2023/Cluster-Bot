@@ -10,7 +10,7 @@ Cluster-Bot 是运行在 DeepSeek Harness（DSH）Desktop 和 Web 中的多 Bot 
 
 **运行模式**：首次打开设置总览时选择，默认单机。两插件共用同一 DSH_HOME 下的选择。已有联盟角色、接入地址或配对记录的用户保留原配置。使用「切换运行模式」修改，等待在途任务与回执完成后重启 DSH 生效。
 
-**手机访问**：在 Cluster-Bot 设置概览点「配对手机」，或搜索「远程连接」，再点「开启并配对」。无需联盟模式。Desktop 不显示 DSH Web 的远程登录面板；Cluster-Bot 的配对码只用于访问 Bot 团队，请勿分享。
+**手机访问**：在 Desktop 进入 Cluster-Bot「设置 → 引擎 → 远程连接」，或在概览点「配对手机」，再点「开启并配对」。无需联盟模式。Desktop 不显示 DSH Web 的远程登录面板；Cluster-Bot 的配对码只用于访问 Bot 团队，请勿分享。
 
 ## 第一个协作任务
 

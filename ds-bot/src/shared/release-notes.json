@@ -7,14 +7,14 @@
         "intro": "Cluster-Bot ds-v4.14.11",
         "items": [
           "设置概览可直接跳到「配对手机」，不必切换联盟模式。",
-          "Desktop 搜索「远程连接」可找到手机配对。"
+          "Desktop 的「设置 → 引擎 → 远程连接」可进入手机配对。Web 保留原生登录面板。"
         ]
       },
       "en": {
         "intro": "Cluster-Bot ds-v4.14.11",
         "items": [
           "Jump to phone pairing from Settings Overview without switching to alliance mode.",
-          "Search for remote connection to find phone pairing on Desktop."
+          "Use Settings → Engine → Remote connection for phone pairing on Desktop. Web keeps its native sign-in panel."
         ]
       }
     }

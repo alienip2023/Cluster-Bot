@@ -1327,6 +1327,7 @@ export const ZH = {
   'Off. Phones cannot reach this computer.': '已关闭。手机连不上这台电脑。',
   'On. Paired phones can use Cluster-Bot here.': '已开启。配对过的手机可以用这台电脑上的 Cluster-Bot。',
   'Cannot reach the Server. Trying again…': '连不上服务器，正在重试…',
+  'Remote connection': '远程连接',
   'Phone access': '手机访问',
   'MCP access': 'MCP 访问',
   'Off. Other agents cannot reach Cluster-Bot.': '已关闭',

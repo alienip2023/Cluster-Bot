@@ -408,6 +408,7 @@ export const DE = {
   "Pair a phone": "Telefon koppeln",
   "Paired on {date}": "Gekoppelt am {date}",
   "Phone": "Telefon",
+  "Remote connection": "Remoteverbindung",
   "Phone access": "Telefonzugriff",
   "MCP access": "MCP-Zugriff",
   "Off. Other agents cannot reach Cluster-Bot.": "Aus. Andere Agenten erreichen Cluster-Bot nicht.",

@@ -728,6 +728,8 @@ export function SettingsDialog({ page, id, roster, actions, useUpdate, leaving =
   // DSH Desktop omits the Web login panel. Bot phone pairing is independent:
   // jump to its controls without enabling access or requesting a code.
   const remoteConnection = extra.find(row => row.id === 'remote-connection')
+  const phoneShortcut = !remoteConnection && dsh && typeof actions.phonePair === 'function'
+  const phoneActive = phoneShortcut && shown === 'phone'
   const showConnectionLinks = atHome || (!narrowNav && activeGroup?.id === 'connect')
   // The Plugins page owns its preview and catalog request. Opening Overview
   // must not start network work or enumerate installed packages.
@@ -738,7 +740,7 @@ export function SettingsDialog({ page, id, roster, actions, useUpdate, leaving =
   // Phone width: the rail hides and Overview lists the pages, so each page leads back there.
   const back = bot || creatingBot ? t('Back to Bots') : room ? t('Back to group chats') : usageFocus ? t('All usage') : providerRoute ? t('Back to models') : enginePlugins ? t('Back to Plugins') : narrowNav && !atHome ? t('Settings') : null
   const goBack = () => actions.openSettings(depth > 0 || usageFocus ? shown : 'overview')
-  const navKey = section ? `dsh:${section.id}` : activeGroup.id
+  const navKey = phoneActive ? 'phone-pair' : section ? `dsh:${section.id}` : activeGroup.id
   const lookPrefs = roster?.prefs?.appearance
   const layoutSyncKey = `${lookPrefs?.fontSize ?? ''}:${lookPrefs?.lineHeight ?? ''}:${lookPrefs?.density ?? ''}:${lookPrefs?.font ?? ''}:${t('Appearance')}`
   const nav = useGlide(navKey, { axis: 'y', syncKey: layoutSyncKey })
@@ -1208,7 +1210,7 @@ export function SettingsDialog({ page, id, roster, actions, useUpdate, leaving =
   }
 
   const groupButton = (group) => {
-    const active = !section && activeGroup.id === group.id
+    const active = navKey === group.id
     return h('button', {
       key: group.id,
       type: 'button',
@@ -1230,10 +1232,20 @@ export function SettingsDialog({ page, id, roster, actions, useUpdate, leaving =
   const guideKey = activePart ?? shown
   const showSectionGuide = !section && depth === 0 && !usageFocus && hasSectionTour(guideKey)
 
+  const openPhonePair = () => pickHit({ page: 'phone', settingId: 'phone-pair' })
+  const engineItems = extra.map(row => ({
+    key: `dsh:${row.id}`, label: row.label, page: 'dsh', id: row.id,
+    icon: h('span', { className: 'bt-settings-icon', 'aria-hidden': true }, dshIcon(row, 16, section?.id === row.id)),
+  }))
+  if (phoneShortcut) engineItems.unshift({
+    key: 'phone-pair', label: t('Remote connection'), page: 'phone', icon: h(PhoneIcon),
+  })
+  const openItem = item => item.key === 'phone-pair' ? openPhonePair() : goUser(item.page, item.id)
+
   // Phone width: Overview's list of pages, in the rail's order.
   const homeGroups = !narrowNav || !atHome ? [] : [
     { key: 'main', items: mainGroups.map(group => ({ key: group.id, label: t(group.label), iconKey: group.icon, page: group.pages[0][0] })) },
-    extra.length > 0 ? { key: 'engine', items: extra.map(row => ({ key: `dsh:${row.id}`, label: row.label, icon: h('span', { className: 'bt-settings-icon' }, dshIcon(row, 16, false)), page: 'dsh', id: row.id })) } : null,
+    engineItems.length > 0 ? { key: 'engine', items: engineItems } : null,
     { key: 'last', items: lastGroups.map(group => ({ key: group.id, label: t(group.label), iconKey: group.icon, page: group.pages[0][0] })) },
   ].filter(Boolean)
 
@@ -1326,7 +1338,7 @@ export function SettingsDialog({ page, id, roster, actions, useUpdate, leaving =
         atHome ? h(OverviewPage, {
           roster, actions, run, icons: PAGE_ICONS, hasProviders, needsModel, homeGroups,
           homeStatus: key => groupStatus(key),
-          onHomeOpen: item => (item.page === 'dsh' ? goUser('dsh', item.id) : goUser(item.page)),
+          onHomeOpen: openItem,
           onNavigate: goUser,
           onSearch: openPalette,
           narrow: narrowNav,
@@ -1372,11 +1384,11 @@ export function SettingsDialog({ page, id, roster, actions, useUpdate, leaving =
           topGroups.map(groupButton),
           h('span', { className: 'bt-settings-gap', 'aria-hidden': true }),
           mainGroups.map(groupButton),
-          extra.length > 0 ? h('span', { className: 'bt-settings-heading' }, t('Engine')) : null,
-          extra.map(row => h('button', {
-            key: `dsh:${row.id}`, type: 'button', className: 'bt-settings-item', 'aria-current': section?.id === row.id ? 'page' : undefined,
-            onClick: () => goUser('dsh', row.id),
-          }, h('span', { className: 'bt-settings-icon', 'aria-hidden': true }, dshIcon(row, 16, section?.id === row.id)), h('span', { className: 'bt-settings-label' }, row.label))),
+          engineItems.length > 0 ? h('span', { className: 'bt-settings-heading' }, t('Engine')) : null,
+          engineItems.map(item => h('button', {
+            key: item.key, type: 'button', className: 'bt-settings-item', 'aria-current': navKey === item.key ? 'page' : undefined,
+            onClick: () => openItem(item),
+          }, item.icon, h('span', { className: 'bt-settings-label' }, item.label))),
           h('span', { className: 'bt-settings-fill', 'aria-hidden': true }),
           lastGroups.map(groupButton))),
       h('div', { className: 'bt-settings-main' },
@@ -1386,7 +1398,7 @@ export function SettingsDialog({ page, id, roster, actions, useUpdate, leaving =
           h('div', { className: 'bt-settings-head-end' },
             showConnectionLinks && (atHome || !remoteConnection) ? h('button', {
               type: 'button', className: 'bt-soft bt-soft-sm bt-with-icon',
-              onClick: () => pickHit({ page: 'phone', settingId: 'phone-pair' }),
+              onClick: openPhonePair,
             }, h(PhoneIcon), t('Pair a phone')) : null,
             showConnectionLinks && !narrowNav && remoteConnection ? h('button', {
               type: 'button', className: 'bt-soft bt-soft-sm bt-with-icon',

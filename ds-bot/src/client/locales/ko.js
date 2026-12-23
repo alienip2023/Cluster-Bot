@@ -408,6 +408,7 @@ export const KO = {
   "Pair a phone": "휴대폰 페어링",
   "Paired on {date}": "{date}에 페어링됨",
   "Phone": "휴대폰",
+  "Remote connection": "원격 연결",
   "Phone access": "휴대폰 접근",
   "MCP access": "MCP 접근",
   "Off. Other agents cannot reach Cluster-Bot.": "꺼짐. 다른 에이전트는 Cluster-Bot에 접근할 수 없습니다.",

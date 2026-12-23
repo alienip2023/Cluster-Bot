@@ -703,6 +703,25 @@ test('a DSH page opens in the dialog and draws that section', () => {
   assert.equal(textOf(walk(page.tree, node => node.type === 'h2')[0]), 'Agent presets')
 })
 
+test('Engine links to phone pairing only when DSH has no remote login section', () => {
+  const actions = { phonePair: () => assert.fail('navigation must not start pairing') }
+  const desktop = dialog({ actions })
+  const nav = walk(desktop.tree, node => node.type === 'nav')[0]
+  const rows = walk(nav, node => node.type === 'button' || node.props?.className === 'bt-settings-heading')
+  const engine = rows.findIndex(row => textOf(row) === 'Engine')
+  assert.ok(engine >= 0)
+  assert.equal(textOf(rows[engine + 1]), 'Remote connection')
+  rows[engine + 1].props.onClick()
+  assert.deepEqual(desktop.calls, [['phone']])
+  const opened = dialog({ page: 'phone', actions })
+  const current = walk(opened.tree, node => node.props?.['aria-current'] === 'page' && node.props?.className === 'bt-settings-item')
+  assert.deepEqual(current.map(textOf), ['Remote connection'])
+  const web = dialog({ actions, sections: [{ id: 'remote-connection', label: 'Remote connection' }] })
+  assert.equal(navLabels(web.tree).filter(label => label === 'Remote connection').length, 1)
+  walk(web.tree, node => node.props?.className === 'bt-settings-item' && textOf(node) === 'Remote connection')[0].props.onClick()
+  assert.deepEqual(web.calls, [['dsh', 'remote-connection']])
+})
+
 test('Overview and Connect expose the registered DSH remote connection page above the fold', () => {
   const remote = { id: 'remote-connection', label: '远程连接' }
   const shortcut = tree => walk(tree, node => node.props?.className === 'bt-settings-head-end')
