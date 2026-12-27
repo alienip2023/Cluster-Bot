@@ -5,6 +5,7 @@ Modified for Cluster-Bot distribution, branding and project links.
 The plugin archive includes the Koffi loader from https://www.npmjs.com/package/koffi
 (MIT, copyright 2026 Niels Martignène). Its license is appended during packaging.
 
+Desktop sidebar badge fallback adapted from Fei-Craft/DS-Bot (PR #4543, #4537), Apache-2.0.
 DSH 0.4 service injection, request completion and regression tests adapted from Fei-Craft/DS-Bot (3eaf780e2, #4590), Apache-2.0.
 Dialog accessibility and hover guards adapted from Fei-Craft/DS-Bot (880718b0e), Apache-2.0.
 Shared DSH bundle ownership, bounded verification retry and enforcement tests adapted from Fei-Craft/DS-Bot (2a58a1963, #4131), Apache-2.0.

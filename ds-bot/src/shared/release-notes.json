@@ -7,6 +7,7 @@
         "intro": "Cluster-Bot ds-v4.14.12",
         "items": [
           "修复升级到 DSH 0.4.0-rc.1 后插件同步失败的问题。",
+          "避免桌面版侧栏更新徽标冲突导致插件无法启用。",
           "支持多目录工作区，修复上下文压缩后长回复丢失的问题。"
         ]
       },
@@ -14,6 +15,7 @@
         "intro": "Cluster-Bot ds-v4.14.12",
         "items": [
           "Fix plugin activation after upgrading to DSH 0.4.0-rc.1.",
+          "Prevent a sidebar update badge conflict from blocking activation on Desktop.",
           "Support multi-directory workspaces and keep long replies after context compaction."
         ]
       }

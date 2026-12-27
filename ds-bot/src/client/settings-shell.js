@@ -574,6 +574,11 @@ export function seatHold(held) {
 // returned `openOnboarding` reaches a registered onboarding step by id.
 export function installSettingsShell(ctx, { face, actions, ui, held }) {
   const slots = ctx.slots
+  // A re-enabled native shell owns the shortcut, release overlay and settings
+  // actions too. Leave them intact; Cluster-Bot can still show its own pages.
+  if (slots.entries('sidebar.settings').some(entry => entry.options?.children?.['settings.trigger'])) {
+    return { openOnboarding() {}, dispose() {} }
+  }
   const locale = () => ctx.get('locale')
   const request = snapshotStore(undefined)
   const openOnboarding = (id) => { actions.closeSettings(); request.set(id) }
@@ -655,9 +660,24 @@ export function installSettingsShell(ctx, { face, actions, ui, held }) {
     }),
   ]
   if (carrier?.protocolVersion === 1) {
-    disposers.push(slots.inject('sidebar.toggle.badge', () => slots.register({
-      name: 'sidebar.toggle.badge', inject: () => ({ hooks: { desktopUpdate: update.store, connectionState } }),
-    }, DesktopUpdateBadge)))
+    const name = 'sidebar.toggle.badge'
+    disposers.push(slots.inject(name, () => {
+      // Lowest wins. Reserve priority 0 for Desktop even if it mounts later.
+      let priority = 100
+      for (const entry of slots.entries(name)) {
+        const rank = entry.options?.priority
+        if (Number.isFinite(rank) && rank >= priority) priority = rank + 1
+      }
+      try {
+        return slots.register({
+          name, priority, inject: () => ({ hooks: { desktopUpdate: update.store, connectionState } }),
+        }, DesktopUpdateBadge)
+      } catch (error) {
+        // A collision on this optional indicator must not roll back the plugin.
+        if (!String(error?.message).includes('single slot "sidebar.toggle.badge" already has a registration')) throw error
+        return () => {}
+      }
+    }))
   }
   const fibers = [
     ctx.inject(['shortcuts'], (scope) => {

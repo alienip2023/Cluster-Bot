@@ -20,9 +20,10 @@ const react = {
   useState: initial => [typeof initial === 'function' ? initial() : initial, () => {}],
   createContext: value => ({ Provider: 'Provider', value }), useContext: context => context.value,
 }
-const load = (text) => {
+const load = (text, globals = {}) => {
   const module = { exports: {} }
   runInNewContext(text, {
+    ...globals,
     module, exports: module.exports,
     window: { innerWidth: 1280, matchMedia: () => ({ matches: false }) },
     requestAnimationFrame: () => 0, cancelAnimationFrame() {}, setTimeout, clearTimeout, Promise,
@@ -158,7 +159,7 @@ test('the bundle patch turns off the DSH settings shell row that dsh-web-app mou
 
 // The public slot contract: child declarations have one owner, duplicate entry
 // ids fail, and an injected iterable rolls back and disposes in reverse order.
-function settingsInstall({ dsh = false, ready = true } = {}) {
+function settingsInstall({ dsh = false, ready = true, client = shell } = {}) {
   const declared = new Map(ready ? [['sidebar.settings', {}]] : [])
   const entries = new Map()
   const rows = new Map()
@@ -192,7 +193,7 @@ function settingsInstall({ dsh = false, ready = true } = {}) {
     register(options, component) {
       const { name, children = {} } = options
       if (!declared.has(name)) throw new Error(`undeclared slot: ${name}`)
-      const id = `${name}:${options.id ?? ''}`
+      const id = `${name}:${name === 'sidebar.toggle.badge' ? (options.priority ?? 0) : (options.id ?? '')}`
       if (entries.has(id)) throw new Error(`duplicate entry: ${id}`)
       for (const child of Object.keys(children)) {
         if (declared.has(child)) throw new Error(`duplicate declaration: ${child}`)
@@ -246,7 +247,7 @@ function settingsInstall({ dsh = false, ready = true } = {}) {
       ui.set(state => (state.settings ? { ...state, settings: null } : state))
     },
   }
-  const install = () => shell.installSettingsShell(ctx, {
+  const install = () => client.installSettingsShell(ctx, {
     face: () => ({}), actions, ui, held: { set: value => held.push(value) },
   })
   return { entries, slots, ui, actions, calls, declared, held, dshTrigger, dshSeat, install, declare }
@@ -262,6 +263,45 @@ test('an enabled DSH settings shell keeps its trigger and DS Bot installs withou
   assert.equal(rig.entries.get('sidebar.settings:'), rig.dshSeat)
   assert.equal(rig.entries.get('settings.trigger:'), rig.dshTrigger)
   for (const name of Object.keys(shell.SETTINGS_CHILDREN)) assert.ok(rig.declared.has(name))
+})
+
+test('Desktop keeps its own sidebar badge in either activation order and after Cluster-Bot reload (#4537)', async () => {
+  const client = load(await bundle("export * from './src/client/settings-shell.js'"), { dshDesktop: { protocolVersion: 1 } })
+  const name = 'sidebar.toggle.badge'
+  for (const nativeFirst of [true, false]) {
+    const rig = settingsInstall({ client })
+    rig.declare(name, { kind: 'single' })
+    const native = () => null
+    const mountNative = () => rig.slots.register({ name }, native)
+    if (nativeFirst) mountNative()
+    rig.slots.register({ name, priority: 100 }, () => null)
+    for (let i = 0; i < 2; i++) {
+      const installed = rig.install()
+      if (!nativeFirst && i === 0) mountNative()
+      const badges = rig.slots.entries(name)
+      assert.equal(badges.length, 3)
+      assert.ok(badges.some(entry => entry.options.priority > 100))
+      assert.equal(rig.entries.get(name + ':0'), native)
+      installed.dispose()
+      assert.equal(rig.slots.entries(name).length, 2)
+      assert.equal(rig.entries.get(name + ':0'), native)
+    }
+  }
+})
+
+test('a late Desktop badge collision does not roll back settings activation (#4537)', async () => {
+  const client = load(await bundle("export * from './src/client/settings-shell.js'"), { dshDesktop: { protocolVersion: 1 } })
+  const rig = settingsInstall({ client })
+  const register = rig.slots.register
+  rig.slots.register = (options, component) => {
+    if (options.name === 'sidebar.toggle.badge') throw new Error('single slot "sidebar.toggle.badge" already has a registration at priority 0')
+    return register(options, component)
+  }
+  const installed = rig.install()
+  rig.declare('sidebar.toggle.badge', { kind: 'single' })
+  assert.ok(rig.entries.has('settings.trigger:'))
+  installed.dispose()
+  assert.equal(rig.entries.size, 0)
 })
 
 test('DS Bot owns its default settings trigger only for its settings seat lifetime', () => {
