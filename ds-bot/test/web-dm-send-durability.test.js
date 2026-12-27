@@ -2760,13 +2760,17 @@ test('Issue #3442 / PR #3554 P1: aborting a send, disposing the host, or sharing
       }
       return origFlush(session)
     }
-    const budgetMs = 800
+    // Windows CI can spend more than 350 ms persisting the claim. Scale the
+    // hold and deadline together so a second full flush budget still fails.
+    const scale = process.platform === 'win32' ? 4 : 1
+    const budgetMs = 800 * scale
+    const holdMs = 450 * scale
     host.rt.sendConfirmWaitMs = budgetMs
     try {
       const started = Date.now()
       const pendingSend = host.postBot('send', { sessionId: chief.id, requestId: sharedRid, text: sharedBody })
       await hold.entered
-      await delay(450)
+      await delay(holdMs)
       hold.release()
       const sharedRes = await pendingSend
       const elapsed = Date.now() - started
@@ -2774,7 +2778,7 @@ test('Issue #3442 / PR #3554 P1: aborting a send, disposing the host, or sharing
       assert.equal(sharedRes.body.error.code, 'bot/unavailable')
       assert.equal(sharedRes.body.error.details.requestId, sharedRid)
       assert.equal(trappedShared, true, 'must reach flush after claim finishes')
-      assert.ok(elapsed < budgetMs + 450, `claim + flush must share one ${budgetMs}ms budget, took ${elapsed}ms`)
+      assert.ok(elapsed < budgetMs + holdMs, `claim + flush must share one ${budgetMs}ms budget, took ${elapsed}ms`)
       const sharedEntry = (await sendUnconfirmedEntries(host)).at(-1)
       assert.match(sharedEntry.text, /reason=flush-timeout/)
       assert.match(sharedEntry.text, new RegExp(`limit=${budgetMs}ms`))

@@ -15,7 +15,6 @@ import { contentDispositionAttachment, createApiRoutes, httpError, sendError } f
 
 function apiHarness(t, { downloads, descriptors, mobileEndpointImpl } = {}) {
   const home = mkdtempSync(join(tmpdir(), 'dsb-api-files-'))
-  t.after(() => rmSync(home, { recursive: true, force: true }))
   const bots = { b1: { id: 'b1', name: 'Chief', private: false } }
   const rooms = { r1: { id: 'r1', name: 'Core', members: ['b1'], mode: 'everyone' } }
   const rt = {
@@ -65,6 +64,8 @@ function apiHarness(t, { downloads, descriptors, mobileEndpointImpl } = {}) {
       server.closeAllConnections?.()
       server.close(() => resolve())
     })
+    // The auth audit and usage queues may still write until dispose resolves.
+    rmSync(home, { recursive: true, force: true })
   })
 
   return {
