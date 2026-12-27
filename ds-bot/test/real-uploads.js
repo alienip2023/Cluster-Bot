@@ -3,6 +3,7 @@
 // FileUploads service (dsh-client-file-upload) and the core's own prompt admission (dsh-api-session-controller's
 // SessionCommandController.prompt, loaded from the installed package with one `export` appended so the class can be
 // built without the rest of the controller). Only `commands` / `connection` (which FileUploads registers with) are stubs.
+import { createTestAgent } from './session-test-plugins.js'
 import { deflateSync } from 'node:zlib'
 import { mkdtempSync } from 'node:fs'
 import { registerHooks } from 'node:module'
@@ -80,7 +81,7 @@ export async function realUploadWorld() {
     ctx, commands,
     get uploads() { return ctx.fileUploads },
     get store() { return ctx.attachments },
-    agent: async sessionId => ctx.agents.get(sessionId) ?? await ctx.agentLoop.create(SessionId(sessionId), {}),
+    agent: async sessionId => ctx.agents.get(sessionId) ?? await createTestAgent(ctx, SessionId(sessionId), {}),
     prompt: request => commands.prompt(request, { kind: 'user', rpcId: request.requestId }),
     dispose: () => ctx.fiber.dispose(),
   }

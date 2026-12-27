@@ -1,3 +1,4 @@
+import { onAgentRequestFailure } from '../src/host/services.js'
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { Context } from '@deepseek-ai/cordis'
@@ -97,7 +98,7 @@ async function runGroupTurn(t, {
     return originalSnapshotEvents()
   }
   if (stopAtAttempt !== undefined) {
-    ctx.on('agent/request-error', (_, next) => {
+    onAgentRequestFailure(ctx, (_, next) => {
       if (attempts === stopAtAttempt) setImmediate(() => agent.cancel({ kind: 'user' }))
       return next()
     }, { prepend: true })

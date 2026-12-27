@@ -1,3 +1,4 @@
+import { createTestAgent } from './session-test-plugins.js'
 import assert from 'node:assert/strict'
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
@@ -232,7 +233,7 @@ async function createRealAgentRig(t, { streamHandler, team = makeTeam(), hasDshC
   const agents = new Map()
   let nextCreated = 0
   const registerSession = async (sid) => {
-    const agent = await root.agentLoop.create(SessionId(sid), {
+    const agent = await createTestAgent(root, SessionId(sid), {
       provider: 'test',
       model: 'mock',
       cwd: workDir,

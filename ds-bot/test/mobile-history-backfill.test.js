@@ -1,3 +1,4 @@
+import { readSessionEvents } from '../src/host/services.js'
 import assert from 'node:assert/strict'
 import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -180,7 +181,7 @@ async function startRealDsh(t) {
 
   unit = startUnit()
   const origResolveAgent = unit.ctx.sessionController.resolveAgent
-  unit.ctx.sessionController.page = (req, signal) => root.sessionController.page(req, signal)
+  unit.ctx.sessionController.page = (req, signal) => readSessionEvents(root.sessionController, req, signal)
   unit.ctx.sessionController.resolveAgent = async (sessionId) => {
     if (String(sessionId).startsWith('s-real-')) {
       throw new RemoteError('session/not-found', 'cold archived part', { sessionId })

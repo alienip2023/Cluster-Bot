@@ -1,7 +1,7 @@
 {
   "name": "ds-bot",
-  "version": "4.14.11",
-  "clusterBotRelease": "ds-v4.14.11",
+  "version": "4.14.12",
+  "clusterBotRelease": "ds-v4.14.12",
   "description": "Cluster-Bot for DeepSeek Harness: persistent Bot teams, group chats, task delegation and node-local tools with DSH AI Cluster",
   "keywords": [
     "dsh-plugin",
@@ -80,15 +80,15 @@
   "peerDependencies": {
     "@deepseek-ai/cordis": "*",
     "@deepseek-ai/dsh-fs-patch": "*",
-    "@deepseek-ai/dsh-llm": ">=0.2.2-rc.5 || >=0.3.0-rc.1",
+    "@deepseek-ai/dsh-llm": ">=0.2.2-rc.5 || >=0.3.0-rc.1 || >=0.4.0-rc.1",
     "@deepseek-ai/dsh-ptc-runtime": "*",
     "@deepseek-ai/dsh-sandbox": "*",
     "@deepseek-ai/dsh-sandbox-policy": "*",
     "@deepseek-ai/dsh-scope": "*",
     "@deepseek-ai/dsh-tool-executor-native": "*",
     "@deepseek-ai/dsh-tool-executor-ptc": "*",
-    "@deepseek-ai/dsh-tools": ">=0.2.2-rc.5 || >=0.3.0-rc.1",
-    "@deepseek-ai/dsh-typert-protocol": ">=0.2.2-rc.5 || >=0.3.0-rc.1",
+    "@deepseek-ai/dsh-tools": ">=0.2.2-rc.5 || >=0.3.0-rc.1 || >=0.4.0-rc.1",
+    "@deepseek-ai/dsh-typert-protocol": ">=0.2.2-rc.5 || >=0.3.0-rc.1 || >=0.4.0-rc.1",
     "@deepseek-ai/dsh-web": "*",
     "@deepseek-ai/schemastery": "*"
   },

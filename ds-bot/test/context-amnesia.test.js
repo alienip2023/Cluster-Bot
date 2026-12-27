@@ -709,7 +709,7 @@ async function bootRealDshBot(t, { contextWindow = 100_000, defaultMaxTokens = 4
 
   class RealContractAdapter extends LlmAdapter {
     providerInfo() { return { id: 'mock', name: 'mock' } }
-    async listModels() { return [{ id: 'm', name: 'm', inputModalities: ['text'] }] }
+    async listModels(provider) { return [{ provider, id: 'm', name: 'm', inputModalities: ['text'] }] }
     async resolveModel(provider, id) {
       return {
         provider,
@@ -876,7 +876,10 @@ test('real DSH BasicCompactionEngine: idle compactNow commits checkpoint carryin
   assert.match(ckptText, /TURN1_PLAN: Option A uses cache, Option B uses refresh\./, 'idle checkpoint must keep prior Bot reply verbatim')
   assert.match(ckptText, /## Recent tool activity \(oldest first\)/)
   assert.match(ckptText, /inspect_file\(src\/auth\.js\) -> ok/, 'idle checkpoint must record real tool call and result')
-  assert.doesNotMatch(ckptText, /You: TURN2_FINAL: src\/auth\.js verified\./, 'idle checkpoint must not duplicate the tail message already kept on surface')
+  // Some hosts keep the last answer outside the checkpoint; 0.4 can
+  // include it in the compacted span. Either way it must survive exactly once.
+  const surface = derived.flatMap(m => m.content ?? []).map(b => b.text ?? '').join('\n')
+  assert.equal(surface.match(/TURN2_FINAL: src\/auth\.js verified\./g)?.length, 1)
 })
 
 test('real DSH BasicCompactionEngine: mid-turn compactRegion keeps recent verbatim tool-call/result tail intact on surface', async (t) => {

@@ -5,7 +5,7 @@ import { BlockAssembler, resolveRetryPolicy } from '@deepseek-ai/dsh-llm'
 import { threadsOfBot } from './bot-store.js'
 import { ALWAYS_AUX_RETRY_MAX, ALWAYS_RETRY_MAX } from './constants.js'
 import { normalize, splitRef } from './text.js'
-import { serviceOf } from './services.js'
+import { onAgentRequestFailure, serviceOf } from './services.js'
 import { isPrefixReusableCompaction, markPrefixReusableCompaction } from './cache-prefix.js'
 import { isMissingSessionError, ownChatSessions, taskOfSession } from './threads.js'
 import { isOverloadFailure } from './turns.js'
@@ -490,7 +490,7 @@ export function install(rt) {
       singleToolRetries.set(signal, agent.id)
     }
   }
-  ctx.on?.('agent/request-error', async (payload, next) => {
+  onAgentRequestFailure(ctx, async (payload, next) => {
     const { agent, turn, step, signal, failure } = payload
     const code = failureCode(failure)
     // LOCAL_AGENT_QUOTA only surfaces after LocalAgentAdapter has exhausted every

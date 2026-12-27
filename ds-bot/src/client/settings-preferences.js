@@ -1,3 +1,4 @@
+import { readServiceMember } from './host-service.js'
 import { LAYER } from './ui/layers.js'
 // #1815: replace DSH's misplaced Firefox Menu until its positioning is fixed.
 import { createElement as h, Fragment, useEffect, useMemo, useState, useSyncExternalStore } from 'react'
@@ -221,7 +222,7 @@ export function settingsPreferences(ctx) {
       getSnapshot: () => ctx.get('sidebarRightTabs')?.get('browser') !== undefined,
       subscribe: listener => ctx.get('sidebarRightTabs')?.subscribe(listener) ?? (() => {}),
     },
-    permissionCatalog: () => Promise.resolve().then(() => ctx.get('remote.permissionPresets')?.catalog() ?? { ok: false }),
+    permissionCatalog: () => Promise.resolve().then(() => readServiceMember(ctx, 'remote', 'permissionPresets')?.catalog() ?? { ok: false }),
     subscribePermission: (listener) => {
       const stop = ctx.get('remote')?.$on?.('permission-presets/catalog-changed', listener)
       const reset = ctx.on?.('connection/reset', listener)

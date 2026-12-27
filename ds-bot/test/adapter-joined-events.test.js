@@ -4,6 +4,7 @@
 // rt.settleJoinedTurn -> the receiver's result.
 // STAND-IN: `rt.sendUser` and the turn-end settle caller below replace the production
 // createRuntime / turns.js chain, which stays uncovered by this file.
+import { createTestAgent } from './session-test-plugins.js'
 import assert from 'node:assert/strict'
 import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -51,7 +52,7 @@ async function boot({ script } = {}) {
   adapter.screenEvent = (live, event) => { seen.push(event); return original(live, event) }
   ctx.llm.registerAdapter(['local-acp-fake'], adapter)
   await mountAgentLoopTestHarness(ctx)
-  const agent = await ctx.agentLoop.create(SessionId('s1'), { provider: 'local-acp-fake', model: 'default' })
+  const agent = await createTestAgent(ctx, SessionId('s1'), { provider: 'local-acp-fake', model: 'default' })
   const textOf = () => agent.session.snapshotEvents().filter(event => event.type === 'assistant/message')
     .map(event => (event.data.message.content ?? []).map(block => block.text ?? '').join('')).join('')
   const finishOf = () => agent.session.snapshotEvents().findLast(event => event.type === 'turn/end')?.data.reason

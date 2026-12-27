@@ -108,6 +108,16 @@ test('a Bot message hands work on with 转告 and takes its time with 慢慢做'
   assert.deepEqual([back.text, back.tools], ['Coder 交回了，我把结果交给 Chief。', []])
 })
 
+test('a DSH 0.4 checkpoint preceding a search or a work result is history, not a new order', async (t) => {
+  const url = await startMock(t)
+  const checkpoint = 'This is an automatically generated checkpoint\n<compacted-summary>\n派单 Coder: old\n</compacted-summary>'
+  const search = await call(url, [{ role: 'user', content: checkpoint + '\n查记录 阶段未完 第1节' }], ['read_own_chat'])
+  assert.deepEqual(search.tools.map(tool => tool.name), ['read_own_chat'])
+  const result = '[Work #W3 completed by Coder · for the work Chief asked you for]\n做完了'
+  const back = await call(url, [{ role: 'user', content: [checkpoint, '<recent-messages>\n派单 Coder: old\n</recent-messages>', result].map(text => ({ type: 'text', text })) }])
+  assert.deepEqual(back, { text: 'Coder 交回了，我把结果交给 Chief。', tools: [] })
+})
+
 test('a nested work result still reaches the mock when memory precedes it in a text block', async (t) => {
   const url = await startMock(t)
   const result = '[Work #W3 completed by Coder · closed · for the work Chief asked you for; your answer goes to Chief once everything you handed on is back]\n做完了'

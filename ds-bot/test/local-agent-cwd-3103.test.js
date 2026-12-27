@@ -1,6 +1,7 @@
 // #3103 review: a Session that ran once keeps the folder an earlier run saved
 // (`state.localAgents.sessions[id].cwd`), and the adapter used to trust it over DS Bot's own
 // answer — so a Bot that now resolves to its own folder kept starting in the team folder.
+import { createTestAgent } from './session-test-plugins.js'
 import assert from 'node:assert/strict'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -44,7 +45,7 @@ async function boot(t, { records, cwdFor }) {
   ctx.llm.registerAdapter(['local-acp-fake'], adapter)
   await mountAgentLoopTestHarness(ctx)
   t.after(() => ctx.fiber.dispose())
-  const agent = await ctx.agentLoop.create(SessionId('s1'), { provider: 'local-acp-fake', model: 'default' })
+  const agent = await createTestAgent(ctx, SessionId('s1'), { provider: 'local-acp-fake', model: 'default' })
   return { ctx, agent, adapter, opened }
 }
 

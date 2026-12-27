@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict'
-import { execFileSync } from 'node:child_process'
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
-import { createRequire } from 'node:module'
+import * as acorn from 'acorn'
+import { visitNodes } from '../scripts/rt-contract.mjs'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { dirname, join, resolve } from 'node:path'
+import { join, resolve } from 'node:path'
 import { test } from 'node:test'
 import { apply } from '../index.js'
 import { INLINE_CHANNEL_ROUTES, PREFIX_CHANNEL_ROUTES } from '../src/host/channel.js'
@@ -27,24 +27,6 @@ const TEAM = {
   questions: {},
 }
 
-function loadParsers() {
-  const candidates = [
-    process.env.DSH_HARNESS,
-    join(PLUGIN_ROOT, 'dev', 'harness'),
-    join(PLUGIN_ROOT, '..', 'deepseek-harness'),
-  ]
-  try {
-    const common = execFileSync('git', ['-C', PLUGIN_ROOT, 'rev-parse', '--path-format=absolute', '--git-common-dir'], { encoding: 'utf8' }).trim()
-    candidates.push(join(dirname(common), 'deepseek-harness'))
-  } catch {}
-  const harness = candidates.find(dir => dir && existsSync(join(dir, 'node_modules', 'acorn', 'package.json')))
-  if (!harness) throw new Error('Could not locate acorn in DSH_HARNESS or dev/harness; run `npm run harness` first')
-  const req = createRequire(join(harness, 'package.json'))
-  return { acorn: req('acorn'), walk: req('acorn-walk') }
-}
-
-const { acorn, walk } = loadParsers()
-
 function parseFile(relPath) {
   const source = readFileSync(join(PLUGIN_ROOT, relPath), 'utf8')
   return acorn.parse(source, { ecmaVersion: 'latest', sourceType: 'module' })
@@ -52,7 +34,7 @@ function parseFile(relPath) {
 
 function findFunctionBody(ast, name) {
   let found = null
-  walk.simple(ast, {
+  visitNodes(ast, {
     FunctionDeclaration(node) {
       if (node.id?.name === name) found = node.body
     },
@@ -76,7 +58,7 @@ function findFunctionBody(ast, name) {
 
 function switchStringCases(node, discriminantName, context = discriminantName) {
   const out = []
-  walk.simple(node, {
+  visitNodes(node, {
     SwitchStatement(sw) {
       if (sw.discriminant?.type === 'Identifier' && sw.discriminant.name === discriminantName) {
         for (const branch of sw.cases) {
@@ -97,7 +79,7 @@ function switchStringCases(node, discriminantName, context = discriminantName) {
 
 function extractOrderedStartsWithPrefixes(node, identName) {
   const prefixes = []
-  walk.simple(node, {
+  visitNodes(node, {
     CallExpression(call) {
       if (call.callee?.type === 'MemberExpression' && !call.callee.computed
         && call.callee.object?.type === 'Identifier' && call.callee.object.name === identName
@@ -118,7 +100,7 @@ function extractOrderedStartsWithPrefixes(node, identName) {
 
 function comparedStringNames(node, identName, operators = ['===']) {
   const out = new Set()
-  walk.simple(node, {
+  visitNodes(node, {
     BinaryExpression(expr) {
       if (!operators.includes(expr.operator)) return
       if (expr.left?.type === 'Identifier' && expr.left.name === identName && expr.right?.type === 'Literal' && typeof expr.right.value === 'string') {
@@ -133,7 +115,7 @@ function comparedStringNames(node, identName, operators = ['===']) {
 
 function connectorObjectEndpoints(ast) {
   const out = []
-  walk.simple(ast, {
+  visitNodes(ast, {
     VariableDeclarator(node) {
       if (node.id?.type !== 'Identifier' || node.id.name !== 'endpoints' || node.init?.type !== 'ObjectExpression') return
       for (const prop of node.init.properties) {

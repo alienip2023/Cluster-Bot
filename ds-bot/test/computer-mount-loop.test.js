@@ -1,4 +1,5 @@
 // Real DSH loop + tool/prompt contract tests for Computer Use mount/save timing (#1412).
+import { createTestAgent } from './session-test-plugins.js'
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { Context } from '@deepseek-ai/cordis'
@@ -185,7 +186,7 @@ test('DSH 0.2 macOS package fallback mounts the experimental provider after the 
     '@deepseek-ai/dsh-experimental-cua-macos',
   ])
   assert.equal(rt.computerStatus().state, 'ready')
-  const agent = await root.agentLoop.create(SessionId('legacy-mac-bot'), { provider: 'mock', model: 'm' })
+  const agent = await createTestAgent(root, SessionId('legacy-mac-bot'), { provider: 'mock', model: 'm' })
   state.bots['legacy-mac-bot'] = { id: 'legacy-mac-bot', name: 'LegacyMacBot' }
   await rt.save()
   const turn = await runTurn(agent)
@@ -200,14 +201,14 @@ test('bot created while provider mounts receives cua tools once ready, even if s
   assert.equal(rt.computerStatus().state, 'loading')
 
   // Bot A completes save before mount finishes and runs Turn 1 while still loading.
-  const agentA = await root.agentLoop.create(SessionId('bot-a'), { provider: 'mock', model: 'm' })
+  const agentA = await createTestAgent(root, SessionId('bot-a'), { provider: 'mock', model: 'm' })
   state.bots['bot-a'] = { id: 'bot-a', name: 'BotA' }
   await rt.save()
   const turnA1 = await runTurn(agentA, 'before ready')
   assert.deepEqual(turnA1.tools, [])
 
   // Bot B starts createSession during mount, then mount finishes BEFORE state.bots['bot-b'] is saved.
-  const agentB = await root.agentLoop.create(SessionId('bot-b'), { provider: 'mock', model: 'm' })
+  const agentB = await createTestAgent(root, SessionId('bot-b'), { provider: 'mock', model: 'm' })
   await tick(15)
   mountGate.resolve()
   await tick(30)
@@ -236,7 +237,7 @@ test('bot created after provider is ready lifts initial deny when buildBot saves
   assert.equal(rt.computerStatus().state, 'ready')
 
   // Mimic roster.buildBot: createSession emits agent/created + resolves before state.bots[id] + rt.save().
-  const agent = await root.agentLoop.create(SessionId('bot-late'), { provider: 'mock', model: 'm' })
+  const agent = await createTestAgent(root, SessionId('bot-late'), { provider: 'mock', model: 'm' })
   await tick(15)
   state.bots['bot-late'] = { id: 'bot-late', name: 'BotLate' }
   await rt.save()
@@ -258,8 +259,8 @@ test('off bots and plain sessions on our provider stay masked when computer tool
   // Both agents enter 'deny' mode before `cua` finishes registering.
   state.bots['bot-off'] = { id: 'bot-off', name: 'BotOff', computer: { level: 'off' } }
   await rt.save()
-  const offAgent = await root.agentLoop.create(SessionId('bot-off'), { provider: 'mock', model: 'm' })
-  const plainAgent = await root.agentLoop.create(SessionId('plain-1'), { provider: 'mock', model: 'm' })
+  const offAgent = await createTestAgent(root, SessionId('bot-off'), { provider: 'mock', model: 'm' })
+  const plainAgent = await createTestAgent(root, SessionId('plain-1'), { provider: 'mock', model: 'm' })
   await tick(15)
 
   // Now `cua` registers asynchronously and emits tools/change.
@@ -287,7 +288,7 @@ test('disposing a superseded agent does not strip computer tools from its replac
   await rt.save()
 
   const oldAgent = { session: { id: 'bot-swap' }, id: 'bot-swap', ctx: root.extend() }
-  const newAgent = await root.agentLoop.create(SessionId('bot-swap'), { provider: 'mock', model: 'm' })
+  const newAgent = await createTestAgent(root, SessionId('bot-swap'), { provider: 'mock', model: 'm' })
   await tick(15)
 
   // Old agent disposes after newAgent already took over the session id in `applied`.
@@ -312,7 +313,7 @@ test('refreshComputer prefers live registry agent when an undisposed old agent s
   root.emit('agent/created', { agent: oldAgent })
   await tick(15)
 
-  const newAgent = await root.agentLoop.create(SessionId('bot-replace-off'), { provider: 'mock', model: 'm' })
+  const newAgent = await createTestAgent(root, SessionId('bot-replace-off'), { provider: 'mock', model: 'm' })
   // Refresh synchronously before `newAgent`'s async `agent/created` overwrites `applied`,
   // while `oldAgent` is still undisposed in `applied` and `agents.list()` holds `newAgent`.
   await rt.save()
@@ -332,7 +333,7 @@ test('DSH 0.3 dsh-cua provider serves enabled Bots without taking a second provi
   assert.equal(rt.computerStatus().state, 'ready')
   assert.equal(root.get('computerUse').providerName, 'dsh-cua')
 
-  const agent = await root.agentLoop.create(SessionId('bot-dsh-cua'), { provider: 'mock', model: 'm' })
+  const agent = await createTestAgent(root, SessionId('bot-dsh-cua'), { provider: 'mock', model: 'm' })
   state.bots['bot-dsh-cua'] = { id: 'bot-dsh-cua', name: 'DshCuaBot' }
   await rt.save()
   const allowed = await runTurn(agent, 'use official provider')
@@ -351,7 +352,7 @@ test('plain DSH session keeps external computer provider tools when DS Bot switc
 
   await tick(20)
   assert.equal(rt.computerStatus().state, 'off')
-  const plainAgent = await root.agentLoop.create(SessionId('plain-ext'), { provider: 'mock', model: 'm' })
+  const plainAgent = await createTestAgent(root, SessionId('plain-ext'), { provider: 'mock', model: 'm' })
   await tick(15)
 
   const turn = await runTurn(plainAgent, 'external check')

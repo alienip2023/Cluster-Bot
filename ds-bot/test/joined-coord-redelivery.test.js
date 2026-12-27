@@ -1,3 +1,4 @@
+import { createTestAgent } from './session-test-plugins.js'
 import assert from 'node:assert/strict'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -193,7 +194,7 @@ async function createRealAgentRig(t, { streamHandler, extraTool } = {}) {
 
   const agents = new Map()
   for (const bot of Object.values(team.bots)) {
-    const agent = await root.agentLoop.create(SessionId(bot.sessionId), {
+    const agent = await createTestAgent(root, SessionId(bot.sessionId), {
       provider: 'test',
       model: 'mock',
       cwd: workDir,

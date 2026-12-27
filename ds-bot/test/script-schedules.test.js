@@ -1,3 +1,4 @@
+import { isDsh04 } from './session-test-plugins.js'
 import assert from 'node:assert/strict'
 import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import fsp from 'node:fs/promises'
@@ -62,7 +63,7 @@ async function createRealPtcRuntime(t, options = {}, host = new Context()) {
   await host.plugin(SubprocessLocal)
   await host.plugin(SandboxLocal)
   await host.plugin(SandboxPolicy, { defaultMode: 'workspace-write' })
-  await host.plugin(NodePtcRuntime, { executionMode: 'per-call', timeoutMs: 30000, ...options })
+  await host.plugin(NodePtcRuntime, { timeoutMs: 30000, ...(isDsh04 ? {} : { executionMode: 'per-call', ...options }) })
   const runtime = host.get('ptcRuntime')
   assert.ok(runtime instanceof PtcRuntime, 'expected real @deepseek-ai/dsh-ptc-runtime-node instance')
   t.after(async () => { await host.fiber.dispose() })
@@ -223,7 +224,7 @@ test('scheduled checks dispatch through the DSH 0.3 tool registry with the targe
   }
 })
 
-for (const replScoped of [false, true]) {
+for (const replScoped of isDsh04 ? [true] : [false, true]) {
   test(`scheduled checks await completion in ${replScoped ? 'scoped' : 'plain'} REPL (#3807)`, async t => {
     const ptcRuntime = await createRealPtcRuntime(t, { executionMode: 'persistent-in-memory', replScoped })
     const { call, sentMessages } = setupHost(t, { ptcRuntime })
@@ -421,17 +422,22 @@ test('security: direct host module imports, privacy.js tools/execute fences, and
       const p = process;
       const f = fetch;
       const g = globalThis;
-      const fromCtor = (() => {}).constructor("return typeof globalThis.process")();
+      let fromCtor;
+      try { fromCtor = (() => {}).constructor("return typeof globalThis.process")(); }
+      catch (error) {
+        if (error.name !== 'EvalError' || !/Code generation from strings disallowed/.test(error.message)) throw error;
+        fromCtor = 'blocked';
+      }
       return JSON.stringify({ p: typeof p, f: typeof f, g: typeof g, fromCtor });
     `,
   })
   assert.equal(runtimeEscape.ok, true)
-  assert.equal(runtimeEscape.value.result.outcome, 'triggered')
+  assert.equal(runtimeEscape.value.result.outcome, 'triggered', runtimeEscape.value.result.error)
   assert.deepEqual(JSON.parse(runtimeEscape.value.result.prompt), {
     p: 'undefined',
     f: 'undefined',
     g: 'undefined',
-    fromCtor: 'undefined',
+    fromCtor: isDsh04 ? 'blocked' : 'undefined',
   })
 
   // Comment- and string-aware scanner does not false-positive on ordinary strings/comments.

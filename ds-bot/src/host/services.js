@@ -27,7 +27,7 @@ export function canReadSessionEvents(controller) {
 export async function readSessionEvents(controller, request, signal) {
   const read = historyMethod(controller)
   if (typeof read !== 'function') throw Object.assign(new Error('Session history is unavailable'), { code: 'bot/unavailable' })
-  return read.call(controller, request, signal)
+  return read.call(controller, request, signal ?? new AbortController().signal)
 }
 
 const CORDIS_ROOT = Symbol.for('cordis.root')
@@ -183,4 +183,25 @@ export function mountCardRoutes(rt, local = rt) {
 
 export function extendCardRoute(dispatch, wrap) {
   cardRoutes.get(dispatch)?.(wrap)
+}
+
+// DSH 0.4 reports every attempt, including success, through request-finish.
+// Keep the host payload intact for the next listener, especially on retries.
+export function onAgentRequestFailure(ctx, handler, options) {
+  if (typeof ctx?.on !== 'function') return
+  ctx.on('agent/request-error', handler, options)
+  ctx.on('agent/request-finish', (payload, next) => {
+    const { reason, config } = payload
+    if (!reason?.failure || (reason.kind !== 'error' && reason.kind !== 'aborted')) return next()
+    return handler({ ...payload, provider: config?.provider ?? payload.provider, failure: reason.failure }, next)
+  }, options)
+}
+
+// DSH 0.4 projects can have several folders. Only the default environment's
+// main directory is the starting folder; never pick an arbitrary resource.
+export function workspaceDirectory(registry, workspace) {
+  if (workspace?.defaultEnvironmentId !== undefined && typeof registry?.environments?.mainDirectory === 'function') {
+    return registry.environments.mainDirectory(workspace.defaultEnvironmentId)
+  }
+  return workspace?.path
 }

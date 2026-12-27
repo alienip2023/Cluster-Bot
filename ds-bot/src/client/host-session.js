@@ -1,3 +1,4 @@
+import { readServiceMember } from './host-service.js'
 // Does the Host's own session list hold this session? Asked directly because the core's client
 // list cannot say whether its last pull worked: `refresh()` resolves even when session.list fails
 // (it only sets an internal list state, which the public list snapshot leaves out), and its
@@ -28,6 +29,6 @@ export function sessionProbes(ctx, note = () => () => {}) {
   return {
     sessionListed: id => ctx.sessions.list.getSnapshot().byId?.[id] !== undefined,
     refreshSessions: () => Promise.resolve(ctx.sessions.refresh?.()).then(() => true, error => { note('refresh sessions')(error); return false }),
-    hostHasSession: id => hostHasSession(ctx.get('remote.session'), id, note('read session list')),
+    hostHasSession: id => hostHasSession(readServiceMember(ctx, 'remote', 'session'), id, note('read session list')),
   }
 }

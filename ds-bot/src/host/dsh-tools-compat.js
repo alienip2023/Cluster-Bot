@@ -4,15 +4,18 @@
 // revalidates at dispatch start that the live registry still offers that exact object:
 // top-level calls (`exec.parent === undefined`, even though `rootCallId` is set on every
 // execution) resolve against the selected root via `ctx.tools.get(name, agent)`. Nested
-// PTC calls (`exec.parent !== undefined`) resolve against `ctx.tools.registered(name, agent)`
-// when runtime-visible (note: `registered` is currently a private `ToolsService` helper,
-// not part of the public `ToolRegistry` surface; if absent, falling back to `get()` yields
-// `undefined` and safely defers to `next()`).
+// PTC calls use the scope's getRegistration (0.4) or registered (legacy).
 // Callers bypassing `next()` must neither fall back to live lookups when `exec.definition`
 // is absent nor run a stale `exec.definition` after replacement/unload.
 
+// Only fall back when an API is absent. A missing registration can be a
+// scope restriction, not permission to try another registry.
+export function registrationMethod(tools) {
+  return typeof tools?.getRegistration === 'function' ? tools.getRegistration : tools?.registered
+}
+
 export function isModernToolRegistry(tools) {
-  return (typeof tools?.getAll === 'function' || typeof tools?.registered === 'function')
+  return (typeof tools?.getAll === 'function' || typeof registrationMethod(tools) === 'function')
     && typeof tools?.schemas !== 'function'
     && typeof tools?.executable !== 'function'
 }
@@ -25,8 +28,8 @@ export function resolveExecutionDefinition(tools, exec) {
     const name = exec?.name
     if (typeof name === 'string' && name !== '') {
       const isNested = exec.parent !== undefined
-      const lookup = isNested && typeof tools?.registered === 'function'
-        ? () => tools.registered(name, exec.agent)
+      const lookup = isNested && typeof registrationMethod(tools) === 'function'
+        ? () => registrationMethod(tools).call(tools, name, exec.agent)
         : typeof tools?.get === 'function'
           ? () => tools.get(name, exec.agent)
           : undefined
@@ -55,7 +58,7 @@ export function resolveExecutionDefinition(tools, exec) {
 //   AND honor `exec.toolStep.declares(live)` when a `ToolStep` snapshot is attached, so tools added
 //   or replaced after step capture are not admitted in the same step.
 // - Nested PTC calls (`exec.parent !== undefined`) have no public `ToolStep` API for pinned program
-//   bindings yet; they fall back to the runtime-visible private `tools.registered(name, agent)` when
+//   bindings yet; they use the scoped registration lookup when
 //   present and fail closed (`undefined`) otherwise.
 // Registry or snapshot lookup errors fail closed (`undefined`).
 export function lookupExecutableTool(tools, name, exec) {
@@ -68,9 +71,9 @@ export function lookupExecutableTool(tools, name, exec) {
     }
   }
   if (exec?.parent !== undefined) {
-    if (typeof tools?.registered !== 'function') return undefined
+    if (typeof registrationMethod(tools) !== 'function') return undefined
     try {
-      return tools.registered(name, exec?.agent)
+      return registrationMethod(tools).call(tools, name, exec?.agent)
     } catch {
       return undefined
     }

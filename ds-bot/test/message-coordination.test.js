@@ -10,7 +10,7 @@ import { SessionId } from '@deepseek-ai/dsh-session'
 import { createRuntime } from '../index.js'
 import { RESUME_DELAY_MS } from '../src/host/resume.js'
 import { SOURCE_KIND } from '../src/host/constants.js'
-import { isDsh03, PersistedSessionDataService, SessionStore } from './session-test-plugins.js'
+import { createTestAgent, isDsh03, PersistedSessionDataService, SessionStore } from './session-test-plugins.js'
 import * as nativeTools from './native-tool-plugin.js'
 import { fakeContext } from './fake-ctx.js'
 
@@ -92,8 +92,11 @@ async function mountRealDsh(t, base) {
   t.after(async () => { await root.fiber.dispose() })
 
   const agentOptions = { provider: 'coord', model: 'mock', cwd: base }
-  const open = async sid => (await root.agentLoop.resume(root, { resumeSessionId: SessionId(sid), agentOptions })).agent
-  const create = sid => root.agentLoop.create(SessionId(sid), agentOptions)
+  const open = async sid => {
+    const options = { resumeSessionId: SessionId(sid), agentOptions }
+    return (await (root.agents.resume ? root.agents.resume(options) : root.agentLoop.resume(root, options))).agent
+  }
+  const create = sid => createTestAgent(root, SessionId(sid), agentOptions)
   return { root, calls, open, create }
 }
 

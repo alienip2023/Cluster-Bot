@@ -1,3 +1,4 @@
+import { registrationMethod } from './dsh-tools-compat.js'
 import { answerSender } from './turns.js'
 import { output } from './output.js'
 // Team tools: the roster, bot-to-bot delegations & notes, group chat settings and posts,
@@ -182,12 +183,13 @@ export function toolNamesOf(ctx, agent) {
 // `tools.get(name, scope)` reads only the entries of the scope's selected root
 // (a PTC root: only `run_code`), while the scope's registrations — the program
 // bindings a PTC root's programs call, inherited scheduling tools included —
-// resolve through `registered(name, scope)` (#2624 P1). Up to 0.2.2, `get` is
+// resolve through `getRegistration` or `registered` (#2624 P1). Up to 0.2.2, `get` is
 // itself the registration lookup, so it stays the fallback.
 export function toolSchemasByName(ctx, agent, names) {
-  const lookup = (tools) => typeof tools?.registered === 'function' ? name => tools.registered(name, agent)
-    : typeof tools?.get === 'function' ? name => tools.get(name, agent)
-      : undefined
+  const lookup = (tools) => {
+    const method = registrationMethod(tools) ?? tools?.get
+    return typeof method === 'function' ? name => method.call(tools, name, agent) : undefined
+  }
   const get = lookup(ctx?.tools) ?? lookup(agent?.ctx?.tools)
   if (get === undefined) return undefined
   const projected = []

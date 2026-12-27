@@ -582,7 +582,7 @@ export function createDshClientLoader({
     const resolveService = (name) => {
       if (name === 'layout') return resolveLayout()
       if (localServices.has(name)) return localServices.get(name)
-      if (typeof name === 'string' && name.startsWith('remote.')) {
+      if (typeof name === 'string' && (name.startsWith('remote.') || name.startsWith('remote:'))) {
         return remote[name.slice('remote.'.length)]
       }
       return ctx.get?.(name) ?? runtime?.get?.(name)

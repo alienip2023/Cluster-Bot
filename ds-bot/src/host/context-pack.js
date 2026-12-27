@@ -202,6 +202,13 @@ export async function buildCheckpointPack({
         }
         continue
       }
+      // DSH 0.4 may compact the final reply too. Keep a bounded excerpt of
+      // the preceding answer rather than losing it to one long final reply.
+      const remaining = recentBudget - recentUsed
+      if (line.who === 'you' && remaining >= 256) {
+        const excerpt = `${stamp(line)} ${clip(line.text, remaining - 64, 'read_own_chat shows all of it')}`
+        if (estimateTokens(excerpt) <= remaining) recent.push(excerpt)
+      }
       recentFull = true
     }
     if (line.who === 'you') continue

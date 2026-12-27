@@ -9,7 +9,7 @@ import { mkdir } from 'node:fs/promises'
 import { boundContextSummary, createUserMessage } from '@deepseek-ai/dsh-llm'
 import { RemoteError } from '@deepseek-ai/dsh-typert-protocol'
 import { SESSION_IDLE_SWEEP_MS, SESSION_IDLE_UNLOAD_MS } from './constants.js'
-import { rootOf, serviceOf, unwrapService } from './services.js'
+import { rootOf, serviceOf, unwrapService, workspaceDirectory } from './services.js'
 
 const DSH_AGENT_PKG = '@deepseek-ai/dsh-agent'
 const DSH_FORK_PKG = '@deepseek-ai/dsh-session/fork'
@@ -938,7 +938,7 @@ export function install(rt) {
         throw Object.assign(new Error(`workspace "${workspaceId}" not found`), { code: 'workspace/not-found' })
       }
     }
-    const targetCwd = workspace?.path ?? cwd
+    const targetCwd = workspaceDirectory(ctx.workspaceRegistry, workspace) ?? cwd
     if (typeof targetCwd !== 'string' || targetCwd === '') {
       return ctx.sessionController.create(request)
     }
@@ -1016,8 +1016,10 @@ export function install(rt) {
   async function forkManagedSession(request = {}) {
     assertActiveContext()
     const { sessionId: fromSessionId, atSeq, allowMigration } = request
-    const buildForkSeed = await loadBuildForkSeed()
-    if (!canOwnAgents() || buildForkSeed === undefined) {
+    const agents = ownerAgents()
+    const dataFork = typeof agents?.createFromData === 'function'
+    const buildForkSeed = dataFork ? undefined : await loadBuildForkSeed()
+    if (!canOwnAgents() || (!dataFork && buildForkSeed === undefined)) {
       // The live controller method routes team forks back here.
       if (controllerFork !== undefined) return controllerFork(request)
       const fallback = service('sessionController')
@@ -1045,8 +1047,12 @@ export function install(rt) {
     }
     try {
       assertActiveContext()
-      const boundary = atSeq ?? latestCompletedPrefixBoundary(source.events)
-      if (boundary === undefined || source.events[boundary]?.seq !== boundary) {
+      // A cold observation may include synthetic closers past the persisted cut.
+      const events = dataFork
+        ? await source.data.readEvents(0, source.persistedEventCount ?? source.cursor + 1)
+        : source.events
+      const boundary = atSeq ?? latestCompletedPrefixBoundary(events)
+      if (boundary === undefined || events[boundary]?.seq !== boundary) {
         throw new RemoteError(
           'session/fork-unavailable',
           atSeq === undefined
@@ -1055,7 +1061,7 @@ export function install(rt) {
           { sessionId: fromSessionId },
         )
       }
-      const seed = buildForkSeed(source.events, boundary)
+      const seed = dataFork ? events.slice(0, boundary + 1) : buildForkSeed(events, boundary)
       const workspace = await forkWorkspace(source.header)
       assertActiveContext()
       // Derive the forked child's initial route solely from the seeded event prefix
@@ -1063,20 +1069,24 @@ export function install(rt) {
       const recordedSelection = recordedModelSelection(undefined, seed)
       const composition = await composeAgent(source.projections?.values?.agentPreset ?? undefined, { fallbackSessionId: fromSessionId })
       assertActiveContext()
-      const agents = ownerAgents()
       const childId = `session-${randomUUID()}`
-      const handle = await runWithoutInitiator(agents, () => agents.create({
-        sessionId: childId,
-        seed,
-        inheritedEventCount: boundary + 1,
-        meta: {
-          ...(source.header?.cwd !== undefined ? { cwd: source.header.cwd } : {}),
-          isSeeded: true,
-          ...(composition.agentPreset !== undefined ? { agentPreset: composition.agentPreset } : {}),
-        },
-        agentOptions: agentOptions(recordedSelection),
-        setup: composition.setup,
-      }))
+      const meta = {
+        ...(source.header?.cwd !== undefined ? { cwd: source.header.cwd } : {}),
+        ...(composition.agentPreset !== undefined ? { agentPreset: composition.agentPreset } : {}),
+      }
+      const options = { agentOptions: agentOptions(recordedSelection), setup: composition.setup }
+      const handle = await runWithoutInitiator(agents, async () => {
+        // On DSH 0.4 create() only accepts empty sessions. Hand the forked
+        // data straight to the registry, which owns cleanup even on failure.
+        if (dataFork) {
+          const data = await source.data.fork(childId, { at: boundary, meta })
+          return agents.createFromData(data, options)
+        }
+        return agents.create({
+          sessionId: childId, seed, inheritedEventCount: boundary + 1,
+          meta: { ...meta, isSeeded: true }, ...options,
+        })
+      })
       try {
         // The inherited prefix replays every `agent-preset/selected` the source logged
         // over the child header, so a composition that fell back past the source's dead

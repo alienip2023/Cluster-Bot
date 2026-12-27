@@ -1,6 +1,8 @@
 import hostTools from '@deepseek-ai/dsh-tools/package.json' with { type: 'json' }
 
-export const isDsh03 = hostTools.version.startsWith('0.3.')
+export const isDsh04 = hostTools.version.startsWith('0.4.')
+// Existing fixtures use this flag for the split session services introduced in 0.3.
+export const isDsh03 = /^0\.[34]\./.test(hostTools.version)
 export const { default: SessionStore } = await import(isDsh03 ? '@deepseek-ai/dsh-session-store' : '@deepseek-ai/dsh-session')
 export const { default: PersistedSessionDataService } = isDsh03 ? await import('@deepseek-ai/dsh-session-data-persisted') : {}
 
@@ -16,4 +18,10 @@ export async function createStoreSession(ctx, id, meta) {
   if (!isDsh03) return ctx.sessions.create(id, { meta })
   const { createLiveSession } = await import('@deepseek-ai/dsh-agent-loop-testkit')
   return createLiveSession(ctx, { id, meta })
+}
+
+// DSH 0.4 removed the AgentLoop convenience methods.
+export async function createTestAgent(ctx, sessionId, agentOptions, meta) {
+  if (typeof ctx.agentLoop.create === 'function') return ctx.agentLoop.create(sessionId, agentOptions, meta)
+  return (await ctx.agents.create({ sessionId, agentOptions, meta })).agent
 }

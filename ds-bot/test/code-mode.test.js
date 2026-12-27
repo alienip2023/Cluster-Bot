@@ -11,7 +11,7 @@ import hostTools from '@deepseek-ai/dsh-tools/package.json' with { type: 'json' 
 import { installBotCodeMode } from '../src/host/bot-code-mode.js'
 import { fakeContext } from './fake-ctx.js'
 
-const requiredPackages = hostTools.version.startsWith('0.3.')
+const requiredPackages = /^0\.[34]\./.test(hostTools.version)
   ? ['@deepseek-ai/schemastery']
   : ['@deepseek-ai/dsh-tool-executor-native', '@deepseek-ai/schemastery']
 const missingExecutors = requiredPackages.filter(name => {
@@ -23,7 +23,7 @@ const missingExecutors = requiredPackages.filter(name => {
     return true
   }
 })
-const skip = hostTools.version.startsWith('0.3.')
+const skip = /^0\.[34]\./.test(hostTools.version)
   ? 'legacy code-mode executor assertions target the removed DSH 0.2 API'
   : missingExecutors.length > 0 && `code-mode requires DSH >= 0.2.2-rc.1; host lacks ${missingExecutors.join(', ')}`
 const test = (name, fn) => nodeTest(name, { skip }, fn)
@@ -31,7 +31,7 @@ const { mountAgentLoopTestDependencies, provideWorkingDirectoryFixture } = skip 
 const [{ NativeToolExecutor }, { renderToolsSdk }, { CodeModeExecutor, Config, capResultText, renderCompactSdk }, codeMode] = skip
   ? [{}, {}, {}, {}]
   : await Promise.all([
-    hostTools.version.startsWith('0.3.') ? Promise.resolve({}) : import('@deepseek-ai/dsh-tool-executor-native'),
+    /^0\.[34]\./.test(hostTools.version) ? Promise.resolve({}) : import('@deepseek-ai/dsh-tool-executor-native'),
     import('@deepseek-ai/dsh-tool-executor-ptc').catch(() => ({ renderToolsSdk: undefined })),
     import('../src/host/code-mode.js'),
     import('../code-mode.js'),
@@ -43,7 +43,7 @@ nodeTest('the main plugin loads without the optional code-mode entry', async () 
 })
 
 nodeTest('the code-mode entry loads or reports its minimum host and missing packages', async () => {
-  if (hostTools.version.startsWith('0.3.')) {
+  if (/^0\.[34]\./.test(hostTools.version)) {
     const entry = await import('../code-mode.js')
     assert.equal(typeof entry.apply, 'function')
     return

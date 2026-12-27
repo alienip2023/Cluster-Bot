@@ -31,7 +31,7 @@ test('every lower bound ships RemoteError', async () => {
 
 test('the typert-protocol peer covers the legacy and pinned DSH prereleases', () => {
   assert.ok(peerRange().split('||').some(branch => branch.trim() === `>=${harnessDshVersion()}`))
-  for (const version of ['0.2.2-rc.5', harnessDshVersion(), '0.3.0-rc.2']) {
+  for (const version of ['0.2.2-rc.5', harnessDshVersion(), '0.3.0-rc.2', '0.3.0-rc.5', '0.4.0-rc.1']) {
     assert.ok(semver.satisfies(version, peerRange()), `${version} is outside ${peerRange()}`)
   }
 })

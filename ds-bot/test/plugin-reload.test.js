@@ -1,3 +1,4 @@
+import { createTestAgent } from './session-test-plugins.js'
 import assert from 'node:assert/strict'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -140,7 +141,7 @@ test('a real DSH transport failure drains the pending inbox without another send
   }
   root.llm.registerAdapter(['queue-test'], new Adapter())
   await mountAgentLoopTestHarness(root)
-  const agent = await root.agentLoop.create(SessionId('b'), { provider: 'queue-test', model: 'test' })
+  const agent = await createTestAgent(root, SessionId('b'), { provider: 'queue-test', model: 'test' })
   dsh.agentMap.set('b', agent)
   dsh.services.agents = root.agents
   plugin = await loadPlugin(dsh, home)
@@ -205,7 +206,7 @@ test('a failed model call with nothing waiting gets one retry turn that says why
   }
   root.llm.registerAdapter(['queue-test'], new Adapter())
   await mountAgentLoopTestHarness(root)
-  const agent = await root.agentLoop.create(SessionId('b'), { provider: 'queue-test', model: 'test' })
+  const agent = await createTestAgent(root, SessionId('b'), { provider: 'queue-test', model: 'test' })
   dsh.agentMap.set('b', agent)
   dsh.services.agents = root.agents
   plugin = await loadPlugin(dsh, home)
@@ -267,7 +268,7 @@ test('a pending subagent settlement wakes the parent after a transport failure',
   }
   root.llm.registerAdapter(['queue-test'], new Adapter())
   await mountAgentLoopTestHarness(root)
-  const agent = await root.agentLoop.create(SessionId('b'), { provider: 'queue-test', model: 'test' })
+  const agent = await createTestAgent(root, SessionId('b'), { provider: 'queue-test', model: 'test' })
   dsh.agentMap.set('b', agent)
   dsh.services.agents = root.agents
   plugin = await loadPlugin(dsh, home)
@@ -591,7 +592,7 @@ test('a real DSH loop keeps post-reload input separate from the running task', a
   }
   root.llm.registerAdapter(['reload-test'], new Adapter())
   await mountAgentLoopTestHarness(root)
-  const agent = await root.agentLoop.create(SessionId('b'), { provider: 'reload-test', model: 'test' })
+  const agent = await createTestAgent(root, SessionId('b'), { provider: 'reload-test', model: 'test' })
   const home = freshHome()
   const dsh = dshSide()
   dsh.agentMap.set('b', agent)

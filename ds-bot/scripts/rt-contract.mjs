@@ -10,40 +10,27 @@
 //   node scripts/rt-contract.mjs --check       exits 1 if any invariant fails
 //   node scripts/rt-contract.mjs --write       ratchets baseline down and updates src/host/rt-types.d.ts
 //   node scripts/rt-contract.mjs --write-types regenerates src/host/rt-types.d.ts only
-import { execFileSync } from 'node:child_process'
+import * as acorn from 'acorn'
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
-import { createRequire } from 'node:module'
-import { dirname, join, relative, resolve } from 'node:path'
+import { join, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const PLUGIN_ROOT = resolve(import.meta.dirname, '..')
 export const BASELINE_PATH = join(PLUGIN_ROOT, 'test', 'rt-contract-baseline.json')
 export const TYPES_PATH = join(PLUGIN_ROOT, 'src', 'host', 'rt-types.d.ts')
 
-let cachedParsers = null
-
-function findHarnessRoot(pluginDir = PLUGIN_ROOT) {
-  const candidates = [
-    process.env.DSH_HARNESS,
-    join(pluginDir, 'dev', 'harness'),
-    join(pluginDir, '..', 'deepseek-harness'),
-  ]
-  try {
-    const common = execFileSync('git', ['-C', pluginDir, 'rev-parse', '--path-format=absolute', '--git-common-dir'], { encoding: 'utf8' }).trim()
-    candidates.push(join(dirname(common), 'deepseek-harness'))
-  } catch {}
-  return candidates.find(dir => dir && existsSync(join(dir, 'node_modules', 'acorn', 'package.json')))
-}
-
-function loadParsers(pluginDir = PLUGIN_ROOT) {
-  if (cachedParsers !== null) return cachedParsers
-  const harness = findHarnessRoot(pluginDir)
-  if (!harness) {
-    throw new Error('rt-contract: could not locate acorn in DSH_HARNESS or dev/harness; run `npm run harness` first')
+// DSH 0.4 no longer pulls in acorn-walk. Visit the ESTree nodes directly
+// using this project's own parser rather than the host's transitive packages.
+export function visitNodes(node, visitors, ancestors = []) {
+  if (!node || typeof node.type !== 'string') return
+  ancestors.push(node)
+  for (const child of Object.values(node)) {
+    if (Array.isArray(child)) {
+      for (const item of child) visitNodes(item, visitors, ancestors)
+    } else if (child && typeof child === 'object') visitNodes(child, visitors, ancestors)
   }
-  const req = createRequire(join(harness, 'package.json'))
-  cachedParsers = { acorn: req('acorn'), walk: req('acorn-walk') }
-  return cachedParsers
+  visitors[node.type]?.(node, ancestors)
+  ancestors.pop()
 }
 
 function listJsFiles(dir) {
@@ -168,16 +155,14 @@ function scanRtObjectPattern(pattern, consumed, dynamicAccesses, relPath) {
  * and whole-object copies (`{ ...rt }`, `Object.assign(target, rt)`).
  * @param {string} relPath - POSIX path relative to `ds-bot/` (e.g. `src/host/store.js`).
  * @param {string} source
- * @param {string} [pluginDir]
  */
-export function scanSourceRtUsage(relPath, source, pluginDir = PLUGIN_ROOT) {
-  const { acorn, walk } = loadParsers(pluginDir)
+export function scanSourceRtUsage(relPath, source) {
   const ast = acorn.parse(source, { ecmaVersion: 'latest', sourceType: 'module', locations: true })
   const provided = new Set()
   const consumed = new Set()
   const dynamicAccesses = []
 
-  walk.ancestor(ast, {
+  visitNodes(ast, {
     VariableDeclarator(node) {
       if (relPath === 'index.js' && node.id?.type === 'Identifier' && node.id.name === 'rt' && node.init?.type === 'ObjectExpression') {
         collectObjectKeys(node.init, provided, dynamicAccesses, relPath, 'const rt = {...}')
@@ -308,7 +293,7 @@ export function scanRtContract(pluginDir = PLUGIN_ROOT) {
   const dynamicAccesses = []
 
   for (const { abs, rel } of files) {
-    const { provided, consumed, dynamicAccesses: fileDynamic } = scanSourceRtUsage(rel, readFileSync(abs, 'utf8'), pluginDir)
+    const { provided, consumed, dynamicAccesses: fileDynamic } = scanSourceRtUsage(rel, readFileSync(abs, 'utf8'))
     for (const key of provided) addSet(providesMap, key, rel)
     for (const key of consumed) addSet(consumesMap, key, rel)
     dynamicAccesses.push(...fileDynamic)

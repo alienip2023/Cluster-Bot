@@ -37,7 +37,7 @@ for (const { pkg, symbol, first, usedIn } of NEEDED_SYMBOLS) {
       assert.ok(semver.gte(bound, first), `${bound} predates ${symbol} (imported by ${usedIn})`)
     }
     assert.ok(range.split('||').some(branch => branch.trim() === `>=${harnessDshVersion()}`))
-    for (const version of ['0.2.2-rc.5', harnessDshVersion(), '0.3.0-rc.2']) {
+    for (const version of ['0.2.2-rc.5', harnessDshVersion(), '0.3.0-rc.2', '0.3.0-rc.5', '0.4.0-rc.1']) {
       assert.ok(semver.satisfies(version, range), `${pkg} excludes ${version}`)
     }
     assert.equal(typeof (await import(pkg))[symbol], 'function')

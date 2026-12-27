@@ -871,7 +871,7 @@ test('strict Cordis host faithfully reproduces #2383 / #2384 when reading undecl
         },
       })
     },
-    /cannot get property "uiSession\.sessionStatus" without inject/,
+    /cannot get property "uiSession[.:]sessionStatus" without inject/,
   )
 
   // Verify the same strict error fires for latent dotted sub-services too.
@@ -891,7 +891,7 @@ test('strict Cordis host faithfully reproduces #2383 / #2384 when reading undecl
           },
         })
       },
-      new RegExp(`cannot get property "${serviceName}\\.${propName}" without inject`),
+      new RegExp(`cannot get property "${serviceName}[.:]${propName}" without inject`),
     )
   }
 

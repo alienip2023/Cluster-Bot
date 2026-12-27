@@ -1,8 +1,8 @@
 # Cluster-Bot 中文使用指南
 
-[ds-v4.14.11 · 更新说明与已知问题](docs/ds-v4.14.md)
+[ds-v4.14.12 · 更新说明与已知问题](docs/ds-v4.14.md)
 
-从 `fork.190` 首次升级请手动选择新包。安装包版本 `4.14.11` 对应 `ds-v4.14.11`。DSH 0.3.0 系列兼容验证覆盖 RC.1–RC.5。重启前请核对未完成任务。
+从 `fork.190` 首次升级请手动选择新包。安装包版本 `4.14.12` 对应 `ds-v4.14.12`。DSH 0.3.0 系列兼容验证覆盖 RC.1–RC.5。本版同时适配 DSH 0.4.0-rc.1。重启前请核对未完成任务。
 
 [项目首页](README.md) · [下载插件](https://github.com/alienip2023/Cluster-Bot/releases/latest) · [AC 节点插件](https://github.com/alienip2023/dsh-ai-cluster/releases) · [提交问题](https://github.com/alienip2023/Cluster-Bot/issues/new/choose)
 
@@ -22,13 +22,13 @@ Cluster-Bot 是运行在 DeepSeek Harness（DSH）Desktop 和 Web 中的多 Bot 
 
 ## 安装
 
-1. 从 [GitHub Release](https://github.com/alienip2023/Cluster-Bot/releases/latest) 下载 `cluster-bot-*.tgz` 和 `SHA256SUMS-ds-v4.14.11.txt`。GitHub 自动生成的 Source code 压缩包用于查看源码。
+1. 从 [GitHub Release](https://github.com/alienip2023/Cluster-Bot/releases/latest) 下载 `cluster-bot-*.tgz` 和 `SHA256SUMS-ds-v4.14.12.txt`。GitHub 自动生成的 Source code 压缩包用于查看源码。
 2. Windows 用户在下载目录打开 PowerShell，执行下方命令，将结果和校验文件中同名包的值进行比较。
 3. 在 DSH Desktop 当前配置的 **设置 → 插件** 中选择本地 `.tgz` 安装。已有 `ds-bot` 时更新原插件，避免重复加载。
 4. 等待当前任务结束后重启宿主，在「关于」中确认 Cluster-Bot 和版本号。检查原团队、群聊、工作目录是否正确，再启用自动化。
 
 ```powershell
-Get-FileHash .\cluster-bot-ds-v4.14.11.tgz -Algorithm SHA256
+Get-FileHash .\cluster-bot-ds-v4.14.12.tgz -Algorithm SHA256
 ```
 
 ## 从 DS-Bot 升级

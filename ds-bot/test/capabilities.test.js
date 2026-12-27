@@ -1,3 +1,4 @@
+import { createTestAgent } from './session-test-plugins.js'
 import assert from 'node:assert/strict'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -359,7 +360,7 @@ test('queued turns exclude consecutive dropped packs while the first disposal is
   root.on('session/event', (session, event) => {
     for (const listener of ctx.listeners.get('session/event') ?? []) if (listener.length >= 2) void listener(session, event)
   })
-  agent = await root.agentLoop.create(SessionId('chief'), { provider: 'packs-test', model: 'test' })
+  agent = await createTestAgent(root, SessionId('chief'), { provider: 'packs-test', model: 'test' })
   rt.resolveAgent = async () => agent
   await created(env)({ agent })
   for (const name of ['slow', 'guide']) {

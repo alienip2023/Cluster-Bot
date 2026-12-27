@@ -1,6 +1,26 @@
 // Generated from src/shared/release-notes.json and ../CHANGELOG.md by `npm run build` (scripts/build-client.mjs). Do not edit by hand.
 export const RELEASE_NOTES = [
   {
+    "version": "4.14.12",
+    "date": "2026-12-27",
+    "notes": {
+      "zh": {
+        "items": [
+          "修复升级到 DSH 0.4.0-rc.1 后插件同步失败的问题。",
+          "支持多目录工作区，修复上下文压缩后长回复丢失的问题。"
+        ],
+        "intro": "Cluster-Bot ds-v4.14.12"
+      },
+      "en": {
+        "items": [
+          "Fix plugin activation after upgrading to DSH 0.4.0-rc.1.",
+          "Support multi-directory workspaces and keep long replies after context compaction."
+        ],
+        "intro": "Cluster-Bot ds-v4.14.12"
+      }
+    }
+  },
+  {
     "version": "4.14.11",
     "date": "2026-12-23",
     "notes": {

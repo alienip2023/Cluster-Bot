@@ -7,6 +7,7 @@ import { ownChatSessions } from './threads.js'
 import { mkdir, readdir, realpath, stat } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { basename, dirname, isAbsolute, join, parse, resolve, sep } from 'node:path'
+import { workspaceDirectory } from './services.js'
 import { unquote } from './text.js'
 
 const PICK_TIMEOUT_MS = 10 * 60_000
@@ -54,7 +55,7 @@ export function install(rt) {
   const { ctx, state } = rt
   installWorkspaceGitBoundary(rt)
 
-  const teamFolder = () => ctx.workspaceRegistry?.get?.(state.workspaceId)?.path
+  const teamFolder = () => workspaceDirectory(ctx.workspaceRegistry, ctx.workspaceRegistry?.get?.(state.workspaceId))
   // The desktop app names the folder the user chose for the Bots' files.
   const defaultTeamFolder = () => rt.config.workspace ?? (process.env.DS_BOT_WORKSPACE?.trim() || join(rt.home, 'workspace'))
   // A member's own pick inside one group, made with working_directory there: a path,
@@ -394,7 +395,8 @@ export function install(rt) {
         const team = teamFolder() ?? resolve(defaultTeamFolder())
         const known = new Map()
         for (const workspace of ctx.workspaceRegistry.list?.() ?? []) {
-          if (workspace.path !== team) known.set(workspace.path, workspace.title)
+          const dir = workspaceDirectory(ctx.workspaceRegistry, workspace)
+          if (dir && dir !== team) known.set(dir, workspace.title)
         }
         for (const entry of [...Object.values(state.bots), ...Object.values(state.rooms)]) {
           for (const dir of [entry.workDir, ...(entry.extraDirs ?? [])]) {

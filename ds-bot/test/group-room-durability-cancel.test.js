@@ -53,7 +53,7 @@ test('PR #3128 R34 P1-1: completed handoff takeover on superseded room part does
       }
     }
     return next()
-  }, true)
+  }, { prepend: true })
   t.after(() => { maintGo.resolve(); oldGo.resolve(); newGo.resolve(); offPre() })
 
   const maintenance = oldAgent.runMaintenance(() => { maintAt.resolve(); return maintGo.promise })
@@ -601,7 +601,7 @@ test('PR #3128 R35 P1-3: mixed cancel EIO (A) and durable cancel (B) in one clai
       ? host.root.on('agent/request', async (payload, next) => {
           if (payload.agent?.id === sid) await pause()
           return next()
-        }, true)
+        }, { prepend: true })
       : () => {}
     if (windowName === 'llm.prepareCall') {
       llmProto.prepareCall = async function (...args) {
@@ -615,7 +615,7 @@ test('PR #3128 R35 P1-3: mixed cancel EIO (A) and durable cancel (B) in one clai
     const offStream = host.root.on('llm/stream', (opts, next) => {
       if (opts.sessionId === sid && opts.messages?.some(m => textOf(m).includes(markerB))) requestsWithB.push(true)
       return next()
-    }, true)
+    }, { prepend: true })
     const origDeliver = host.rt.deliver
     host.rt.deliver = async function (args) {
       if (args.roomId === room.id && args.toId === writer.id) {
@@ -861,7 +861,7 @@ test('PR #3128 R36 P1-2: mixed cancel aborts old turn before restore flush so B 
       ? host.root.on('agent/request', async (payload, next) => {
           if (payload.agent?.id === sid) await pause()
           return next()
-        }, true)
+        }, { prepend: true })
       : () => {}
     if (windowName === 'llm.prepareCall') {
       llmProto.prepareCall = async function (...args) {
@@ -874,7 +874,7 @@ test('PR #3128 R36 P1-2: mixed cancel aborts old turn before restore flush so B 
     const offStream = host.root.on('llm/stream', (opts, next) => {
       if (opts.sessionId === sid && opts.messages?.some(m => textOf(m).includes(markerB))) requestsWithB.push(true)
       return next()
-    }, true)
+    }, { prepend: true })
     const origAppend = installLedgerAppendHook()
     const origFlush = host.root.sessions.flush
     t.after(() => {
@@ -1105,7 +1105,7 @@ test('PR #3128 R37 P1-2: mixed cancel aborts old turn before cancel-write retry 
       ? host.root.on('agent/request', async (payload, next) => {
           if (payload.agent?.id === sid) await pause()
           return next()
-        }, true)
+        }, { prepend: true })
       : () => {}
     if (windowName === 'llm.prepareCall') {
       llmProto.prepareCall = async function (...args) {
@@ -1118,7 +1118,7 @@ test('PR #3128 R37 P1-2: mixed cancel aborts old turn before cancel-write retry 
     const offStream = host.root.on('llm/stream', (opts, next) => {
       if (opts.sessionId === sid && opts.messages?.some(m => textOf(m).includes(markerB))) requestsWithB.push(true)
       return next()
-    }, true)
+    }, { prepend: true })
     const origAppend = installLedgerAppendHook()
     t.after(() => {
       release.resolve()
@@ -1372,7 +1372,7 @@ test('PR #3128 R38 P1-2: cold restart after pre-stop abort while cancel write is
         await release.promise
       }
       return next()
-    }, true)
+    }, { prepend: true })
 
     const origAppend = installLedgerAppendHook()
     let aAttempts = 0
@@ -1509,7 +1509,7 @@ test('PR #3128 R38 P2: fresh post-stop message C arriving during full-cancel-fai
       }
     }
     return next()
-  }, true)
+  }, { prepend: true })
 
   const origAppend = installLedgerAppendHook()
   let aAttempts = 0
@@ -1614,7 +1614,7 @@ test('PR #3128 R39 P1-1: fresh Web or native prompt C arriving during cancelRoom
         }
       }
       return next()
-    }, true)
+    }, { prepend: true })
 
     const origAppend = installLedgerAppendHook()
     const origResolveAgent = host.rt.resolveAgent
@@ -1751,7 +1751,7 @@ test('PR #3128 R39 P1-2: if restored A fails on second claim before user/message
       await release.promise
     }
     return next()
-  }, true)
+  }, { prepend: true })
 
   const origAppend = installLedgerAppendHook()
   let aAttempts = 0
@@ -1806,7 +1806,7 @@ test('PR #3128 R39 P1-2: if restored A fails on second claim before user/message
       throw new Error('R39 simulated second claim failure before user/message')
     }
     return next()
-  }, true)
+  }, { prepend: true })
   t.after(() => offPreStep())
 
   await cold1.rt.recoverPendingRoomLedgerDispatches(room.id)

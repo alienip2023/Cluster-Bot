@@ -1,3 +1,4 @@
+import { isDsh04 } from './session-test-plugins.js'
 import assert from 'node:assert/strict'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
@@ -309,8 +310,16 @@ test('retryPolicy.mode=always short-circuits fatal codes, isolates MALFORMED_RES
   const agent = await harness.create(SessionId('retry-always'), { provider: 'mock', model: 'mock' })
   const signal = new AbortController().signal
 
+  function requestFailure(payload, fallback) {
+    if (!isDsh04) return ctx.waterfall('agent/request-error', payload, fallback)
+    const { provider, failure, ...rest } = payload
+    return ctx.waterfall('agent/request-finish', {
+      ...rest, config: { provider }, reason: { kind: 'error', failure },
+    }, fallback)
+  }
+
   for (const fatalCode of ['QUOTA', 'AUTH', 'LOCAL_AGENT_SESSION_LOST', 'IMAGE_OFFLOAD_REQUIRED', 'INVALID_REQUEST']) {
-    const res = await ctx.waterfall('agent/request-error', {
+    const res = await requestFailure({
       agent,
       turn: 1,
       step: 1,
@@ -324,7 +333,7 @@ test('retryPolicy.mode=always short-circuits fatal codes, isolates MALFORMED_RES
 
   let retried = 0
   for (let i = 0; i < ALWAYS_RETRY_MAX + 5; i += 1) {
-    const decision = await ctx.waterfall('agent/request-error', {
+    const decision = await requestFailure({
       agent,
       turn: 1,
       step: 2,
@@ -342,7 +351,7 @@ test('retryPolicy.mode=always short-circuits fatal codes, isolates MALFORMED_RES
   // independent 2-retry budget and never loops infinitely.
   let malformedRetried = 0
   for (let i = 0; i < 5; i += 1) {
-    const decision = await ctx.waterfall('agent/request-error', {
+    const decision = await requestFailure({
       agent,
       turn: 1,
       step: 2,
@@ -359,7 +368,7 @@ test('retryPolicy.mode=always short-circuits fatal codes, isolates MALFORMED_RES
   // Gemini PI_AI_ERROR malformed stop on a fresh step after SERVER retries exhausted also gets the 2-retry malformed cap.
   let geminiRetried = 0
   for (let i = 0; i < 5; i += 1) {
-    const decision = await ctx.waterfall('agent/request-error', {
+    const decision = await requestFailure({
       agent,
       turn: 1,
       step: 3,

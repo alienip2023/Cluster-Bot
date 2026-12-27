@@ -2,6 +2,7 @@
 // full the CLI session is from what the CLI reports, the steward decides past the
 // check line or after the CLI condensed on its own, the CLI condenses on request and
 // writes the handoff note, and the part moves on.
+import { createTestAgent } from './session-test-plugins.js'
 import assert from 'node:assert/strict'
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -587,7 +588,7 @@ test('a busy DSH maintenance owner defers local compaction without scheduling a 
   t.after(async () => { held.resolve(); await work; await ctx.fiber.dispose() })
   await mountAgentLoopTestDependencies(ctx)
   await mountAgentLoopTestHarness(ctx)
-  const actual = await ctx.agentLoop.create(SessionId('busy-maintenance'), { provider: 'test', model: 'test' })
+  const actual = await createTestAgent(ctx, SessionId('busy-maintenance'), { provider: 'test', model: 'test' })
   work = actual.runMaintenance(() => held.promise)
   const run = localPart({ context: { used: 220_000, size: 262_000, compactions: 0 }, decision: 'compact', after: { used: 30_000 } })
   const agent = await run.rt.resolveAgent('s1')

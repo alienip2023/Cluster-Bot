@@ -1,3 +1,4 @@
+import { createTestAgent } from './session-test-plugins.js'
 import assert from 'node:assert/strict'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -1987,7 +1988,7 @@ async function createRealRelayRig(t, { streamHandler, team = structuredClone(REA
   const agents = new Map()
   const registerSession = async (sid) => {
     if (agents.has(sid)) return agents.get(sid)
-    const agent = await root.agentLoop.create(SessionId(sid), { provider: 'test', model: 'mock', cwd: workDir })
+    const agent = await createTestAgent(root, SessionId(sid), { provider: 'test', model: 'mock', cwd: workDir })
     agents.set(sid, agent)
     return agent
   }

@@ -1,3 +1,4 @@
+import { createTestAgent } from './session-test-plugins.js'
 import assert from 'node:assert/strict'
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -207,7 +208,7 @@ async function createLoopRig(t, seed = baseSeed()) {
     const bot = seed.bots[id]
     const sessions = [bot.sessionId, ...(bot.openParts ?? []).map(part => part.sessionId)]
     for (const sessionId of sessions) {
-      agents.set(sessionId, await root.agentLoop.create(SessionId(sessionId), { provider: 'dedup-test', model: 'test' }))
+      agents.set(sessionId, await createTestAgent(root, SessionId(sessionId), { provider: 'dedup-test', model: 'test' }))
     }
   }
 
@@ -224,7 +225,7 @@ async function createLoopRig(t, seed = baseSeed()) {
         // A work thread is a real Session with a real loop of its own.
         create: async () => {
           const sessionId = `bw-${agents.size}`
-          agents.set(sessionId, await root.agentLoop.create(SessionId(sessionId), { provider: 'dedup-test', model: 'test' }))
+          agents.set(sessionId, await createTestAgent(root, SessionId(sessionId), { provider: 'dedup-test', model: 'test' }))
           return { sessionId }
         },
         selectModel: async () => {},

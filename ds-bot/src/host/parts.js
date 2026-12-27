@@ -42,7 +42,7 @@ import {
 import { compressedRelayPreview, parseReplies, presentedFileName, presentedFiles, relayRange, stackReplies } from '../shared/group-replies.js'
 import { CHECKPOINT_PROMPT, DEFAULT_CHECK_RATIO, STEWARD_SYSTEM, checkpointCount, checkpointTail, checkpointTailNote, checkpointText, extractOpenThreads, parseDecision, selectRetainedRange, stewardRequest } from './steward.js'
 import { RESUME_DELAY_MS } from './resume.js'
-import { readSessionEvents, serviceOf } from './services.js'
+import { readSessionEvents, onAgentRequestFailure, serviceOf } from './services.js'
 import { taskCopyEntry } from './conv-replica.js'
 import { clip, createClock, escapeRegExp, estimateTokens, reminderPrompts, splitRef, stripReasoning, textOf } from './text.js'
 import { stripToolCallTags } from '../shared/assistant-text.js'
@@ -6571,7 +6571,7 @@ export function install(rt) {
     }
   }
 
-  ctx.on('agent/request-error', async (payload, next) => {
+  onAgentRequestFailure(ctx, async (payload, next) => {
     const failure = payload.failure
     if (!STUCK_CODES.includes(failure?.code)) return next()
     const decided = await next()
@@ -6605,7 +6605,7 @@ export function install(rt) {
     return lines !== undefined && tokens !== undefined && tokens >= lines.hard
   }
 
-  ctx.on('agent/request-error', async (payload, next) => {
+  onAgentRequestFailure(ctx, async (payload, next) => {
     if (payload.signal?.aborted) return next()
     const code = payload.failure?.code
     if (code === 'LOCAL_AGENT_SESSION_LOST') {
@@ -7025,7 +7025,15 @@ export function install(rt) {
     void ctx.workspaceRegistry.unarchiveSession(sessionId)
       .catch(error => rt.warn('ds-bot: current Session %s is archived in DSH and could not be taken out: %s', sessionId, error))
   }
-  ctx.on('workspace/session-stop', keepCurrent)
+  ctx.on('workspace/session-stop', (request) => {
+    if (!Array.isArray(request.sessionIds)) return keepCurrent(request)
+    // DSH 0.4 also stops whole deletion sets. Only undo a committed archive,
+    // never a stop issued for deletion or shutdown.
+    const archived = ctx.workspaceRegistry.archivedSessionIds
+    for (const sessionId of request.sessionIds) {
+      if (archived?.includes(sessionId)) keepCurrent({ sessionId })
+    }
+  })
   ctx.on('workspace/session-activity', (request, next) => {
     if (rt.isCheckingIdleActivity?.(request?.sessionId) !== true) keepCurrent(request)
     return next()

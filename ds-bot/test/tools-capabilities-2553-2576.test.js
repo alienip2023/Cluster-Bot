@@ -1033,7 +1033,8 @@ test('#2553 P1-5 real DSH PtcExecutor root: local-agent bridge discovers and exe
           get: name => (name === 'agents' ? { get: id => (id === 'ptc-bot' ? agent : undefined), list: () => [agent] } : ctx.get(name)),
           tools: {
             getAll: () => [{ name: 'run_code', description: 'PTC', parameters: {} }],
-            registered: (name, scope) => ctx.tools.registered(name, scope),
+            getRegistration: ctx.tools.getRegistration?.bind(ctx.tools),
+            registered: ctx.tools.registered?.bind(ctx.tools),
             get: (name, scope) => ctx.tools.get(name, scope),
           },
         }

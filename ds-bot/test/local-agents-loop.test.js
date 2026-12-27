@@ -1,5 +1,6 @@
 // A real DSH agent turn through the local-agent adapter: the loop, its tool
 // dispatch and its steering deliver to the fake ACP CLI, not stubs.
+import { createTestAgent } from './session-test-plugins.js'
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
@@ -51,7 +52,7 @@ async function boot({ approval, attachmentsHome } = {}) {
   ctx.llm.registerAdapter(['local-acp-fake'], adapter)
   if (approval !== undefined) ctx.provide('approval', approval)
   await mountAgentLoopTestHarness(ctx)
-  const agent = await ctx.agentLoop.create(SessionId('s1'), { provider: 'local-acp-fake', model: 'default' })
+  const agent = await createTestAgent(ctx, SessionId('s1'), { provider: 'local-acp-fake', model: 'default' })
   return { ctx, agent, adapter }
 }
 
@@ -92,7 +93,7 @@ test('a stored Bot on a taken local route fails without calling the owning adapt
   installLocalAgents(rt)
   installParts(rt)
   await mountAgentLoopTestHarness(ctx)
-  const agent = await ctx.agentLoop.create(SessionId('s1'), { provider: 'local-acp-taken', model: 'default' })
+  const agent = await createTestAgent(ctx, SessionId('s1'), { provider: 'local-acp-taken', model: 'default' })
   send(agent, 'Do not send my input to another adapter')
   await waitForIdle(ctx, agent)
   const reason = agent.session.snapshotEvents().findLast(event => event.type === 'turn/end')?.data.reason
@@ -100,7 +101,7 @@ test('a stored Bot on a taken local route fails without calling the owning adapt
   assert.equal(reason.kind, 'error')
   assert.equal(reason.error.code, 'LOCAL_AGENT_MISSING')
   assert.match(reason.error.message, /local agent.*unavailable/i)
-  const external = await ctx.agentLoop.create(SessionId('external'), { provider: 'local-acp-taken', model: 'default' })
+  const external = await createTestAgent(ctx, SessionId('external'), { provider: 'local-acp-taken', model: 'default' })
   send(external, 'An unrelated Session can still use its adapter')
   await waitForIdle(ctx, external)
   assert.equal(calls, 1)
@@ -139,8 +140,8 @@ test('a real OpenCode turn validates the saved level in its own workspace', asyn
   const model = 'fake-large'
   ctx.llm.registerAdapter([provider], adapter)
   await mountAgentLoopTestHarness(ctx)
-  const a = await ctx.agentLoop.create(SessionId('first'), { provider, model: 'default' }, { cwd: first })
-  const b = await ctx.agentLoop.create(SessionId('second'), { provider, model: 'default' }, { cwd: second })
+  const a = await createTestAgent(ctx, SessionId('first'), { provider, model: 'default' }, { cwd: first })
+  const b = await createTestAgent(ctx, SessionId('second'), { provider, model: 'default' }, { cwd: second })
   send(a, 'Open the first workspace')
   await waitForIdle(ctx, a)
   const cached = await adapter.resolveModel(provider, model)
@@ -259,7 +260,7 @@ async function bootWithoutBot(t, { approval, preset, spec, catalogDefault, args 
   }
   installLocalAgents(rt, { probeSignIn: async () => ({ signedIn: true }), probeVersion: async () => '1.0.0' })
   await mountAgentLoopTestHarness(ctx)
-  const agent = await ctx.agentLoop.create(SessionId('plain'), { provider: 'local-acp-fake', model: 'default' }, { cwd })
+  const agent = await createTestAgent(ctx, SessionId('plain'), { provider: 'local-acp-fake', model: 'default' }, { cwd })
   return { ctx, agent, presets, rt }
 }
 
@@ -406,7 +407,7 @@ test('a maintenance note does not prompt a CLI that lacks the required mode (#24
   t.after(() => adapter.dispose())
   ctx.llm.registerAdapter(['local-acp-fake'], adapter)
   await mountAgentLoopTestHarness(ctx)
-  const agent = await ctx.agentLoop.create(SessionId('s1'), { provider: 'local-acp-fake', model: 'default' })
+  const agent = await createTestAgent(ctx, SessionId('s1'), { provider: 'local-acp-fake', model: 'default' })
   send(agent, 'hello')
   await waitForIdle(ctx, agent)
   required = 'read-only'
@@ -597,7 +598,7 @@ async function bootLocalSteerLoop(t, { provider, spawnEngine, customAgents = [],
   const adapter = makeAdapter(ctx, {}, { customAgents: () => customAgents, spawnEngine, ...adapterDeps })
   ctx.llm.registerAdapter([provider], adapter)
   await mountAgentLoopTestHarness(ctx)
-  const agent = await ctx.agentLoop.create(sessionId, { provider, model: 'default' })
+  const agent = await createTestAgent(ctx, sessionId, { provider, model: 'default' })
   t.after(async () => {
     await adapter.dispose()
     await ctx.fiber.dispose()

@@ -1,3 +1,4 @@
+import { createTestAgent } from './session-test-plugins.js'
 import assert from 'node:assert/strict'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -137,7 +138,7 @@ async function createRealLoopRig(t, { prefs = {}, holdFirstModel = false, durabl
 
   const agents = new Map()
   const makeRealAgent = async (sid) => {
-    const agent = await root.agentLoop.create(SessionId(sid), { provider: 'fg-test', model: 'test', cwd: workDir })
+    const agent = await createTestAgent(root, SessionId(sid), { provider: 'fg-test', model: 'test', cwd: workDir })
     agents.set(sid, agent)
     return agent
   }

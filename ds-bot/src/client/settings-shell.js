@@ -22,7 +22,7 @@ import { useLinger } from './motion.js'
 import { t } from './i18n.js'
 import { createConnectionFeedback } from './connection-feedback.js'
 import { settingsPreferences } from './settings-preferences.js'
-import { callServiceMethod, readServiceMember } from './host-service.js'
+import { callServiceMethod, readServiceMember, resolveServiceKey } from './host-service.js'
 
 // Host plugins locate this row by the triggerRow class fragment.
 export const SETTINGS_ROW_CLASS = 'bt-settings-row triggerRow'
@@ -713,7 +713,7 @@ export function installSettingsShell(ctx, { face, actions, ui, held }) {
         }),
       }, DeveloperToolsRow)), 'ds-bot: code work view row')
     }),
-    ctx.inject(['remote', 'remote.settings', 'configForms'], (scope) => {
+    ctx.inject(['remote', resolveServiceKey(ctx, 'remote', 'settings'), 'configForms'], (scope) => {
       if (!scope.remote.$host?.isLoopback) return
       scope.effect(() => {
         const doc = documentSource(scope.configForms.describe(), () => scope.remote.settings.openSettingsDocument())

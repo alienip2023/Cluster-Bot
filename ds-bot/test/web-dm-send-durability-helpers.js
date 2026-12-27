@@ -1,3 +1,4 @@
+import { readSessionEvents } from '../src/host/services.js'
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import {
@@ -429,7 +430,7 @@ export async function readAllHistoryEvents(host, sessionId) {
   const events = []
   let beforeSeq
   for (;;) {
-    const page = await host.root.sessionController.page({
+    const page = await readSessionEvents(host.root.sessionController, {
       address: { kind: 'session', sessionId },
       ...(beforeSeq !== undefined ? { beforeSeq } : {}),
       maxMessages: 50,

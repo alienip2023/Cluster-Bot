@@ -84,7 +84,16 @@ let seq = 0
 const textOf = content => typeof content === 'string' ? content
   : Array.isArray(content) ? content.map(block => (block.type === 'text' ? block.text : '')).join('\n') : ''
 function commandText(content) {
-  const value = textOf(content).trim()
+  let value = textOf(content).trim()
+  // DSH 0.4 may coalesce a checkpoint and the next command into one user
+  // message. The quoted history must never be interpreted as a fresh order.
+  if (value.startsWith('This is an automatically generated checkpoint')) {
+    // Recent messages can be quoted before or after the summary.
+    for (const end of ['</compacted-summary>', '</recent-messages>']) {
+      const at = value.lastIndexOf(end)
+      if (at !== -1) value = value.slice(at + end.length).trimStart()
+    }
+  }
   // Each non-waking group notice has a header and one body line. It can precede the next command.
   return value.replace(/^(?:\[Group chat "[^\n]*" · body @Name woke nobody · no reply needed\]\r?\n[^\n]*(?:\n\s*|$))+/, '') || value
 }
@@ -469,7 +478,7 @@ function decide(body) {
     const mentioner = /^\[Group chat [^\]]*· (\S+) (?:mentioned you|delegated a task to you)\]/.exec(userText)?.[1]
     const latestMembersLine = [...messages].reverse()
       .filter(m => m.role === 'user')
-      .map(m => /^Members: .*/m.exec(textOf(m.content))?.[0])
+      .map(m => /^Members: .*/m.exec(commandText(m.content))?.[0])
       .find(Boolean) ?? ''
     const peersMatch = /^Members: the user, ([^\n]+?) and you/.exec(latestMembersLine)?.[1]
     const peers = peersMatch ? peersMatch.split(/,\s*/).map(name => name.replace(/ \(admin\)$/, '').trim()).filter(Boolean) : []

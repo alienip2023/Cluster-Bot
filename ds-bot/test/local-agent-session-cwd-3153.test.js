@@ -1,6 +1,7 @@
 // #3153 review: `sessionCwd` answers "where is the CLI that is running now". The saved record is
 // where the last run started, and a process that died on its own keeps its live entry until the
 // idle sweep reaps it — both used to answer with a folder no process was in.
+import { createTestAgent } from './session-test-plugins.js'
 import assert from 'node:assert/strict'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -36,7 +37,7 @@ async function boot(t, { args = [], cwdFor, idleCloseMs } = {}) {
   ctx.llm.registerAdapter(['local-acp-fake'], adapter)
   await mountAgentLoopTestHarness(ctx)
   t.after(() => ctx.fiber.dispose())
-  const agent = await ctx.agentLoop.create(SessionId('s1'), { provider: 'local-acp-fake', model: 'default' })
+  const agent = await createTestAgent(ctx, SessionId('s1'), { provider: 'local-acp-fake', model: 'default' })
   return { ctx, agent, adapter, records }
 }
 
