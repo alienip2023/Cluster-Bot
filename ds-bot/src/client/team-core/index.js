@@ -1,5 +1,5 @@
 export { PAGE_LOADING } from '../effects.js'
-export { isActiveTask, SidebarTaskPill, taskCountsOf, tasksForChat } from '../bot-task-summary.js'
+export { hasTaskPanel, isActiveTask, SidebarTaskPill, taskCountsOf, tasksForChat } from '../bot-task-summary.js'
 export {
   createSource,
   EMPTY_ROSTER,

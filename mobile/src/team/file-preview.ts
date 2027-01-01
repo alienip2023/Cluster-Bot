@@ -206,6 +206,10 @@ export async function readFilePreview(
       if (part.size > limit || size > limit) throw new PreviewError('too-large')
       chunks.push(part.data)
     }
+  } catch (error) {
+    // A cancelled download can reject before the next chunk is yielded.
+    if (signal.aborted && error === signal.reason) throw new PreviewError('unreadable')
+    throw error
   } finally {
     releaseHold()
   }

@@ -1,7 +1,7 @@
 // Generated from src/shared/release-notes.json and ../CHANGELOG.md by `npm run build` (scripts/build-client.mjs). Do not edit by hand.
 export const RELEASE_NOTES = [
   {
-    "version": "4.14.13",
+    "version": "4.14.14",
     "date": "2027-01-01",
     "notes": {
       "zh": {
@@ -10,7 +10,7 @@ export const RELEASE_NOTES = [
           "限流或多次投递失败后，可在事件中心手动重放。",
           "支持独立 Worker 会话和指定节点采集，配套 AI Cluster 0.5.2。"
         ],
-        "intro": "Cluster-Bot ds-v4.14.13"
+        "intro": "Cluster-Bot ds-v4.14.14"
       },
       "en": {
         "items": [
@@ -18,7 +18,7 @@ export const RELEASE_NOTES = [
           "Replay events paused by hourly limits or repeated delivery failures.",
           "Run independent worker sessions and select a reader node with AI Cluster 0.5.2."
         ],
-        "intro": "Cluster-Bot ds-v4.14.13"
+        "intro": "Cluster-Bot ds-v4.14.14"
       }
     }
   },
