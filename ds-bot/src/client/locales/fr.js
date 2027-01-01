@@ -1,6 +1,13 @@
 // French (fr) localization for DS Bot client and DSH settings namespaces.
 
 export const FR = {
+  "Proactive work": "Travail proactif",
+  "Responsibility": "Responsabilité",
+  "Leave blank to ask for a suggestion": "Laisser vide pour demander une suggestion",
+  "Scheduled return": "Suivi prévu",
+  "Next check": "Prochaine vérification",
+  "Results / tokens today": "Résultats / jetons du jour",
+  "Match any keyword": "Un mot-clé au choix",
   "Stall alert": "Alerte de stagnation",
   "Stall threshold (seconds)": "Seuil d’inactivité (secondes)",
   "Hourly limit": "Limite horaire",

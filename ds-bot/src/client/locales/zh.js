@@ -1,6 +1,13 @@
 // Simplified Chinese (zh) localization for DS Bot client and host messages.
 
 export const ZH = {
+  "Proactive work": "主动工作",
+  "Responsibility": "长期职责",
+  "Leave blank to ask for a suggestion": "留空时由 Bot 提议职责，确认后再开始",
+  "Scheduled return": "已约定的回访",
+  "Next check": "下次检查",
+  "Results / tokens today": "今日交付数 / 令牌用量",
+  "Match any keyword": "命中任一关键词",
   "Stall alert": "停滞提醒",
   "Stall threshold (seconds)": "停滞阈值（秒）",
   "Hourly limit": "每小时投递上限",

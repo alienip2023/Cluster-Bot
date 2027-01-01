@@ -3193,6 +3193,7 @@ export function install(rt) {
           const own = rt.chatOwners.get(id)
           if (own !== undefined && !rt.taskOwners?.has(id)) {
             entry.userInput = true
+            if (source.kind === REPLY_KIND || (source.kind === 'user' && textOf(event.data.content ?? []).trim())) rt.workerSessions?.pace?.user(rt.botOf(own), id, entry)
             if (Number.isInteger(entry.turn)) unmarkExchangeTurn(id, entry.turn)
             else unmarkExchangeTurns(id)
             rt.userWrote(own)
@@ -3265,7 +3266,12 @@ export function install(rt) {
         const reply = roomParts === undefined ? absoluteLinks(text, folder) : roomParts.join('\n\n').trim()
         const called = blocks.some(block => block?.type === 'tool-call')
         const messageUsage = event.data?.usage ?? usageChunk(event.data?.stream)
-        if (messageUsage !== undefined) entry.usage = messageUsage
+        if (messageUsage !== undefined) {
+          entry.usage = messageUsage
+          if (entry.info?.role === 'task-report' && rt.workerSessions?.pace) {
+            entry.proactiveTokens = (entry.proactiveTokens ?? 0) + rt.workerSessions.pace.tokenCount(messageUsage)
+          }
+        }
         if (reply !== '' && reply !== HANDOFF_ACK) {
           ;(entry.texts ??= []).push(reply)
           if (entry.turn !== undefined) showSteps(id, entry, called ? entry.texts.length : entry.texts.length - 1, roomParts)
@@ -3318,10 +3324,19 @@ export function install(rt) {
         const watched = entry.turn !== undefined
         const turn = Number.isInteger(event.data?.turn) ? event.data.turn : entry.turn
         const since = entry.since
-        if (watched && !switched && !steerCut) rt.workerSessions?.events?.turn?.(id, turn, {
-          failed: event.data?.reason?.kind === 'error', replied: wroteText,
-          triggered: [info, ...joined].some(item => item?.role === 'task-report' && item.exchangeId?.startsWith('evt_')),
-        })
+        if (watched && !switched && !steerCut && rt.workerSessions) {
+          const ids = [info, ...joined.map(item => item.info ?? item)].filter(item => item?.role === 'task-report').map(item => item.exchangeId)
+          rt.workerSessions.events?.turn?.(id, turn, {
+            failed: event.data?.reason?.kind === 'error', replied: wroteText,
+            triggered: !userInput && ids.some(key => /^(evt|look|back)_/.test(key)),
+          })
+          if (ids.length && !userInput) rt.workerSessions.pace?.end(rt.botOf(rt.chatOwners.get(id)), {
+            ids, reason: event.data?.reason, text: entry.texts.at(-1), tokens: entry.proactiveTokens,
+          })
+        }
+        entry.directDutyInput = false
+        entry.givenDutyId = undefined
+        entry.proactiveTokens = undefined
         entry.turn = undefined
         entry.info = undefined
         entry.texts = []

@@ -1,6 +1,13 @@
 // German (de) localization for DS Bot client and DSH settings namespaces.
 
 export const DE = {
+  "Proactive work": "Proaktives Arbeiten",
+  "Responsibility": "Aufgabe",
+  "Leave blank to ask for a suggestion": "Leer lassen, um einen Vorschlag zu erhalten",
+  "Scheduled return": "Geplante Rückkehr",
+  "Next check": "Nächste Prüfung",
+  "Results / tokens today": "Ergebnisse / Tokens heute",
+  "Match any keyword": "Beliebiges Stichwort",
   "Stall alert": "Stillstandswarnung",
   "Stall threshold (seconds)": "Stillstandsschwelle (Sekunden)",
   "Hourly limit": "Stündliches Limit",

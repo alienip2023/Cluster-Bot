@@ -736,6 +736,9 @@ export function install(rt) {
         ...(extras.length > 0 ? { extraDirs: extras } : {}),
         ...(resolvedSecId ? { sectionId: resolvedSecId } : {}),
         instructions: String(instructions).trim(),
+        ...(copyOf && state.bots[copyOf]?.initiative?.text ? {
+          initiative: { id: randomUUID(), on: false, text: state.bots[copyOf].initiative.text, revision: 1 },
+        } : {}),
         ...(copyRequestId === undefined ? {} : { copyRequestId }),
         createdAt: Date.now(),
         createdBy: createdBy ?? null,

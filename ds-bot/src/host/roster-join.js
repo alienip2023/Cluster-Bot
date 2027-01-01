@@ -3,6 +3,7 @@
 import { unwrapService, watchServices } from './services.js'
 import { readFileSync } from 'node:fs'
 import { isColor } from './text.js'
+import { activeDuty, initiativeState } from './initiative.js'
 import { ensureMainThread, mainThreadOf } from './bot-store.js'
 import { mirrorTurnOpen } from './joined-mirror-writer.js'
 import { applyBotIdentity } from './team-directory.js'
@@ -77,10 +78,13 @@ export function reportableBots(bots, taskViewOf, cardsOf) {
     if (isColor(bot.color)) entry.color = bot.color
     if (typeof bot.avatar?.shape === 'string' && /^[a-z][\w-]{0,31}$/.test(bot.avatar.shape)) entry.avatarShape = bot.avatar.shape
     if (typeof bot.effort === 'string' && /^[a-z][a-z0-9-]{0,15}$/.test(bot.effort)) entry.effort = bot.effort
+    const initiative = initiativeState(bot)
+    if (initiative) entry.initiativeState = initiative
     if (!bot.private && !joinedShadow(bot) && bot.eventWatches?.length) {
       const counts = { active: 0, paused: 0, error: 0 }
       for (const w of bot.eventWatches) {
-        if (!w.completed) counts[w.paused ? 'paused' : w.failures ? 'error' : 'active']++
+        const paused = w.paused || (w.dutyId && w.dutyId !== activeDuty(bot))
+        if (!w.completed) counts[paused ? 'paused' : w.failures ? 'error' : 'active']++
       }
       entry.watchCounts = counts
     }
@@ -196,6 +200,8 @@ export function applyRosterReport(state, report, now = Date.now(), onChange) {
     const counts = [active, paused, error].every(n => Number.isInteger(n) && n >= 0) && active + paused + error <= 12
       ? { active, paused, error } : undefined
     if (JSON.stringify(counts) !== JSON.stringify(existing?.nodeWatchCounts)) row.nodeWatchCounts = counts
+    const initiative = ['active', 'held', 'running', 'waiting'].includes(bot.initiativeState) ? bot.initiativeState : undefined
+    if (initiative !== existing?.nodeInitiativeState) row.nodeInitiativeState = initiative
     if (Array.isArray(bot.cards)) {
       const knownAt = new Map((existing?.nodeCards ?? []).map(card => [card.id, card.at]))
       const nextCards = cardSummaryOf(bot.cards).map(card => ({ ...card, at: clampNodeTime(card.at, now, knownAt.get(card.id)) }))

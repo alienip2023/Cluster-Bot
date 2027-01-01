@@ -59,7 +59,7 @@ export async function folderProbe(rt, bot, source) {
       } else if (info.isFile() && (!source.extensions.length || source.extensions.includes(extname(file).toLowerCase()))) {
         const key = relative(root, file)
         if (items.length >= source.maxFiles || key.length > 512) throw new Error('Folder watch limit exceeded.')
-        items.push({ key, version: [info.size, info.mtimeMs, info.ctimeMs, info.ino].join(':') })
+        items.push({ key, changedAt: Math.floor(info.ctimeMs), version: [info.size, info.mtimeMs, info.ctimeMs, info.ino].join(':') })
       }
     }
     if (await realpath(dir) !== dir) throw denied()

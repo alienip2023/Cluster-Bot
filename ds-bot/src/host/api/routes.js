@@ -1523,7 +1523,7 @@ export function createApiRoutes(rt, { auth, runs, sseClients, sseLeases } = {}) 
       return {
         ledgerEventId,
         status: dryRun ? 'dry_run' : 'accepted',
-        matchedSubscriptions: [],
+        matchedSubscriptions: rt.workerSessions?.events?.push?.(record) ?? [],
       }
     },
 

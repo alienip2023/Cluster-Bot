@@ -1,6 +1,7 @@
 // Prompt: one section whose text depends only on the rendering Session's own Bot
 // record, so the prefix stays byte-stable across turns and roster changes.
 import { join } from 'node:path'
+import { dutyPrompt } from './initiative.js'
 import { manualDirectory } from './manual-skills.js'
 
 export const MINIMAL_BOT_CONTEXT = 'bot-minimal-identity'
@@ -78,6 +79,7 @@ export function install(rt) {
         '# Your identity',
         `You are ${bot.name}, a Bot on the user's team in Cluster-Bot.${bot.role ? ` Your role: ${bot.role}.` : ''}`,
         bot.instructions ? `\n${bot.instructions}` : '',
+        ...(bot.initiative && rt.chatOf(bot.id) === id && dutyPrompt(bot) ? [dutyPrompt(bot)] : []),
         ...(main ? ['', MAIN_RULES] : []),
       ].join('\n')
     }

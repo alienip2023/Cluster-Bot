@@ -1,6 +1,13 @@
 // Japanese (ja) localization for DS Bot client and DSH settings namespaces.
 
 export const JA = {
+  "Proactive work": "自発的な作業",
+  "Responsibility": "担当すること",
+  "Leave blank to ask for a suggestion": "空欄にすると候補を提案します",
+  "Scheduled return": "次回の確認",
+  "Next check": "次回のチェック",
+  "Results / tokens today": "本日の成果数 / トークン数",
+  "Match any keyword": "いずれかのキーワードに一致",
   "Stall alert": "停滞アラート",
   "Stall threshold (seconds)": "停滞のしきい値（秒）",
   "Hourly limit": "1 時間の配信上限",

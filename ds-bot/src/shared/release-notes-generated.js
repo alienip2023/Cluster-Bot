@@ -1,6 +1,28 @@
 // Generated from src/shared/release-notes.json and ../CHANGELOG.md by `npm run build` (scripts/build-client.mjs). Do not edit by hand.
 export const RELEASE_NOTES = [
   {
+    "version": "4.14.15",
+    "date": "2027-01-01",
+    "notes": {
+      "zh": {
+        "items": [
+          "在事件中心为 Bot 设置主动工作职责，查看今日结果、用量和下次检查时间。",
+          "支持延时回访、暂停和取消。用户插话时优先处理用户请求。",
+          "新增关键词筛选与定向 API 推送监听。远程筛选配套 AI Cluster 0.5.3。"
+        ],
+        "intro": "Cluster-Bot ds-v4.14.15"
+      },
+      "en": {
+        "items": [
+          "Set a responsibility in Event center and review daily results, token use and the next check.",
+          "Schedule a follow-up, pause proactive work or cancel a return. User messages take priority.",
+          "Filter watches by keywords and receive targeted API events. Remote filtering requires AI Cluster 0.5.3."
+        ],
+        "intro": "Cluster-Bot ds-v4.14.15"
+      }
+    }
+  },
+  {
     "version": "4.14.14",
     "date": "2027-01-01",
     "notes": {

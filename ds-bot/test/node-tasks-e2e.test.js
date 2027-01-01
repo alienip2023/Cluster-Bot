@@ -341,3 +341,31 @@ test('AC internal probes pin the original node, isolate same-id Bots and never t
   assert.deepEqual(done.titles, ['work.completed'])
   assert.doesNotMatch(JSON.stringify(done), /private/)
 })
+
+test('AC keyword probes search on the reader, defer misses and promote label changes without leaking bodies', { skip }, async () => {
+  const { hub, registry, nodes, run } = await routerCluster()
+  const args = { kind: 'github', bot: 'east', only: ['iOS'], config: { repo: 'org/example', watch: ['issues'] } }
+  const caps = registry.nodes.get('east').hello.caps
+  registry.nodes.get('east').hello.caps = caps.filter(c => c !== 'bot-event-filter/1')
+  await assert.rejects(run('watch', args), /keyword filtering/)
+  registry.nodes.get('east').hello.caps = caps
+  const issues = []
+  nodes.get('east').rt.config = { events: { request: async () => ({ status: 200, text: JSON.stringify(issues) }) } }
+  const { id } = await run('watch', args)
+  const poll = () => hub.rt.workerSessions.events.check(hub.bot, id)
+  await poll()
+  issues.push({ number: 1, state: 'open', title: 'scenarios', body: 'not forwarded' })
+  await poll()
+  assert.equal(hub.messages.length, 0)
+  assert.equal(hub.bot.eventWatches[0].aside.count, 1)
+  assert.equal(hub.rt.workerSessions.events.center().events[0].id, hub.bot.eventWatches[0].aside.id)
+  issues[0].labels = [{ name: 'iOS bug' }]
+  await poll()
+  await poll()
+  assert.equal(hub.messages.length, 1)
+  assert.equal(nodes.get('east').messages.length, 0)
+  assert.doesNotMatch(JSON.stringify(hub.bot), /not forwarded|iOS bug/)
+  const event = await run('read_event', { id: hub.messages[0].exchangeId })
+  assert.equal(event.aside.count, 1)
+  assert.equal(hub.bot.eventWatches[0].aside, undefined)
+})

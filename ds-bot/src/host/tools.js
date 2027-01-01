@@ -288,6 +288,7 @@ export function install(rt) {
       if (typeof rt.routines?.view !== 'function') return 'The routine scheduler is not available.'
       const main = rt.isMain(self)
       const action = String(args.action ?? 'create').trim()
+      if (action !== 'list' && rt.workerSessions?.pace?.scope(caller)) return 'Proactive turns cannot change routines.'
 
       try {
         if (action === 'list') {
@@ -2227,6 +2228,7 @@ export function install(rt) {
       role: { type: 'string', required: true, description: `Short role label shown under the name; at most ${ROLE_MAX} characters` },
       instructions: { type: 'string', required: true, description: 'What this Bot is responsible for and how it should work' },
       brief: { type: 'string', description: 'Why the user wants it, passed to the new Bot as its first context' },
+      duty: { type: 'string', description: 'User-authorized proactive goal.' },
       model: { type: 'string', description: 'Model the Bot runs on, as provider/model or a model id. Only when the user names one; otherwise the team default model from Cluster-Bot settings, or the model you run on.' },
       effort: { type: 'string', description: 'Thinking level for the model, as list_bot_models shows it. Only when the user names one.' },
       work_dir: WORK_DIR_PARAM,
@@ -2237,6 +2239,7 @@ export function install(rt) {
     async execute(args, exec) {
       await rt.load()
       if (onNode(rt)) {
+        if (args.duty !== undefined) return 'Set proactive work on the owning computer.'
         if (args.type === 'remote-worker') return 'E_WORKER_READONLY'
         return forwardTeamAct(rt, exec, 'create_bot', args)
       }
@@ -2244,6 +2247,7 @@ export function install(rt) {
       const badRole = roleProblem(args.role)
       if (badRole) return `Could not create the Bot: ${badRole}`
       try {
+        const duty = args.duty === undefined ? undefined : rt.workerSessions.pace.authorize(exec.agent?.id, args.duty)
         const avatar = args.avatar ? await readPhoto(args.avatar, exec) : undefined
         const workDir = args.work_dir ? await rt.cleanWorkDir(args.work_dir) : undefined
         const name = String(args.name ?? '').trim()
@@ -2251,6 +2255,7 @@ export function install(rt) {
         const creator = callerBot(exec)
         const fallbackModels = [state.prefs.defaultBotModel, creator?.model]
         const bot = await rt.createBot({ name: args.name, role: args.role, instructions: args.instructions, brief: args.brief, avatar: avatar === undefined ? undefined : { image: avatar }, model: args.model, fallbackModels, workDir, effort: args.effort, section: args.section, createdBy: creator?.id })
+        if (duty) await rt.workerSessions.pace.change(bot, { action: 'set', text: duty, on: true, revision: 0 })
         return `Created ${bot.name}${workDir ? `, working in ${workDir}` : ''}. It is greeting the user now.`
       } catch (error) {
         return `Could not create the Bot: ${error.message}`
@@ -2266,6 +2271,7 @@ export function install(rt) {
       name: { type: 'string', description: 'New name' },
       role: { type: 'string', description: `New role label; at most ${ROLE_MAX} characters` },
       instructions: { type: 'string', description: 'Replacement instructions' },
+      duty: { type: 'string', description: 'User-authorized goal; empty ends it.' },
       color: { type: 'string', description: `One of ${[...COLORS, ...EXTRA_COLORS].join(', ')}` },
       avatar: { ...AVATAR_PARAM, description: `${AVATAR_PARAM.description} An empty string removes the photo and shows the Bot's character again.` },
       model: { type: 'string', description: 'Move the Bot to another model, as provider/model or a model id. It stays on what it runs on: only the user moves a Bot between Cluster-Bot models and a local agent CLI, or between two CLIs, in its settings.' },
@@ -2281,6 +2287,7 @@ export function install(rt) {
       const caller = rt.botOf(self)
       if (caller === undefined) return 'Only Bots on the team can use update_bot.'
       const bot = args.bot ? rt.findBot(args.bot) : caller
+      if (args.duty !== undefined && (bot?.origin === 'joined' || (onNode(rt) && bot !== caller))) return 'Set proactive work on the owning computer.'
       if (onNode(rt) && bot?.id !== caller.id) return forwardTeamAct(rt, exec, 'update_bot', args)
       if (bot === undefined) return `No Bot named ${args.bot}.`
       if (bot.id !== caller.id && !rt.isMain(self)) return 'Only a Main Bot can change another Bot. Leave out bot to change yourself, or ask a Main Bot with delegate_work.'
@@ -2288,6 +2295,8 @@ export function install(rt) {
       if (badRole) return `Could not update the Bot: ${badRole} Nothing was changed.`
       try {
         const { name: newName, role, instructions, color, model, effort, section } = args
+        const duty = args.duty === undefined ? undefined : rt.workerSessions.pace.authorize(exec.agent?.id, args.duty)
+        const revision = bot.initiative?.revision ?? 0
         let image
         if (args.avatar !== undefined) {
           const input = typeof args.avatar === 'string' ? args.avatar.trim() : args.avatar
@@ -2301,6 +2310,10 @@ export function install(rt) {
         const avatar = image === undefined ? undefined : { ...rt.botOf(bot.id)?.avatar, image }
         const next = await rt.updateBot(bot.id, { name: newName, role, instructions, color, ...(avatar !== undefined ? { avatar } : {}), ...(model ? { model } : {}), ...(effort === undefined ? {} : { effort }), ...(section === undefined ? {} : { section }), ...(moving ? { workDir: workDir ?? '' } : {}), ...(extraDirs === undefined ? {} : { extraDirs }) }, self, exec.agent?.id)
         const extras = extraDirs === undefined ? '' : extraDirs.length === 0 ? (bot.id === caller.id ? ' You have no extra folders now.' : ' It has no extra folders now.') : ` ${bot.id === caller.id ? 'You' : 'It'} also work${bot.id === caller.id ? '' : 's'} in ${extraDirs.join(', ')}.`
+        if (duty !== undefined) await rt.workerSessions.serial('watches:' + next.id, () =>
+          rt.workerSessions.pace.change(next, { action: 'set', text: duty, on: !!duty, revision }))
+        const entry = rt.live?.get(exec.agent?.id)
+        if (entry?.directDutyInput && duty !== undefined && next.id === caller.id) entry.givenDutyId = duty ? next.initiative.id : undefined
         if (!moving) return `Updated ${next.name}.${extras}`
         const folder = workDir ?? 'the team workspace'
         return bot.id === caller.id ? `Updated ${next.name}. From your next step on, you work in ${folder}.${extras}` : `Updated ${next.name}. It now works in ${folder}.${extras}`
@@ -4174,6 +4187,10 @@ export function install(rt) {
     if (!rt.isBotSession(exec.agent?.id)) return undefined
     if (exec.name === BLOCKING_QUESTION_TOOL) return `Bots cannot use ${BLOCKING_QUESTION_TOOL}. Ask with ask_user in your own chat, or ask in your reply.`
     const botId = rt.selfOf(exec.agent?.id)
+    if (botId && (exec.name.startsWith('schedule_') || ['record_routine', 'group_schedule_create', 'create_bot', 'delegate_work', 'post_to_group', 'message_bot'].includes(exec.name))
+      && rt.chatOf(botId) === exec.agent?.id && rt.workerSessions?.pace?.scope(rt.botOf(botId))) {
+      return 'Proactive work cannot create schedules or wake other chats. Use your own watch, come_back or a scoped worker.'
+    }
     if (botId && rt.isPluginToolBlockedForBot?.(botId, exec.name)) {
       return `Tool "${exec.name}" is disabled for this Bot by the current plugin configuration.`
     }

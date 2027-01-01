@@ -1,6 +1,13 @@
 // Korean (ko) localization for DS Bot client and DSH settings namespaces.
 
 export const KO = {
+  "Proactive work": "주도적 작업",
+  "Responsibility": "담당 업무",
+  "Leave blank to ask for a suggestion": "비워 두면 제안을 요청합니다",
+  "Scheduled return": "예약된 후속 작업",
+  "Next check": "다음 확인",
+  "Results / tokens today": "오늘 결과 수 / 토큰 수",
+  "Match any keyword": "하나 이상의 키워드 일치",
   "Stall alert": "정체 알림",
   "Stall threshold (seconds)": "정체 기준(초)",
   "Hourly limit": "시간당 전달 한도",

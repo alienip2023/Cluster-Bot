@@ -9,7 +9,7 @@ const filters = {
   room: 'message, member_done, goal_change, task_change',
   work: 'completed, blocked, failed, stale',
 }
-const sources = () => ({ session: t('Session'), room: t('Group chat'), work: t('Task'), watchdog: t('Stall alert'), github: 'GitHub', rss: 'RSS / Atom', http: 'HTTPS', mail: t('Mail'), folder: t('Folder') })
+const sources = () => ({ session: t('Session'), room: t('Group chat'), work: t('Task'), watchdog: t('Stall alert'), github: 'GitHub', rss: 'RSS / Atom', http: 'HTTPS', mail: t('Mail'), folder: t('Folder'), push: 'API · Push' })
 const modes = () => ({ notify: t('Inbox'), context: t('Context'), wake: t('Wake Bot') })
 const states = () => ({ active: t('Active'), error: t('Error'), paused: t('Paused'), completed: t('Completed') })
 const button = (label, onClick, disabled = false) => h('button', { type: 'button', className: 'bt-soft bt-soft-sm', disabled, onClick }, label)
@@ -38,6 +38,8 @@ export function watchBody(d, roster) {
     if (filters[kind] && d.events?.trim()) config.events = split(d.events)
     return { ...delivery, kind, config, ...(bot ? { bot } : {}) }
   }
+  if (kind !== 'http' && d.only?.trim()) delivery.only = d.only.split(/[,，;；\n]/).map(s => s.trim()).filter(Boolean)
+  if (kind === 'push') return { ...delivery, kind, config: { match: { sourceId: d.sourceId?.trim() || '', eventTypes: split(d.eventTypes) } } }
   const config = kind === 'github'
     ? { repo: d.repo?.trim(), private: !!d.private, prNumbers: split(d.numbers).map(Number), ...(d.signals ? { watch: split(d.signals) } : {}) }
     : kind === 'mail' ? { account: d.account?.trim(), folder: d.folder?.trim() || 'INBOX', from: d.from?.trim() || undefined, subject: d.subject?.trim() || undefined, unreadOnly: d.unreadOnly !== false }
@@ -47,7 +49,7 @@ export function watchBody(d, roster) {
 }
 
 function WatchEditor({ roster, bots, draft: d, change, save, busy }) {
-  const set = key => value => change({ ...d, [key]: value, ...(['botId', 'kind', 'private'].includes(key) ? { bot: '', sourceBot: '', roomId: '', events: '' } : {}) })
+  const set = key => value => change({ ...d, [key]: value, ...(['botId', 'kind', 'private'].includes(key) ? { bot: '', sourceBot: '', roomId: '', events: '', only: '' } : {}) })
   const field = (key, label, placeholder, type = 'text') => h(SettingRow, { label, asLabel: true },
     h('input', { className: 'bt-bs-input', value: d[key] ?? '', placeholder, type, disabled: busy,
       ...(key === 'maxPerHour' ? { min: 1, max: 120 } : type === 'number' ? { min: 60, max: 86400 } : {}), onChange: e => set(key)(e.target.value) }))
@@ -75,12 +77,36 @@ function WatchEditor({ roster, bots, draft: d, change, save, busy }) {
       d.kind === 'folder' && h(Fragment, null,
         field('path', t('Relative to working folder'), '.'), field('extensions', t('File extensions'), 'md, pdf')),
       (d.kind === 'rss' || d.kind === 'http') && field('url', 'URL', 'https://…'),
+      d.kind === 'push' && h(Fragment, null, field('sourceId', 'sourceId'), field('eventTypes', 'eventTypes', 'build.failed, deployment.ready')),
+      ['github', 'mail', 'folder', 'rss', 'push'].includes(d.kind) && field('only', t('Match any keyword'), 'iOS, docs, CI'),
       remoteAllowed(d, roster) && readers.length > 0 && select('bot', t('Runs on'), [['', t('Local')], ...botOptions(readers)])),
     field('name', t('Name')), field('intervalSec', t('Interval (seconds)'), '60–86400', 'number'),
     field('maxPerHour', t('Hourly limit'), '12', 'number'),
     select('mode', t('Mode'), Object.entries(modes())), toggle('once', t('Once')),
     h(SettingRow, { label: d.id ? d.name : t('First check sets a baseline') }, buttons(button(t('Cancel'), () => change(null), busy),
       button(t('Save'), () => save(watchBody(d, roster)), busy || !d.botId || !(d.intervalSec >= 60 && d.intervalSec <= 86400)))))
+}
+
+const paceState = status => ({ held: t('Paused'), active: t('Active'), running: t('Running'), waiting: t('Waiting') })[status]
+function DutyRow({ row, name, save, locked }) {
+  const [edit, setEdit] = useState(null)
+  const ref = { botId: row.botId, revision: row.revision }
+  const when = slot => [new Date(slot.at).toLocaleString(), slot.plan].filter(Boolean).join(' · ')
+  const hint = [row.running && t('Running'), row.held && t('Paused'), row.text,
+    row.on && !row.held && row.look && t('Next check') + ': ' + when(row.look),
+    row.today && t('Results / tokens today') + ': ' + row.today.results + ' / ' + row.today.tokens].filter(Boolean).join(' · ')
+  return h(Fragment, null,
+    h(SettingRow, { label: name, hint, stack: true }, buttons(
+      row.on && button(row.held ? t('Resume') : t('Pause'), () => save({ ...ref, action: row.held ? 'resume' : 'hold' }), locked || !!edit),
+      button(t('Edit'), () => setEdit({ ...ref, action: 'set', on: row.on, text: row.text }), locked || !!edit))),
+    edit && h(Fragment, null,
+      h(SwitchRow, { label: t('Proactive work'), on: edit.on, disabled: locked, onChange: on => setEdit({ ...edit, on }) }),
+      h(SettingRow, { label: t('Responsibility'), asLabel: true, stack: true },
+        h('textarea', { className: 'bt-bs-input', value: edit.text, disabled: locked, maxLength: 2000, placeholder: t('Leave blank to ask for a suggestion'),
+          onChange: e => setEdit({ ...edit, text: e.target.value }) })),
+      buttons(button(t('Cancel'), () => setEdit(null), locked), button(t('Save'), () => save(edit, () => setEdit(null)), locked))),
+    row.next && h(SettingRow, { label: t('Scheduled return'), hint: when(row.next) },
+      button(t('Cancel'), () => save({ ...ref, action: 'cancel', returnId: row.next.id }), locked)))
 }
 
 export function EventCenter({ roster, actions, start, active }) {
@@ -136,20 +162,23 @@ export function EventCenter({ roster, actions, start, active }) {
         h(SelectMenu, { label: t('Bot'), value: filter, onChange: setFilter, options: options([['', t('All Bots')], ...botOptions(bots)]) }),
         h(SearchInput, { value: query, onChange: search, label: t('Search events') }))),
       h(StatusAlert, { error })),
+    !!data?.duties?.length && h(SettingSection, { title: t('Proactive work') },
+      data.duties.filter(matches).map(row => h(DutyRow, { key: row.botId, row, name: owner(row.botId), locked,
+        save: (body, done) => run(async () => { await actions.initiativeSave(body); done?.(); await refresh() }) }))),
     draft && h(WatchEditor, { roster, bots, draft, change, busy: locked, save: body => write(actions.watchSave, body) }),
     h(SettingSection, { title: t('Watches') },
       !watches.length && h(EmptyState, null, !data && !error ? t('Loading…') : t('No watches')),
       watches.map(w => {
         const ref = { botId: w.botId, id: w.id }
-        const paused = w.status === 'paused'
+        const paused = w.status === 'paused' || w.held
         const done = w.status === 'completed'
         const hint = [owner(w.botId), sources()[w.kind], w.private && t('Private'), w.node || t('Local'), states()[w.status],
-          modes()[w.mode], w.once && t('Once'), w.intervalSec + ' s', w.pauseReason === 'rate_limit' && t('Rate limited'), w.attempts && t('Retry') + ': ' + w.attempts, w.lastCheckedAt && t('Last check') + ': ' + new Date(w.lastCheckedAt).toLocaleString(), w.error].filter(Boolean).join(' · ')
+          w.held && t('Paused'), w.only?.join(', '), modes()[w.mode], w.once && t('Once'), w.intervalSec + ' s', w.pauseReason === 'rate_limit' && t('Rate limited'), w.attempts && t('Retry') + ': ' + w.attempts, w.lastCheckedAt && t('Last check') + ': ' + new Date(w.lastCheckedAt).toLocaleString(), w.error].filter(Boolean).join(' · ')
         return h(SettingRow, { key: w.id, label: confirm === w.id ? t('Delete {name}?', { name: w.name }) : w.name, hint, stack: true },
           confirm === w.id ? buttons(button(t('Cancel'), () => setConfirm(null)), button(t('Delete'), () => write(actions.watchDelete, ref), locked))
             : buttons(!done && !paused && button(t('Run check now'), () => write(actions.watchPoll, ref), locked || w.busy),
               w.pauseReason && button(t('Replay event'), () => write(actions.watchReplay, { ...ref, eventId: w.pendingId }), locked),
-              !done && !w.pauseReason && button(paused ? t('Resume') : t('Pause'), () => write(actions.watchSave, { ...ref, paused: !paused }), locked),
+              !done && !w.pauseReason && !w.held && button(paused ? t('Resume') : t('Pause'), () => write(actions.watchSave, { ...ref, paused: !paused }), locked),
               !done && button(t('Edit'), () => change(w), locked || w.pending || !!draft), button(t('Delete'), () => setConfirm(w.id), locked)))
       })),
     h(SettingSection, { title: t('Recent events') },
@@ -163,9 +192,11 @@ export function EventCenter({ roster, actions, start, active }) {
           buttons(button(open ? t('Hide details') : t('Details'), () => run(async () => setDetail(open ? null : await actions.eventRead(ref))), busy),
             e.unread && button(t('Mark as read'), () => write(actions.eventAck, ref), locked)),
           open && h('ul', null, detail.titles.map((title, i) => h('li', { key: i }, title)),
+            detail.aside?.titles.map((title, i) => h('li', { key: 'aside-' + i }, title)),
             detail.tasks?.map(task => h('li', { key: task.taskId }, [task.taskId, task.botId, task.prevStatus, task.status].filter(Boolean).join(' → ')))))
       })),
     !!data?.nodes.length && h(SettingSection, { title: t('Remote nodes') },
       data.nodes.map(n => h(SettingRow, { key: n.botId, label: owner(n.botId) + ' · ' + n.node,
-        hint: [n.online ? t('Online') : t('Offline'), t('Active') + ': ' + n.active, t('Paused') + ': ' + n.paused, t('Error') + ': ' + n.error].join(' · ') }))))
+        hint: [n.online ? t('Online') : t('Offline'), n.initiative && t('Proactive work') + ': ' + paceState(n.initiative),
+          t('Active') + ': ' + n.active, t('Paused') + ': ' + n.paused, t('Error') + ': ' + n.error].filter(Boolean).join(' · ') }))))
 }

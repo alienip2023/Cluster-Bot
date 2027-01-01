@@ -757,6 +757,7 @@ export function teamActions({ call, after, partFor, roster, ui, live, cards, hel
     pluginsRetry: () => after(call('plugins-retry', {})),
     schedules: () => call('schedules'),
     eventCenter: () => call('events-list'),
+    initiativeSave: body => after(call('events-initiative', body)),
     watchSave: body => after(call('events-watch-save', body)),
     watchDelete: body => after(call('events-watch-delete', body)),
     watchReplay: body => after(call('events-dlq-replay', body)),

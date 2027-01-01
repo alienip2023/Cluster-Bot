@@ -46,3 +46,37 @@ test('event dedupe is isolated by token, source and target book across reloads',
   assert.equal((await reloaded.ingestEvent(principal('third-token'), body)).status, 'accepted')
   await assert.rejects(service.ingestEvent({ ...first, hasScope: () => false }, body), { status: 403 })
 })
+
+test('push watches consume only explicit local targets and survive missed notifications through the API ledger', async t => {
+  const { externalWatches } = await import('../src/host/event-watches.js')
+  const bots = { a: { id: 'a' }, b: { id: 'b' } }
+  const rows = []
+  const messages = []
+  const rt = {
+    home: '/unused', ctx: {}, state: { bots, rooms: {} }, botOf: id => bots[id],
+    deliver: async m => messages.push(m),
+    ledger: { records: () => rows, lastSeq: () => rows.length, append: (_, row) => rows.push(row), written: async () => {} },
+  }
+  const principal = { keyId: 'local', name: 'local', hasScope: () => true, assertBotAccess: () => ({ ok: true }), canAccessBot: () => true }
+  const routes = createApiRoutes(rt, { auth: {}, runs: {}, sseClients: new Set() })
+  t.after(() => routes.dispose())
+  const send = body => routes.service.ingestEvent(principal, { source: 'ci', type: 'failed', title: 'Build', body: 'private', ...body })
+  await send({ botId: 'a' })
+  const events = externalWatches(rt, () => true, async () => {})
+  rt.workerSessions = { events }
+  const { id } = await events.create(bots.a, { kind: 'push', config: { match: { sourceId: 'ci', eventTypes: ['failed'] } } })
+  for (const body of [{}, { botId: 'b' }, { botId: 'a', type: 'ok' }]) assert.deepEqual((await send(body)).matchedSubscriptions, [])
+  await send({ botId: 'a', dryRun: true })
+  await events.check(bots.a, id)
+  assert.equal(messages.length, 0)
+  const payload = { botId: 'a', eventId: 'id1' }
+  assert.deepEqual((await send(payload)).matchedSubscriptions, [id])
+  await new Promise(setImmediate)
+  assert.equal((await send(payload)).status, 'duplicate')
+  delete rt.workerSessions
+  await send({ botId: 'a' })
+  await events.check(bots.a, id)
+  await events.check(bots.a, id)
+  assert.equal(messages.length, 2)
+  assert.doesNotMatch(JSON.stringify(bots), /"private"/)
+})

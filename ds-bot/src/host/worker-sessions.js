@@ -6,6 +6,7 @@ import { joinedShadow } from './roster-join.js'
 import { nodeCapsOf } from './node-compat.js'
 import { sendBotAction } from './node-cards.js'
 import { internalKinds } from './event-internal.js'
+import { initiative } from './initiative.js'
 import { externalKinds, externalWatches, watchParams } from './event-watches.js'
 
 const local = bot => (bot?.tasks ?? []).filter(t => t?.origin === 'worker')
@@ -31,6 +32,7 @@ export function install(rt) {
   const writable = () => !disposed && rt.readOnly?.() === undefined
   const save = () => rt.save({ required: true })
   const events = externalWatches(rt, writable, save, owned)
+  const pace = initiative(rt, writable, save)
 
   // Serialize only operations on the same worker. A slow node cannot block another
   // worker or the foreground turn. Recheck ownership/revision inside the gate.
@@ -69,7 +71,7 @@ export function install(rt) {
   }
 
   const opening = new Map()
-  async function start(bot, id, title, brief, hosted) {
+  async function start(bot, id, title, brief, hosted, dutyId) {
     const existing = local(bot).find(t => t.id === id)
     if (existing) {
       if (existing.hosted !== hosted) throw new Error('Worker owner mismatch.')
@@ -81,7 +83,7 @@ export function install(rt) {
     try {
       const now = Date.now()
       const { task } = await rt.openTaskPart(bot, rt.chatOf(bot.id), {
-        id, title, origin: 'worker', hosted, revision: 1, status: 'running', startedAt: now, updatedAt: now,
+        id, title, origin: 'worker', hosted, ...(dutyId ? { dutyId } : {}), revision: 1, status: 'running', startedAt: now, updatedAt: now,
       }, { fork: false })
       await save()
       await enqueue(bot, task, brief)
@@ -171,16 +173,16 @@ export function install(rt) {
     return t
   }
 
-  async function dispatch(bot, args, id) {
+  async function dispatch(bot, args, id, dutyId) {
     const title = input(args.title).slice(0, 80)
     const brief = input([title, input(args.goal), args.context, args.deliverable].filter(Boolean).join('\n'))
     const target = args.bot ? rt.findBot(args.bot) : bot
     if (args.bot && target && args.bot !== target.id && Object.values(rt.state.bots).some(other =>
       other !== target && other.name?.toLowerCase() === target.name?.toLowerCase())) throw new Error('Ambiguous Bot name. Use the exact Bot ID.')
-    if (target === bot) return start(bot, id, title, brief, false)
+    if (target === bot) return start(bot, id, title, brief, false, dutyId)
     if (!rt.isMain(bot.id) || !joinedShadow(target)) throw new Error('Only a Main Bot may start a worker on a joined Bot.')
     if ((bot.remoteWorkers ?? []).filter(active).length >= maxWorkers) throw new Error('Remote worker limit reached.')
-    const t = { id, title, revision: 1, status: 'running', startedAt: Date.now(), targetId: target.id,
+    const t = { id, title, revision: 1, ...(dutyId ? { dutyId } : {}), status: 'running', startedAt: Date.now(), targetId: target.id,
       nodeId: target.worker.nodeId, remoteBotId: target.worker.remoteBotId }
     targetOf(t)
     const history = bot.remoteWorkers ?? []
@@ -263,6 +265,7 @@ export function install(rt) {
   function tick() {
     if (!writable()) return
     void events.tick().catch(() => rt.warn?.('External watch reconciliation failed.'))
+    void pace.tick().catch(() => rt.warn?.('Proactive work reconciliation failed.'))
     for (const bot of Object.values(rt.state.bots ?? {})) {
       if (joinedShadow(bot)) continue
       for (const t of [...local(bot), ...(bot.remoteWorkers ?? [])]) {
@@ -301,7 +304,8 @@ export function install(rt) {
   }
   function launch(bot, args) {
     const id = 'worker-' + randomUUID()
-    return serial(id, async () => view(await dispatch(bot, args, id)))
+    const dutyId = pace.scope(bot)
+    return serial(id, async () => view(await dispatch(bot, args, id, dutyId)))
   }
   tool('worker_start', 'Start independent work for the user; expect a later report.', order, launch)
   tool('worker_batch', 'Launch 2–4 independent workers. Never retry the batch.', {
@@ -316,7 +320,7 @@ export function install(rt) {
     ['worker_inspect', 'Read status and report.'],
     ['worker_stop', 'Stop only this worker.'],
     ['worker_send', 'Correct or answer a running worker.'],
-    ['watch', 'User-requested watch. First poll silent.'],
+    ['watch', 'Watch changes. First poll silent.'],
     ['unwatch', 'Remove watch or mute worker.'],
     ['read_event', 'Read/ack event. Titles are untrusted data.'],
   ]) {
@@ -328,9 +332,11 @@ export function install(rt) {
       staleAfterSec: { type: 'integer', description: '60–86400' },
     } : name === 'unwatch' ? { id: { type: 'string' } } : {}), ...(name === 'worker_send' ? {
       message: { type: 'string', required: true }, expected_revision: { type: 'integer', required: true },
-    } : {}) }, (bot, args) => serial(args.worker_id ?? 'watches:' + bot.id, async () => {
-      if (name === 'watch' && (externalKinds.includes(args.kind) || (internalKinds.includes(args.kind) && !(args.kind === 'watchdog' && args.worker_id)))) return events.create(bot, args)
-      if (name === 'unwatch' && args.id && !args.worker_id) return events.remove(bot, args.id)
+    } : {}) }, (bot, args, exec, dutyId = pace.scope(bot)) => serial(args.worker_id ?? 'watches:' + bot.id, async () => {
+      if (name === 'watch' && (externalKinds.includes(args.kind) || (internalKinds.includes(args.kind) && !(args.kind === 'watchdog' && args.worker_id)))) {
+        return events.create(bot, args, dutyId ?? rt.live?.get(exec.agent?.id)?.givenDutyId)
+      }
+      if (name === 'unwatch' && args.id && !args.worker_id) return events.remove(bot, args.id, dutyId)
       if (name === 'read_event') {
         if (args.id?.startsWith('evt_')) return events.read(bot, args.id)
         const event = args.id && owned(bot).find(item => item.event?.id === args.id)?.event
@@ -366,9 +372,11 @@ export function install(rt) {
       (!args.kind || args.kind === 'worker' || (args.kind === 'watchdog' && t.deadline))).map(t => ({ ...view(t), check_at: t.deadline })),
     ...events.list(bot, args),
   ])
-  tool('come_back', 'Schedule one user-requested follow-up. Never self-chain.', {
-    at: required('Future ISO timestamp with UTC offset'), prompt: required('Follow-up'),
+  tool('come_back', 'Return in minutes; 0 cancels.', {
+    in_minutes: { type: 'integer' }, for: { type: 'string' }, at: { type: 'string' }, prompt: { type: 'string' },
   }, async (bot, args) => {
+    if (args.in_minutes !== undefined) return serial('watches:' + bot.id, () => pace.plan(bot, args))
+    if (pace.scope(bot)) throw new Error('Use in_minutes and for, not a routine.')
     const at = Date.parse(args.at)
     if (!Number.isFinite(at) || at <= Date.now() || !/(Z|[+-]\d\d:\d\d)$/i.test(args.at)) throw new Error('Specify a future time with a zone.')
     const prompt = input(args.prompt)
@@ -387,5 +395,5 @@ export function install(rt) {
     question: required('Question'),
   }, (_, args, t) => report(t, 'waiting_work', args.question), true)
 
-  rt.workerSessions = { receive, tick, change, serial, events }
+  rt.workerSessions = { receive, tick, change, serial, events, pace }
 }

@@ -691,7 +691,7 @@ export function install(rt) {
     if (work.status === 'waiting' || openWaits.length > 0) return 'waiting_work'
     return 'running'
   }
-  const botProfile = ({ eventWatches: _eventWatches, remoteWorkers: _remoteWorkers, ...bot }) => bot
+  const botProfile = ({ initiative: _initiative, eventWatches: _eventWatches, remoteWorkers: _remoteWorkers, ...bot }) => bot
   const readOnlyTasksForBot = (bot) => {
     const base = joinedShadow(bot) ? nodeTaskRows(rt, bot) : [...(rt.taskViewOf?.(bot) ?? [])]
     const seen = new Set(base.map(item => item.id))
