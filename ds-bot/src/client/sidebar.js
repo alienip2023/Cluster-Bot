@@ -26,7 +26,7 @@ import { chatRoom, dshCollapsed } from './chat-room.js'
 import { ESCAPE_PRIORITY, useEscape } from './overlay-hooks.js'
 import { InboxEntry, waitLineOf, waitsOf } from './inbox-summary.js'
 import { botRowClick, remoteHomeOf } from './row-actions.js'
-import { SidebarTaskPill, taskCountsOf } from './bot-tasks.js'
+import { SidebarTaskPill, taskCountsOf, hasTaskPanel } from './bot-tasks.js'
 import { awayText, joinNames, minutesLabel, statusFacts, useMinuteNow, waitText } from './bot-status.js'
 
 // Maximum retries to collapse DSH's own sidebar before stopping, so a shell that
@@ -148,7 +148,7 @@ const BotRow = memo(function BotRow({ bot, roster, actions, useSessions, useBotC
   const id = bot.id
   const part = currentPart(bot)
   const joined = remoteHomeOf(bot)
-  const taskCounts = joined ? taskCountsOf({ bot }) : { active: 0, waitingApproval: 0 }
+  const taskCounts = hasTaskPanel(bot) ? taskCountsOf({ bot }) : { active: 0, waitingApproval: 0 }
   const livePreview = useSessions(list => previewOf(list, part, roster.exchangeTurns[part]))
   const preview = livePreview || roster.botTails?.[id]?.preview
   const completionUnread = useBotCompletions(unread => unread[part] === true)
@@ -234,7 +234,7 @@ const BotRow = memo(function BotRow({ bot, roster, actions, useSessions, useBotC
   const openTasks = async () => {
     if (await openChat() !== false) actions.openTaskDeck?.(id)
   }
-  const taskBadge = joined ? h(SidebarTaskPill, { active: taskCounts.active, waitingApproval: taskCounts.waitingApproval, onClick: openTasks }) : null
+  const taskBadge = taskCounts.active ? h(SidebarTaskPill, { active: taskCounts.active, waitingApproval: taskCounts.waitingApproval, onClick: openTasks }) : null
   const label = [bot.name, machine, main ? t('Main Bot') : '', pinned ? t('Pinned') : '', running || away ? t('Working') : '', taskCounts.active > 0 ? t('{count} background tasks running', { count: taskCounts.active }) : '', waitsFor, waitLine || deferredWaitLine || '', unread ? t('Unread activity') : ''].filter(Boolean).join(', ')
   if (tile && wide) {
     return h('div', { className: 'bt-tile-wrap', ref: bindPointerMenu(actions.openMenu, () => ({ kind: 'bot', id })) }, h('button', {

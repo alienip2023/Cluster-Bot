@@ -4,7 +4,7 @@
 import { JsonRpcPeer, wireProcess, EventQueue } from './jsonrpc.js'
 import { PROBE_FORCE_KILL_AFTER_MS, cleanEnv, findEngineExecutableForLaunch, probeEnv, spawnAgent, terminateChild } from './discover.js'
 import { bareToolName, isMetaToolCall, sortEfforts } from './engines.js'
-import { stdioBridgePath } from './mcp-bridge.js'
+import { stdioBridgeEnv, stdioBridgePath } from './mcp-bridge.js'
 
 // The name the loopback MCP server is registered under in each thread's config.
 const MCP_SERVER = 'dsbot'
@@ -41,9 +41,7 @@ function teamMcpConfig(mcp) {
     command: process.execPath,
     args: [stdioBridgePath(), '--no-notification-stream'],
     env: {
-      ELECTRON_RUN_AS_NODE: '1',
-      DSBOT_MCP_URL: mcp.url,
-      DSBOT_MCP_TOKEN: mcp.token,
+      ...stdioBridgeEnv(mcp),
       NO_PROXY: loopback,
       no_proxy: loopback,
     },

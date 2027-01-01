@@ -1,6 +1,28 @@
 // Generated from src/shared/release-notes.json and ../CHANGELOG.md by `npm run build` (scripts/build-client.mjs). Do not edit by hand.
 export const RELEASE_NOTES = [
   {
+    "version": "4.14.13",
+    "date": "2027-01-01",
+    "notes": {
+      "zh": {
+        "items": [
+          "事件中心可以监听会话、群聊、任务、GitHub、订阅源、邮件与本地文件夹。",
+          "限流或多次投递失败后，可在事件中心手动重放。",
+          "支持独立 Worker 会话和指定节点采集，配套 AI Cluster 0.5.2。"
+        ],
+        "intro": "Cluster-Bot ds-v4.14.13"
+      },
+      "en": {
+        "items": [
+          "Watch sessions, group chats, work, GitHub, feeds, mail and local folders in Event center.",
+          "Replay events paused by hourly limits or repeated delivery failures.",
+          "Run independent worker sessions and select a reader node with AI Cluster 0.5.2."
+        ],
+        "intro": "Cluster-Bot ds-v4.14.13"
+      }
+    }
+  },
+  {
     "version": "4.14.12",
     "date": "2026-12-27",
     "notes": {

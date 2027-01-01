@@ -4,6 +4,7 @@
 // mark that sits in refined grayscale when inactive and blooms into full brand
 // color with a light sweep (matching Connectors) when activated or enabled.
 import { createElement as h, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { ConnectorsPage } from './connectors-page.js'
 import { Switch } from './bot-settings.js'
 import { writeClipboard } from './dsh-primitives.js'
 import { BotAvatar } from './mark.js'
@@ -22,6 +23,7 @@ const PREVIEW_COUNT = 6
 
 const CATEGORIES = [
   ['all', 'All'],
+  ['connectors', 'Connectors'],
   ['browser', 'Browser'],
   ['tools', 'Tools'],
   ['productivity', 'Productivity'],
@@ -830,7 +832,7 @@ export function PluginsPage({ roster, actions, Section, Row, initialFilter = nul
 
   // Only show categories that actually have plugins (plus All and Browser).
   const availableCategories = useMemo(() => {
-    const present = new Set(['all', 'browser'])
+    const present = new Set(['all', 'browser', 'connectors'])
     for (const p of plugins) {
       if (p.slot) present.add(p.slot)
       if (p.category) present.add(p.category)
@@ -990,8 +992,8 @@ export function PluginsPage({ roster, actions, Section, Row, initialFilter = nul
         h('input', {
           type: 'search',
           value: query,
-          placeholder: t('Search plugins'),
-          'aria-label': t('Search plugins'),
+          placeholder: t('Search plugins and connectors'),
+          'aria-label': t('Search plugins and connectors'),
           onChange: e => setQuery(e.target.value),
         })),
       h('button', {
@@ -1027,7 +1029,9 @@ export function PluginsPage({ roster, actions, Section, Row, initialFilter = nul
         onClick: openEnginePlugins,
       }, t('Engine plugins'), h(ChevronRightIcon)) : null),
     !searching && category === 'all' ? windowPlugins : null,
-    loading && !view
+    category === 'connectors' || (searching && category === 'all')
+      ? h(ConnectorsPage, { key: category, roster, actions, extensionQuery: query }) : null,
+    category === 'connectors' ? null : loading && !view
       ? h(DelayedLoading, null, h('p', { className: 'bt-plg-empty' }, t('Loading…')))
       : [
         showBrowserSection ? h('section', { key: 'browser-slot', className: 'bt-plg-section bt-plg-browser-sec' },

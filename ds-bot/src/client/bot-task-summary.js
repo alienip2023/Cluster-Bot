@@ -1,5 +1,9 @@
 import { createElement as h } from 'react'
 import { t } from './i18n.js'
+import { isJoinedRemote } from './joined-errors.js'
+
+// Retired local DM tasks are history, not active worker sessions.
+export const hasTaskPanel = bot => isJoinedRemote(bot) || bot?.tasks?.some(task => task?.id?.startsWith('worker-')) === true
 
 export const ACTIVE_TASK_STATUSES = new Set(['running', 'waiting_work', 'waiting_approval'])
 

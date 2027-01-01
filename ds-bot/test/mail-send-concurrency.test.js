@@ -2279,3 +2279,62 @@ test('R5 P2-2: stale lease failure on Card A does not close shared Gmail session
   assert.deepEqual(postedSubjects, ['Card B Live'])
   assert.equal(rt.state.mailRequests.m1.find(r => r.id === cardB.id).status, 'sent')
 })
+
+test('mail watches pin account, use only search, and recheck offFor after async reads', async t => {
+  const gate = Promise.withResolvers()
+  let calls = 0
+  const { rt, delivered } = await setupMailRuntime(t, {
+    connect: async () => ({
+      kind: 'imap', usable: true, async close() {},
+      async search(args) {
+        assert.deepEqual(args, { folder: 'INBOX', from: 'sender', subject: 'news', unread: true, limit: 20, restrictFolder: true })
+        calls++
+        if (calls === 1) return []
+        if (calls === 2) await gate.promise
+        return [{ uid: 2, subject: 'news', from: 'sender', date: 'today', body: 'private' }]
+      },
+    }),
+  })
+  const bot = rt.botOf('m1')
+  const events = rt.workerSessions.events
+  const args = { kind: 'mail', config: { from: 'sender', subject: 'news' } }
+  await assert.rejects(events.create(bot, { ...args, bot: 'other' }), /local only/)
+  await events.create(bot, args)
+  await events.tick()
+  const w = bot.eventWatches[0]
+  assert.equal(w.source.account, ACCOUNT.id)
+  w.nextAt = 0
+  const pending = events.tick()
+  await new Promise(resolve => setImmediate(resolve))
+  rt.state.connectors.mail.offFor = [bot.id]
+  gate.resolve()
+  await pending
+  assert.equal(delivered.length, 0)
+  await assert.rejects(events.create(bot, args), /Enable Mail/)
+  rt.state.connectors.mail.offFor = []
+  w.nextAt = 0
+  await events.tick()
+  assert.equal(delivered.length, 1)
+  const id = delivered[0].exchangeId
+  assert.deepEqual((await events.read(bot, id)).titles, ['[2] sender — news'])
+  assert.doesNotMatch(JSON.stringify(w), /private/)
+  rt.state.connectors.mail.offFor = [bot.id]
+  await assert.rejects(events.read(bot, id), /unavailable/)
+})
+
+test('Gmail watch scopes the default folder to INBOX and fetches only metadata', async () => {
+  const calls = []
+  const session = connectGmail(GMAIL_ACCOUNT, {
+    token: () => 'fixture',
+    fetch: async url => {
+      calls.push(new URL(url))
+      return Response.json(calls.length === 1 ? { messages: [{ id: 'a' }] } : { id: 'a', payload: { headers: [] } })
+    },
+  })
+  try {
+    await session.search({ folder: 'INBOX', restrictFolder: true })
+    assert.equal(calls[0].searchParams.get('labelIds'), 'INBOX')
+    assert.equal(calls[1].searchParams.get('format'), 'metadata')
+    assert.equal(calls.length, 2)
+  } finally { await session.close() }
+})

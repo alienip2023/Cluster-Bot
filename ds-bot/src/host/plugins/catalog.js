@@ -690,8 +690,9 @@ async function readBoundedText(response, maxBytes) {
 
 // Perform an HTTPS GET whose TCP socket connects strictly to a DNS-validated public IP
 // (eliminating the DNS rebinding TOCTOU window between validation and connection).
-function httpsGetPinned(urlText, { dnsLookup = lookup, signal, maxBytes = MAX_REGISTRY_BYTES } = {}) {
+export function httpsGetPinned(urlText, { dnsLookup = lookup, signal, maxBytes = MAX_REGISTRY_BYTES, etag, accept, githubAuthorization } = {}) {
   const parsed = new URL(urlText)
+  if (githubAuthorization && parsed.origin !== 'https://api.github.com') throw new Error('Unexpected GitHub origin.')
   return new Promise((resolve, reject) => {
     let settled = false
     const finish = (err, value) => {
@@ -741,22 +742,25 @@ function httpsGetPinned(urlText, { dnsLookup = lookup, signal, maxBytes = MAX_RE
       method: 'GET',
       servername: parsed.hostname,
       lookup: pinnedLookup,
+      agent: false,
       headers: {
         Host: parsed.host,
-        Accept: 'application/json',
-        'User-Agent': 'Cluster-Bot-Plugin-Catalog/1',
+        Accept: accept ?? 'application/json',
+        'User-Agent': accept ? 'Cluster-Bot-Watches/1' : 'Cluster-Bot-Plugin-Catalog/1',
+        ...(etag ? { 'If-None-Match': etag } : {}),
+        ...(githubAuthorization ? { Authorization: githubAuthorization } : {}),
       },
       signal,
     }, (res) => {
       const status = res.statusCode ?? 0
       if (status >= 300 && status < 400) {
         const location = typeof res.headers.location === 'string' ? res.headers.location : null
-        res.resume()
+        res.destroy()
         finish(null, { status, location, text: '' })
         return
       }
       if (status < 200 || status >= 300) {
-        res.resume()
+        res.destroy()
         finish(new Error(`Registry responded with HTTP ${status}.`))
         return
       }
@@ -779,7 +783,7 @@ function httpsGetPinned(urlText, { dnsLookup = lookup, signal, maxBytes = MAX_RE
         chunks.push(bytes)
       })
       res.on('end', () => {
-        finish(null, { status, location: null, text: Buffer.concat(chunks, total).toString('utf8') })
+        finish(null, { status, location: null, text: Buffer.concat(chunks, total).toString('utf8'), etag: res.headers.etag })
       })
       res.on('error', err => finish(err))
     })

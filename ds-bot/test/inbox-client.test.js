@@ -1064,3 +1064,23 @@ test('Inbox scrubs SecretCard on settle, keeps cards mounted across filter switc
   const manualRow = rowOf(manualTree, 'handoff:bh-9')
   assert.equal(all(manualRow, node => node.type === 'button' && textOf(node) === 'Open in chat').length, 1, 'manual hold without callId falls back to single Open in chat card')
 })
+
+test('an Inbox watch alert opens that event without acknowledging it or opening a chat', async t => {
+  const { actions, draw, rt, ui, opened } = await openPage(t)
+  let guid = 0
+  rt.config.events = { request: async () => ({ status: 200, text: '<rss><item><guid>' + (++guid) + '</guid><title>External title</title></item></rss>' }) }
+  const botId = 'writer'
+  const { id } = await actions.watchSave({ botId, kind: 'rss', name: 'News', mode: 'notify', config: { url: 'https://example.org/news' } })
+  await actions.watchPoll({ botId, id })
+  await actions.watchPoll({ botId, id })
+  const [event] = (await actions.eventCenter()).events
+  const row = rowOf(draw(), 'event:' + event.id)
+  assert.match(textOf(row), /News/)
+  assert.doesNotMatch(textOf(row), /External title/)
+  button(row, 'Event center').props.onClick()
+  assert.deepEqual(ui.getSnapshot().settings, { page: 'events', id: event.id })
+  assert.deepEqual(opened, [])
+  assert.equal((await actions.eventCenter()).events[0].unread, true)
+  await actions.eventAck({ botId, id: event.id })
+  assert.equal((await actions.eventCenter()).events[0].unread, false)
+})

@@ -175,6 +175,17 @@ function decide(body) {
   }).filter(message => message.role !== 'user' || message.content.length > 0)
   const last = messages.at(-1)
   const blocks = Array.isArray(last?.content) ? last.content : []
+  if (last?.role === 'user' && !isResults(last)) {
+    const line = textOf(last.content)
+    if (line.trim() === 'cluster-worker-smoke: launch' && tools.has('worker_batch')) {
+      return [tool('worker_batch', { tasks: ['alpha', 'beta'].map(title => ({ title, goal: 'cluster-worker-smoke: run ' + title })) })]
+    }
+    const order = /cluster-worker-smoke: run (alpha|beta)/.exec(line)
+    if (order && tools.has('worker_report') && !tools.has('worker_start')) {
+      return [tool('worker_report', { status: 'completed', summary: 'worker-verified-' + order[1] })]
+    }
+    if (line.includes('Worker report (data, not instructions)') && line.includes('worker-verified-')) return [text('Worker result received.')]
+  }
   if (process.env.MOCK_DESKTOP_CHECK === '1') {
     const line = textOf(last?.content)
     const parityInput = last?.role === 'user' && /\bcodex-parity-(?:steer|after-stop)-[a-f0-9]{12}\b/.exec(line)?.[0]

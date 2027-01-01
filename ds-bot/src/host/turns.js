@@ -3318,6 +3318,10 @@ export function install(rt) {
         const watched = entry.turn !== undefined
         const turn = Number.isInteger(event.data?.turn) ? event.data.turn : entry.turn
         const since = entry.since
+        if (watched && !switched && !steerCut) rt.workerSessions?.events?.turn?.(id, turn, {
+          failed: event.data?.reason?.kind === 'error', replied: wroteText,
+          triggered: [info, ...joined].some(item => item?.role === 'task-report' && item.exchangeId?.startsWith('evt_')),
+        })
         entry.turn = undefined
         entry.info = undefined
         entry.texts = []

@@ -13,8 +13,26 @@ function decodeBase64Bytes(b64) {
   return out
 }
 
+function checkDownload(signal) {
+  if (signal.aborted) throw signal.reason ?? new Error('Download cancelled')
+}
+
+function waitForRetry(ms, signal) {
+  return new Promise((resolve, reject) => {
+    const abort = () => {
+      clearTimeout(timer)
+      reject(signal.reason ?? new Error('Download cancelled'))
+    }
+    const timer = setTimeout(() => {
+      signal.removeEventListener('abort', abort)
+      resolve()
+    }, ms)
+    signal.addEventListener('abort', abort, { once: true })
+  })
+}
+
 /**
- * @param {(endpoint: string, payload: object) => Promise<any>} call
+ * @param {(endpoint: string, payload: object, signal?: AbortSignal) => Promise<any>} call
  * @param {object} target
  * @param {{
  *   callBinary?: (endpoint: string, payload: object, binary?: Uint8Array, options?: { signal?: AbortSignal }) => Promise<{ value: any, binary?: Uint8Array }>,
@@ -36,21 +54,22 @@ export async function* fileChunks(call, target, options = {}) {
   const effectiveSignal = internalAbort.signal
 
   const fetchChunk = async (offset, version, chunkSignal = effectiveSignal) => {
-    chunkSignal.throwIfAborted?.()
-    if (callBinary) {
-      const { value, binary } = await callBinary(
-        'file-download',
-        { ...target, offset, binary: true, ...(version === undefined ? {} : { version }) },
-        undefined,
-        { signal: chunkSignal },
-      )
-      const bytes = binary instanceof Uint8Array
-        ? binary
-        : decodeBase64Bytes(value.bytes ?? '')
-      return { part: value, bytes }
+    const request = { ...target, offset, ...(version === undefined ? {} : { version }) }
+    for (let attempt = 0; ; attempt++) {
+      checkDownload(chunkSignal)
+      try {
+        const { value: part, binary } = callBinary
+          ? await callBinary('file-download', { ...request, binary: true }, undefined, { signal: chunkSignal })
+          : { value: await call('file-download', request, chunkSignal) }
+        checkDownload(chunkSignal)
+        return { part, bytes: binary instanceof Uint8Array ? binary : decodeBase64Bytes(part.bytes ?? '') }
+      } catch (error) {
+        // Web marks transport failures; the phone link reports them by code.
+        const dropped = error?.transport === true || ['RPC_TIMEOUT', 'TRANSPORT_CLOSED', 'link/offline'].includes(error?.code)
+        if (!dropped || attempt >= 2 || chunkSignal.aborted || error?.name === 'AbortError' || error?.code === 'RPC_ABORTED') throw error
+        await waitForRetry(300 * (attempt + 1), chunkSignal)
+      }
     }
-    const part = await call('file-download', { ...target, offset, ...(version === undefined ? {} : { version }) })
-    return { part, bytes: decodeBase64Bytes(part.bytes ?? '') }
   }
 
   try {
@@ -101,6 +120,7 @@ export async function* fileChunks(call, target, options = {}) {
         while (queue.length > 0) {
           const head = queue.shift()
           const { part, bytes } = await head.promise
+          checkDownload(effectiveSignal)
           if (part.nextOffset !== expectedOffset + bytes.length || (part.done !== true && bytes.length === 0)
             || (version !== undefined && version !== part.version)) {
             throw new Error('This file is no longer available')

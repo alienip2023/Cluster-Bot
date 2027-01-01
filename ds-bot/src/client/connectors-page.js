@@ -157,9 +157,10 @@ function ConnectedSummary({ apps, count, onClick }) {
     t('{count} connected', { count }), h(ChevronRightIcon))
 }
 
-export function ConnectorsPage({ roster, actions }) {
+export function ConnectorsPage({ roster, actions, extensionQuery }) {
   const readOnly = Boolean(roster?.readOnly)
-  const [query, setQuery] = useState('')
+  const [localQuery, setQuery] = useState('')
+  const query = extensionQuery ?? localQuery
   const [category, setCategory] = useState('')
   const [view, setView] = useState(null)
   const [error, setError] = useState(null)
@@ -245,7 +246,7 @@ export function ConnectorsPage({ roster, actions }) {
 
   const inCategory = id => apps.filter(app => app.category === id)
   const searching = query.trim() !== ''
-  const found = apps.filter(app => (category === '' || app.category === category) && matches(query.trim(), app.name, app.about ?? ''))
+  const found = apps.filter(app => (category === '' || app.category === category) && matches(query.trim(), app.id, app.name, app.about ?? ''))
   let body
   if (searching || category !== '') {
     body = found.length === 0
@@ -265,7 +266,7 @@ export function ConnectorsPage({ roster, actions }) {
   return h('div', { ref: rootRef, className: 'bt-apps' },
     banner,
     h('div', { className: 'bt-app-bar', 'data-tour': 'conn-search' },
-      h('label', { className: 'bt-app-search' },
+      extensionQuery !== undefined ? h('h3', null, t('Connectors')) : h('label', { className: 'bt-app-search' },
         h(SearchIcon),
         h('input', { type: 'search', 'aria-label': t('Search connectors'), placeholder: t('Search connectors'), value: query, onChange: e => setQuery(e.target.value) })),
       h('button', { type: 'button', className: 'bt-app-pill', disabled: readOnly, onClick: () => { if (!readOnly) enterView('custom') } }, h(PlusIcon), t('Custom')),

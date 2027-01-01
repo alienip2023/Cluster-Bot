@@ -109,23 +109,33 @@ export async function downloadWorkArtifact(rt, file, isCurrent) {
   const chunks = []
   let offset = 0
   const digest = createHash('sha256')
-  const reconnectDeadline = performance.now() + RECONNECT_WAIT_MS
-  let retryDelay = 100
+  let reconnectDeadline
   do {
     let chunk
+    let retryDelay = 100
+    let retryOptions
     for (;;) {
       if (isCurrent?.() === false) throw unavailable()
       try {
-        chunk = await registry.fsRequest(file.nodeId, 'botWorkArtifactRead', { artifactId: file.artifactId, offset })
+        chunk = await registry.fsRequest(file.nodeId, 'botWorkArtifactRead', { artifactId: file.artifactId, offset }, retryOptions)
         break
       } catch (error) {
-        // The recorded file can be visible before its node finishes reconnecting.
+        // Older AC versions signal startup by code only. A worker refusal must
+        // never be mistaken for a timeout reported by the hub itself.
+        const reconnecting = error?.code === 'task-unknown' || error?.code === 'e2e-required'
+        const interrupted = error?.code === 'fs-timeout' && error.transport === true
+        if (error?.transport === false || (!reconnecting && !interrupted)) throw unavailable()
+        reconnectDeadline ??= performance.now() + RECONNECT_WAIT_MS
         const remaining = reconnectDeadline - performance.now()
-        if ((error?.code !== 'task-unknown' && error?.code !== 'e2e-required') || remaining <= 0) throw unavailable()
-        await delay(Math.min(retryDelay, remaining))
+        if (remaining <= retryDelay || isCurrent?.() === false) throw unavailable()
+        await delay(retryDelay)
+        const timeoutMs = Math.ceil(reconnectDeadline - performance.now())
+        if (timeoutMs <= 0) throw unavailable()
+        retryOptions = { timeoutMs }
         retryDelay = Math.min(retryDelay * 2, 1000)
       }
     }
+    if (isCurrent?.() === false) throw unavailable()
     if (typeof chunk?.bytes !== 'string' || chunk.bytes.length > 4 * Math.ceil(CHUNK_BYTES / 3)) throw unavailable()
     const bytes = Buffer.from(chunk.bytes, 'base64')
     if (bytes.length > CHUNK_BYTES || chunk.size !== file.size || bytes.length === 0 && offset !== file.size

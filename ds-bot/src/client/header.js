@@ -11,8 +11,7 @@ import { clockLabel, EarlierParts, newDividerIn, openingTurn, unseenSince } from
 import { GoalIsland, goalView } from './goal.js'
 import { LearningIslandPod, usePendingLearning } from './learning-card.js'
 import { ApprovalIslandPod, MemberWorkIslandPod, memberWorkCount, roomApprovals } from './member-status.js'
-import { TaskIslandPod, isActiveTask, tasksForChat } from './bot-tasks.js'
-import { isJoinedRemote } from './joined-errors.js'
+import { TaskIslandPod, isActiveTask, tasksForChat, hasTaskPanel } from './bot-tasks.js'
 import { Modal } from './dsh-primitives.js'
 import { OverlayBoundary } from './overlay-boundary.js'
 import { hasActiveTodos, TodoIslandPod } from './todo-island.js'
@@ -283,8 +282,8 @@ export function HeaderPill({ sessionId, useRoster, useSessions, useSessionStatus
   const goalOpen = useUi(state => room !== undefined && state.goalOpen === room.id)
   const approvalTargetId = room?.id ?? bot?.id
   const approvalOpen = useUi(state => approvalTargetId !== undefined && state.approvalOpen === approvalTargetId)
-  const taskDeck = useUi(state => isJoinedRemote(bot) && state.taskDeck?.targetId === bot.id ? state.taskDeck : null)
-  const nodeTasks = !away && isJoinedRemote(bot) ? tasksForChat({ bot }) : []
+  const taskDeck = useUi(state => hasTaskPanel(bot) && state.taskDeck?.targetId === bot.id ? state.taskDeck : null)
+  const nodeTasks = !away && hasTaskPanel(bot) ? tasksForChat({ bot }) : []
   const activeNodeTasks = nodeTasks.filter(isActiveTask)
   // The island's live faces and pending approvals: non-group chats subscribe only
   // to their own Bot's background-task approvals so unrelated group work does not redraw them.

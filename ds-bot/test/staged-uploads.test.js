@@ -218,6 +218,44 @@ test('concurrent start burst respects STAGE_MAX_IN_FLIGHT and abort during chunk
   }
 })
 
+test('fileChunks retries only a dropped chunk, with the same version and ordered progress', async () => {
+  for (const binary of [false, true]) {
+    const calls = []
+    const progress = []
+    const read = async (_endpoint, { offset, version }, signal) => {
+      calls.push([offset, version])
+      if (offset === 1 && calls.length === 2) {
+        throw Object.assign(new Error('dropped'), binary ? { code: 'RPC_TIMEOUT' } : { transport: true })
+      }
+      assert.ok(signal instanceof AbortSignal)
+      const bytes = Buffer.from([offset])
+      const value = { size: 3, version: 'v1', nextOffset: offset + 1, done: offset === 2 }
+      return binary ? { value, binary: bytes } : { ...value, bytes: bytes.toString('base64') }
+    }
+    const callBinary = binary ? (endpoint, body, _, opts) => read(endpoint, body, opts.signal) : undefined
+    const result = []
+    for await (const part of fileChunks(read, {}, { callBinary, onProgress: n => progress.push(n) })) result.push(...part.data)
+    assert.deepEqual(result, [0, 1, 2])
+    assert.deepEqual(progress, [1, 2, 3])
+    assert.deepEqual(calls, [[0, undefined], [1, 'v1'], ...(binary ? [[2, 'v1'], [1, 'v1']] : [[1, 'v1'], [2, 'v1']])])
+  }
+})
+
+test('fileChunks bounds retries, never retries refusals and cancels pending backoff', async () => {
+  for (const reason of ['refused', 'dropped', 'abort']) {
+    let attempts = 0
+    const controller = new AbortController()
+    const read = async () => {
+      attempts++
+      if (reason === 'abort') setTimeout(() => controller.abort(), 5)
+      throw Object.assign(new Error(reason), { transport: reason !== 'refused' })
+    }
+    const parts = fileChunks(read, {}, { signal: controller.signal })
+    await assert.rejects(parts.next(), reason === 'abort' ? { name: 'AbortError' } : { message: reason })
+    assert.equal(attempts, reason === 'dropped' ? 3 : 1)
+  }
+})
+
 test('fileChunks aborts prefetched chunks when consumer breaks early', async () => {
   const total = 1024 * 1024
   const chunkSize = 256 * 1024

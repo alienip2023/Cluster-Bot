@@ -2,7 +2,7 @@ import { useScrollFade } from './ui/scroll-fade.js'
 import { failureText } from './error-text.js'
 import { Component, createElement as h, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { isMainOf } from './sources.js'
-import { ApiIcon, BlocksIcon, CheckIcon, ChevronDownIcon, ChevronLeftIcon, ChevronRightIcon, ClockIcon, CloseIcon, CompassIcon, ConnectorIcon, GlobeIcon, InfoIcon, KeyboardIcon, LayersIcon, MonitorIcon, OverviewIcon, PaletteIcon, PersonIcon, PhoneIcon, PlusIcon, PuzzleIcon, SearchIcon, SendIcon, ShieldIcon, SignInIcon, SlidersIcon, StackIcon, SwitchIcon, TerminalIcon, WaveIcon, SETTINGS_ICONS } from './icons.js'
+import { ApiIcon, BlocksIcon, CheckIcon, ChevronDownIcon, ChevronLeftIcon, ChevronRightIcon, ClockIcon, CloseIcon, CompassIcon, ConnectorIcon, EyeIcon, GlobeIcon, InfoIcon, KeyboardIcon, LayersIcon, MonitorIcon, OverviewIcon, PaletteIcon, PersonIcon, PhoneIcon, PlusIcon, PuzzleIcon, SearchIcon, SendIcon, ShieldIcon, SignInIcon, SlidersIcon, StackIcon, SwitchIcon, TerminalIcon, WaveIcon, SETTINGS_ICONS } from './icons.js'
 import { IconAgentPresetOutlineMedium, IconArchiveOutlineMedium, IconSettingsOutlineMedium, IconUserOutlineMedium } from './dsh-primitives.js'
 import { AdminStar, BotAvatar, RoomAvatar } from './mark.js'
 import { AgentBadge } from './agent-badge.js'
@@ -13,6 +13,7 @@ import { Choice, Segmented, SelectMenu, SettingRow as SetRow, SettingSection as 
 import { useGlide } from './motion.js'
 import { KeyIcon } from './secret-card.js'
 import { FeedbackIcon } from './feedback.js'
+import { EventCenter } from './event-center.js'
 import { NodeConfigPage } from './node-config-page.js'
 import { MarketPage } from './market.js'
 import { BotConnectPage } from './bot-connect-page.js'
@@ -83,7 +84,7 @@ const NAV_GROUPS = [
     id: 'team',
     label: 'Team',
     icon: 'bots',
-    pages: [['bots', 'Bots'], ['groups', 'Group chats'], ['schedules', 'Scheduled tasks']],
+    pages: [['bots', 'Bots'], ['groups', 'Group chats'], ['schedules', 'Scheduled tasks'], ['events', 'Event center']],
     section: 'main',
   },
   // This fork's template library; a page of its own, with a detail view, not a part of the Team page.
@@ -102,7 +103,7 @@ const NAV_GROUPS = [
     pages: [['computer', 'Computer use'], ['browser', 'Browser'], ['web-search', 'Web search'], ['capabilities', 'Capabilities'], ['secrets', 'Secrets'], ['credentials', 'Credentials']],
     section: 'main',
   },
-  { id: 'plugins', label: 'Plugins', icon: 'plugins', pages: [['plugins', 'Plugins']], section: 'main' },
+  { id: 'plugins', label: 'Extensions', icon: 'plugins', pages: [['plugins', 'Plugins']], section: 'main' },
   { id: 'usage', label: 'Usage', icon: 'usage', pages: [['usage', 'Usage']], section: 'main' },
   {
     id: 'about',
@@ -130,7 +131,7 @@ export const dshPages = dsh => (dsh?.sections ?? []).filter(row => row.id !== ''
 const hasSection = (dsh, id) => (dsh?.sections ?? []).some(row => row.id === id)
 const dshItem = (dsh, id) => h('div', { key: id, className: 'bt-dsh-item', 'data-item': id },
   dsh.preferences && PREFERENCE_ITEMS.has(id) ? h(SettingsPreferences, { id, preferences: dsh.preferences }) : dsh.renderSlot(dsh.items?.find(row => row.id === id)?.slot ?? 'settings.general.item', {}, { only: id }))
-const PAGE_ICONS = { ...SETTINGS_ICONS, overview: OverviewIcon, account: PersonIcon, shortcuts: KeyboardIcon, appearance: PaletteIcon, models: SlidersIcon, 'bot-models': LayersIcon, 'local-agents': TerminalIcon, connectors: ConnectorIcon, im: SendIcon, phone: PhoneIcon, api: ApiIcon, capabilities: BlocksIcon, 'deepseek-services': WaveIcon, browser: GlobeIcon, 'web-search': SearchIcon, plugins: PuzzleIcon, computer: MonitorIcon, schedules: ClockIcon, secrets: KeyIcon, privacy: ShieldIcon, feedback: FeedbackIcon, about: InfoIcon, nodes: StackIcon, market: PlusIcon, 'bot-connect': SwitchIcon, credentials: SignInIcon }
+const PAGE_ICONS = { ...SETTINGS_ICONS, overview: OverviewIcon, account: PersonIcon, shortcuts: KeyboardIcon, appearance: PaletteIcon, models: SlidersIcon, 'bot-models': LayersIcon, 'local-agents': TerminalIcon, connectors: ConnectorIcon, im: SendIcon, phone: PhoneIcon, api: ApiIcon, capabilities: BlocksIcon, 'deepseek-services': WaveIcon, browser: GlobeIcon, 'web-search': SearchIcon, plugins: PuzzleIcon, computer: MonitorIcon, schedules: ClockIcon, events: EyeIcon, secrets: KeyIcon, privacy: ShieldIcon, feedback: FeedbackIcon, about: InfoIcon, nodes: StackIcon, market: PlusIcon, 'bot-connect': SwitchIcon, credentials: SignInIcon }
 
 // What each MEMORY.md holds by default, in characters of entry text.
 const MEMORY_SIZES = [
@@ -565,7 +566,7 @@ const SCROLL_KEYS = new Set(['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Home
 const reducedMotion = () => typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true
 // Parts whose own top section heading already titles the part (promoted directly to
 // Level-2 typography so no duplicate outer heading ever stacks above it).
-const OWN_HEAD_PARTS = new Set(['groups', 'schedules', 'capabilities', 'feedback'])
+const OWN_HEAD_PARTS = new Set(['groups', 'schedules', 'events', 'capabilities', 'feedback'])
 
 // While `leaving`, the dialog plays its exit and takes no input.
 export function SettingsDialog({ page, id, roster, actions, useUpdate, leaving = false, dsh }) {
@@ -738,7 +739,7 @@ export function SettingsDialog({ page, id, roster, actions, useUpdate, leaving =
   }, [atHome])
   const label = section ? section.label : creatingBot ? t('New Bot') : enginePlugins ? t('Engine plugins') : atHome && narrowNav ? t('Settings') : t(activeGroup.label)
   // Phone width: the rail hides and Overview lists the pages, so each page leads back there.
-  const back = bot || creatingBot ? t('Back to Bots') : room ? t('Back to group chats') : usageFocus ? t('All usage') : providerRoute ? t('Back to models') : enginePlugins ? t('Back to Plugins') : narrowNav && !atHome ? t('Settings') : null
+  const back = bot || creatingBot ? t('Back to Bots') : room ? t('Back to group chats') : usageFocus ? t('All usage') : providerRoute ? t('Back to models') : enginePlugins ? t('Back to Extensions') : narrowNav && !atHome ? t('Settings') : null
   const goBack = () => actions.openSettings(depth > 0 || usageFocus ? shown : 'overview')
   const navKey = phoneActive ? 'phone-pair' : section ? `dsh:${section.id}` : activeGroup.id
   const lookPrefs = roster?.prefs?.appearance
@@ -809,7 +810,7 @@ export function SettingsDialog({ page, id, roster, actions, useUpdate, leaving =
   const route = `${shown}|${id ?? ''}|${jump}`
   if (requests.current.route !== route) {
     requests.current.route = route
-    if (shown === 'bot-models' || shown === 'schedules') {
+    if (shown === 'bot-models' || shown === 'schedules' || shown === 'events') {
       if (id) requests.current.parts[shown] = { key: `${shown}:${id}:${jump}`, id }
       else if (anchored.current !== shown) delete requests.current.parts[shown]
     }
@@ -1267,6 +1268,7 @@ export function SettingsDialog({ page, id, roster, actions, useUpdate, leaving =
       })
       case 'bots': return h(BotsPage, { roster, actions, run })
       case 'groups': return h(GroupsPage, { roster, actions, run })
+      case 'events': return h(EventCenter, { key: request('events')?.key ?? 'events', roster, actions, start: request('events')?.id, active: shown === 'events' })
       case 'schedules': return h(SchedulesPage, { key: request('schedules')?.key ?? 'schedules', roster, actions, start: request('schedules')?.id })
       case 'connectors': return h(ConnectorsPage, { roster, actions })
       case 'im': return h(ImPage, { roster, actions })

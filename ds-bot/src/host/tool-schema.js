@@ -50,26 +50,49 @@ function enumType(values) {
   return undefined
 }
 
+// Field-specific annotations override the reusable schema, but both can add fields.
+function withSiblings(base, siblings) {
+  const merged = { ...base, ...siblings }
+  if (isSchemaObject(base.properties) && isSchemaObject(siblings.properties)) {
+    merged.properties = { ...base.properties, ...siblings.properties }
+  }
+  if (Array.isArray(base.required) && Array.isArray(siblings.required)) {
+    merged.required = [...new Set([...base.required, ...siblings.required])]
+  }
+  return merged
+}
+
 // A schema with a type on every node it can name one for, and no null left in a
 // scalar enum: the two things a strict provider rejects in an otherwise valid schema.
 function typed(node, { negated = false, enumValues } = {}) {
   if (!isSchemaObject(node)) return node
-  const out = { ...node }
+  let out = { ...node }
   for (const key of REF_DEF_KEYS) delete out[key]
   delete out.const
   let narrowedType = false
   for (const key of SCHEMA_UNION_KEYS) {
     const list = node[key]
-    const first = list?.find?.(branch => !nullBranch(branch))
-      ?? (negated && Array.isArray(list)
-        ? list.find(branch => branch?.type === 'null' || (Array.isArray(branch?.type) && branch.type.includes('null')))
-        : undefined)
     delete out[key]
-    if (first !== undefined) {
-      const inheritedEnum = Array.isArray(out.enum) ? out.enum : enumValues
-      if (Array.isArray(first.type) && Array.isArray(inheritedEnum)) narrowedType = true
-      Object.assign(out, typed(first, { negated, enumValues: Array.isArray(first.enum) ? undefined : inheritedEnum }))
+    if (!Array.isArray(list)) continue
+    const inheritedEnum = Array.isArray(out.enum) ? out.enum : enumValues
+    let selected
+    for (const branch of list) {
+      if (!isSchemaObject(branch)) continue
+      if (nullBranch(branch)) {
+        if (negated && (branch.type === 'null' || branch.type.includes('null'))) selected ??= { type: 'null' }
+        continue
+      }
+      const candidate = typed(branch, { negated, enumValues: Array.isArray(branch.enum) ? undefined : inheritedEnum })
+      // A broken or recursive pointer can leave even a nested union untyped.
+      if (candidate.type === undefined) {
+        if (!selected || selected.type === 'null' || !Object.keys(selected).length) selected = candidate
+        continue
+      }
+      selected = candidate
+      if (Array.isArray(branch.type) && Array.isArray(inheritedEnum)) narrowedType = true
+      break
     }
+    if (selected) out = withSiblings(selected, out)
   }
   // A type union collapses to its first non-null type that admits an enum value (or the
   // first non-null type when no enum narrows it); a null-only union disappears in
@@ -228,14 +251,7 @@ function inlineRefs(node, root, resolving, ancestors, depth, budget) {
       resolving.delete(ref)
     }
     if (Object.keys(siblings).length === 0) return expanded
-    const merged = { ...expanded, ...siblings }
-    if (isSchemaObject(expanded.properties) && isSchemaObject(siblings.properties)) {
-      merged.properties = { ...expanded.properties, ...siblings.properties }
-    }
-    if (Array.isArray(expanded.required) && Array.isArray(siblings.required)) {
-      merged.required = [...new Set([...expanded.required, ...siblings.required])]
-    }
-    return merged
+    return withSiblings(expanded, siblings)
   } finally {
     ancestors.delete(node)
   }
@@ -253,5 +269,5 @@ export function inlineToolSchemaRefs(parameters) {
 // first non-null branch, array type unions collapsed to one string, no refs or const,
 // every object typed, null out of a scalar enum. The input is never changed.
 export function plainToolSchema(parameters) {
-  return typed(parameters ?? {})
+  return typed(inlineToolSchemaRefs(parameters ?? {}))
 }

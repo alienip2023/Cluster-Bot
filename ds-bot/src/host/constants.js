@@ -93,7 +93,10 @@ export const AGENT_SESSION_TITLE_MAX = 80
 // each Bot session's own scope. `read_browser` only exists in the Desktop
 // profile, and `read_document` only while DeepSeek OCR is on, so the list
 // served to one session can be shorter.
+export const ROUTER_TOOLS = ['worker_start', 'worker_batch', 'worker_list', 'worker_inspect', 'worker_send', 'worker_stop', 'watch', 'unwatch', 'list_watches', 'read_event', 'come_back']
+export const WORKER_TOOLS = ['worker_report', 'worker_ask_router']
 export const TEAM_TOOLS = [
+  ...ROUTER_TOOLS, ...WORKER_TOOLS,
   'list_bots', 'list_remote_tasks', 'message_bot', 'stop_bot', 'create_bot', 'update_bot', 'delete_bot', 'list_bot_models',
   'delegate_work', 'note_bot', 'ask_back', 'answer_work', 'cancel_work',
   'create_group', 'update_group', 'delete_group', 'group_todo', 'post_to_group', 'group_schedule_create', 'ask_user', 'show_view', 'prepare_ds_bot_issue',
@@ -112,6 +115,7 @@ export const TEAM_TOOLS = [
 // Team-meta, memory, and status-inspection tools do not count as external work progress
 // when checking Bot-to-Bot or group ping-pong loops.
 export const NON_WORK_TOOLS = new Set([
+  'worker_list', 'worker_inspect', 'list_watches', 'read_event',
   'message_bot', 'stop_bot',
   'delegate_work', 'note_bot', 'ask_back', 'answer_work', 'cancel_work',
   'list_bots', 'list_bot_models', 'post_to_group', 'group_relay',
@@ -207,6 +211,7 @@ export const CATALOG_PACK_TOOLS = ['use_pack', 'drop_pack']
 
 // Team tools unconditionally refused inside legacy background task sessions.
 export const TASK_HIDDEN_TEAM_TOOLS = [
+  ...ROUTER_TOOLS, 'record_routine', 'schedule_bot', 'burst_task',
   'browser_handoff',
   'ask_user', 'show_view', 'request_secret', 'prepare_ds_bot_issue',
   'open_canvas', 'open_reader',

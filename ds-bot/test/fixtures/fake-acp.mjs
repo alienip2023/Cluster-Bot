@@ -73,6 +73,7 @@ const rejectMcp = process.argv.includes('--reject-mcp')
 const noHttpMcp = process.argv.includes('--no-http-mcp')
 const failFirstInit = process.argv.includes('--fail-first-init')
 const failLoad = process.argv.includes('--fail-load')
+const resumeOnly = process.argv.includes('--resume-only')
 const crashLoad = process.argv.includes('--crash-load')
 const crashSecondPromptOnce = process.argv.find(arg => arg.startsWith('--crash-second-prompt-once='))?.slice('--crash-second-prompt-once='.length)
 const crashAfterToolOnce = process.argv.find(arg => arg.startsWith('--crash-after-tool-once='))?.slice('--crash-after-tool-once='.length)
@@ -618,9 +619,9 @@ process.stdin.on('data', (chunk) => {
         const mcpCapabilities = noHttpMcp ? { http: false, sse: false } : omitMcpCaps ? undefined : { http: true, sse: false }
         const agentCapabilities = {
           ...(mcpCapabilities === undefined ? {} : { mcpCapabilities }),
-          loadSession: true,
+          loadSession: !resumeOnly,
           promptCapabilities: { image: !noImage, audio: false, embeddedContext: false },
-          sessionCapabilities: noSessionClose ? {} : { close: {} },
+          sessionCapabilities: { ...(!noSessionClose && { close: {} }), ...(resumeOnly && { resume: {} }) },
         }
         reply(id, { protocolVersion: 1, agentCapabilities, authMethods: [] })
         break
@@ -683,8 +684,13 @@ process.stdin.on('data', (chunk) => {
         else reply(id, newResult)
         break
       }
+      case 'session/resume':
       case 'session/load': {
-        record('session/load', params)
+        record(method, params)
+        if ((method === 'session/resume') !== resumeOnly) {
+          send({ jsonrpc: '2.0', id, error: { code: -32601, message: 'Method not found' } })
+          break
+        }
         if (crashLoad) {
           process.stderr.write('fatal: database locked while loading session\n')
           process.exit(1)

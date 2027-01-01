@@ -65,6 +65,7 @@ function sourceItem(raw) {
 export function install(rt) {
   const { state } = rt
   const sources = new Set()
+  if (rt.workerSessions?.events) sources.add(rt.workerSessions.events.inbox)
   const listeners = new Set()
   const changeListeners = new Set()
 

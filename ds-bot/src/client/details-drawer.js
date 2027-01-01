@@ -23,7 +23,7 @@ import { MemberApprovals, MemberState, StopMemberWork, StopRoomWork, useMemberWo
 import { canSetGoal, goalView, hasGoalAdmin } from './goal.js'
 import { PermissionPicker, presetDanger, presetName } from './permission-picker.js'
 import { TaskBoard } from './task-board.js'
-import { DetailsTaskList, isActiveTask, tasksForChat } from './bot-tasks.js'
+import { DetailsTaskList, isActiveTask, tasksForChat, hasTaskPanel } from './bot-tasks.js'
 import { GroupDelegations } from './group-delegations.js'
 import { BotConnectors } from './connectors.js'
 import { ComputerView } from './computer.js'
@@ -252,7 +252,7 @@ export function DetailsDrawer({ sessionId, startRenaming, startTab, hasStrip, ex
   const part = owner ? currentPart(owner) : sessionId
   const isMainBot = isMainOf(roster, owner?.id)
   const [tab, setTab] = useState(
-    startTab === 'tasks' && isJoinedRemote(owner) ? 'tasks'
+    startTab === 'tasks' && hasTaskPanel(owner) ? 'tasks'
       : startTab === 'computer' && owner && !isJoinedRemote(owner) && roster.computer?.enabled === true ? 'computer'
       : startTab === 'browser' && owner && !isJoinedRemote(owner) ? 'browser'
       : 'details',
@@ -267,7 +267,7 @@ export function DetailsDrawer({ sessionId, startRenaming, startTab, hasStrip, ex
   useEscape(cancelRename, editing)
   const [error, setError] = useState('')
   const bot = owner
-  const nodeTasks = isJoinedRemote(bot) ? tasksForChat({ bot }) : []
+  const nodeTasks = hasTaskPanel(bot) ? tasksForChat({ bot }) : []
   const activeTaskCount = nodeTasks.filter(isActiveTask).length
   const tabs = [
     'details',

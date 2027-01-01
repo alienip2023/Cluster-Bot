@@ -47,6 +47,7 @@ import * as memory from './src/host/memory.js'
 import * as memoryFederation from './src/host/memory-federation.js'
 import * as parts from './src/host/parts.js'
 import * as botTasks from './src/host/bot-tasks.js'
+import * as workerSessions from './src/host/worker-sessions.js'
 import * as changes from './src/host/changes.js'
 import * as images from './src/host/images.js'
 import * as avatarLibrary from './src/host/avatar-library.js'
@@ -148,7 +149,7 @@ export const MODULES = [
   permissions, turns, steer, steerLatency, handoffs, requests, sessionPool, delivery, remoteTasks,
   workerBridge, rosterJoin, roster, federation, folders, privacy, agents, prompt, timeContext,
   hostContext, tools, issueReport, deepseekServices, sideApp, chatIndex, groups, goals, agentCommands, xaiPlan,
-  tasks, approvals, extraFolders, resume, memory, memoryFederation, parts, botTasks, changes,
+  tasks, approvals, extraFolders, resume, memory, memoryFederation, parts, botTasks, workerSessions, changes,
   images, avatarLibrary, appearance, secrets, connectors, capabilities, plugins, learning,
   schedules, browser, browserPlugins, computer, inbox, chatgpt, providerGate, usage, update, releaseNotes, dshUpdate,
   telemetry, thinking, threadQueue, mobile, sessionControls, feed, fonts, sessionFollow, jobs,

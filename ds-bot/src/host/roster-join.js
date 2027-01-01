@@ -77,6 +77,13 @@ export function reportableBots(bots, taskViewOf, cardsOf) {
     if (isColor(bot.color)) entry.color = bot.color
     if (typeof bot.avatar?.shape === 'string' && /^[a-z][\w-]{0,31}$/.test(bot.avatar.shape)) entry.avatarShape = bot.avatar.shape
     if (typeof bot.effort === 'string' && /^[a-z][a-z0-9-]{0,15}$/.test(bot.effort)) entry.effort = bot.effort
+    if (!bot.private && !joinedShadow(bot) && bot.eventWatches?.length) {
+      const counts = { active: 0, paused: 0, error: 0 }
+      for (const w of bot.eventWatches) {
+        if (!w.completed) counts[w.paused ? 'paused' : w.failures ? 'error' : 'active']++
+      }
+      entry.watchCounts = counts
+    }
     if (typeof taskViewOf === 'function') {
       try { entry.tasks = taskSummaryOf(taskViewOf(bot)) } catch { /* a task view must not take the roster down */ }
     }
@@ -184,6 +191,11 @@ export function applyRosterReport(state, report, now = Date.now(), onChange) {
     // The node's running background tasks (read-only on the hub). A report from an older node has
     // none: what was known stays; an empty list clears it. Equal lists keep the old array so an
     // unchanged report does not count as a change.
+    // Replace, including clearing on downgrade, removal or a privacy change.
+    const { active, paused, error } = bot.watchCounts ?? {}
+    const counts = [active, paused, error].every(n => Number.isInteger(n) && n >= 0) && active + paused + error <= 12
+      ? { active, paused, error } : undefined
+    if (JSON.stringify(counts) !== JSON.stringify(existing?.nodeWatchCounts)) row.nodeWatchCounts = counts
     if (Array.isArray(bot.cards)) {
       const knownAt = new Map((existing?.nodeCards ?? []).map(card => [card.id, card.at]))
       const nextCards = cardSummaryOf(bot.cards).map(card => ({ ...card, at: clampNodeTime(card.at, now, knownAt.get(card.id)) }))

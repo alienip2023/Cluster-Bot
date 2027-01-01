@@ -11,7 +11,7 @@ import { AppAccessCard, ToolApprovalCard } from './approval-card.js'
 import { hostText, mdLabels, t } from './i18n.js'
 import { isActiveTask, tasksForChat } from './bot-task-summary.js'
 
-export { ACTIVE_TASK_STATUSES, isActiveTask, SidebarTaskPill, taskCountsOf, tasksForChat } from './bot-task-summary.js'
+export { ACTIVE_TASK_STATUSES, hasTaskPanel, isActiveTask, SidebarTaskPill, taskCountsOf, tasksForChat } from './bot-task-summary.js'
 
 // -------------------------------------------------------------------------
 // Background tasks UI (#783):

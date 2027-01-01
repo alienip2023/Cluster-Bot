@@ -95,6 +95,7 @@ export const SEARCH_ENTRIES = [
   { id: 'main-bots', label: 'Main Bots', group: 'Team', section: 'Bots', page: 'bots', icon: 'bots', settingId: 'main-bots', keywords: 'main bot primary tile default bot 主 Bot 主磁贴 默认机器人' },
   { id: 'new-bot', label: 'New Bot', group: 'Team', section: 'Bots', page: 'bots', target: 'new', icon: 'bots', keywords: 'create add new bot 新建 Bot 创建机器人' },
   { id: 'groups', label: 'Group chats', group: 'Team', page: 'groups', icon: 'groups', isPage: true, keywords: 'room members admin group create 群聊 群组 成员 管理员' },
+  { id: 'events', label: 'Event center', group: 'Team', page: 'events', icon: 'events', isPage: true, keywords: 'watch github rss mail folder 监听 事件中心 私有仓库 文件夹 邮件' },
   { id: 'schedules', label: 'Scheduled tasks', group: 'Team', page: 'schedules', icon: 'schedules', isPage: true, keywords: 'cron timer automation schedule task 定时任务 计划任务 周期 自动执行' },
 
   // Connect

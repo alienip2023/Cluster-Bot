@@ -196,6 +196,7 @@ test('alliance mode registers listeners and effects in a fixed order', (t) => {
     'on agent/inbox/inserted',
     'on agent/inbox/discarded',
     'on session/event',
+    'effect ds-bot: worker receipts',
     'on session/event',
     'on llm/stream',
     'on session/event',

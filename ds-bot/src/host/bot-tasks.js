@@ -1654,6 +1654,7 @@ export function install(rt) {
     for (const bot of Object.values(state.bots ?? {})) {
       if (!Array.isArray(bot.tasks) || bot.tasks.length === 0) continue
       for (const task of bot.tasks) {
+        if (task?.origin === 'worker') continue
         if (typeof task?.id === 'string' && task.id !== '') legacyTaskIds.add(task.id)
         const owned = ownedTaskSessionIds(task).filter(sid => !liveNonTaskSessions.has(sid) && !isInherited(sid))
         ownedSessions.set(task, owned)
@@ -1692,6 +1693,7 @@ export function install(rt) {
       if (!Array.isArray(bot.tasks) || bot.tasks.length === 0) continue
       botsWithTasks.push(bot)
       for (const task of bot.tasks) {
+        if (task?.origin === 'worker') continue
         const owned = markers.ownedSessions.get(task) ?? []
         if (!task || TERMINAL_TASK_STATUSES.has(task.status) || committedTasks.has(task.id)) continue
         task.status = 'stopped'
@@ -1812,8 +1814,22 @@ export function install(rt) {
   }
 
   mountCardRoutes(rt, {
-    stopTask: async () => false,
-    deliverToTask: async () => { throw retiredError() },
+    stopTask: async (botId, taskId) => {
+      const bot = rt.botOf(botId)
+      const task = tasksOf(bot).find(t => t.origin === 'worker' && t.id === taskId)
+      if (!task || TERMINAL_TASK_STATUSES.has(task.status)) return false
+      await rt.workerSessions.serial(taskId, () => rt.workerSessions.change(bot, task, 'worker-stop'))
+      return true
+    },
+    deliverToTask: async (taskId, { text, botId } = {}) => {
+      const owner = botId && rt.botOf(botId)
+      const found = botId ? { bot: owner, task: tasksOf(owner).find(t => t.id === taskId) } : taskById(taskId)
+      if (found?.task?.origin !== 'worker') throw retiredError()
+      const { bot, task } = found
+      const revision = task.revision
+      await rt.workerSessions.serial(taskId, () => rt.workerSessions.change(bot, task, 'worker-send', text, revision))
+      return true
+    },
   })
   Object.assign(rt, {
     startTask: async () => { throw retiredError() },
@@ -1845,7 +1861,8 @@ export function install(rt) {
     activeRoomTasks: () => [],
     stopMemberRoomTasks: async () => {},
     stopRoomTasks: async () => {},
-    taskViewOf: () => [],
+    taskViewOf: bot => tasksOf(bot).filter(t => t.origin === 'worker').map(({ id, title, status, sessionId, startedAt, updatedAt, finishedAt, summary }) =>
+      ({ id, title, status: status === 'done' ? 'completed' : status, sessionId, startedAt, updatedAt, finishedAt, summary, viewable: true })),
     taskById,
     taskBySession,
     taskStatusOf: () => undefined,

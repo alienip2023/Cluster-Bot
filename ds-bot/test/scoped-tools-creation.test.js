@@ -11,7 +11,7 @@ import { join } from 'node:path'
 import { test } from 'node:test'
 import { z } from 'zod'
 import { createRuntime } from '../index.js'
-import { CATALOG_PACK_TOOLS, GROUP_ONLY_TOOLS, TASK_HIDDEN_TEAM_TOOLS, TEAM_TOOLS, VAULT_SHELL_TOOL } from '../src/host/constants.js'
+import { CATALOG_PACK_TOOLS, GROUP_ONLY_TOOLS, TASK_HIDDEN_TEAM_TOOLS, TEAM_TOOLS, VAULT_SHELL_TOOL, WORKER_TOOLS } from '../src/host/constants.js'
 import { fakeContext } from './fake-ctx.js'
 import { BUILTIN_PACKS } from '../src/host/builtin-packs.js'
 import { LoopbackMcp } from '../src/host/local-agents/mcp.js'
@@ -422,7 +422,7 @@ test('team tools retry without a step, without registering successful tools twic
     return register(tool)
   }
   await until(() => scopedNames(host, 'a').includes('list_bots'), 5000)
-  const mainExpected = TEAM_TOOLS.filter(name => !['read_browser', 'open_browser', 'read_document', 'group_relay', 'group_schedule_create', 'schedule_script', VAULT_SHELL_TOOL, ...CATALOG_PACK_TOOLS].includes(name))
+  const mainExpected = TEAM_TOOLS.filter(name => !['read_browser', 'open_browser', 'read_document', 'group_relay', 'group_schedule_create', 'schedule_script', VAULT_SHELL_TOOL, ...WORKER_TOOLS, ...CATALOG_PACK_TOOLS].includes(name))
   for (const name of mainExpected) assert.equal(scopedNames(host, 'a').filter(n => n === name).length, 1)
 })
 
@@ -495,7 +495,7 @@ test('a Bot Session gets its eligible team tools in its own scope', async (t) =>
   t.after(host.stop)
   await host.call('state', {})
   await host.agentCreated('a')
-  const expected = [...TEAM_TOOLS].filter(name => !['read_browser', 'open_browser', 'read_document', 'group_relay', 'group_schedule_create', 'schedule_script', VAULT_SHELL_TOOL, ...CATALOG_PACK_TOOLS].includes(name)).sort()
+  const expected = [...TEAM_TOOLS].filter(name => !['read_browser', 'open_browser', 'read_document', 'group_relay', 'group_schedule_create', 'schedule_script', VAULT_SHELL_TOOL, ...WORKER_TOOLS, ...CATALOG_PACK_TOOLS].includes(name)).sort()
   assert.deepEqual(scopedNames(host, 'a').sort(), expected)
 })
 
@@ -790,7 +790,7 @@ test("a Bot's own Session the creation path missed gets the whole scope at the a
   await host.call('state', {})
   const agent = host.agentOf('a')
   const assembled = await assemble(host, agent, { tools: [{ name: 'read' }], sections: [] })
-  const expected = [...TEAM_TOOLS].filter(name => !['read_browser', 'open_browser', 'read_document', 'group_relay', 'group_schedule_create', 'schedule_script', VAULT_SHELL_TOOL, ...CATALOG_PACK_TOOLS].includes(name)).sort()
+  const expected = [...TEAM_TOOLS].filter(name => !['read_browser', 'open_browser', 'read_document', 'group_relay', 'group_schedule_create', 'schedule_script', VAULT_SHELL_TOOL, ...WORKER_TOOLS, ...CATALOG_PACK_TOOLS].includes(name)).sort()
   assert.deepEqual(scopedNames(host, 'a').sort(), expected)
   assert.deepEqual(assembled.tools.map(tool => tool.name).sort(), ['read', ...expected].sort())
   // The hidden DSH tools are masked and filtered as on the creation path: none
@@ -1039,7 +1039,10 @@ test('the real DSH loop strips recursive $ref/$defs from cua, Notion MCP, and bu
   assert.ok(Array.isArray(setValue.properties.params.properties.value.anyOf), 'cua setValue.value inlines z.json()')
   const notion = seen.tools.find(tool => tool.name === 'mcp__notion__notion-query-data-sources')
   assert.equal(notion.parameters.type, 'object')
-  assert.deepEqual(notion.parameters.properties.filter, {})
+  assert.deepEqual(notion.parameters.properties.filter, {
+    type: 'object',
+    properties: { property: { type: 'string' }, and: { type: 'array', items: {} } },
+  })
 })
 
 test('reapplying a connector mask keeps tools that the current scope already hides', async (t) => {
@@ -1770,4 +1773,171 @@ test('an attached MCP capability sharing a disabled custom connector prefix does
   assert.equal(offered.includes(name), false, 'the model does not receive the denied schema')
   await host.call('connector-set', { id: 'shared', offFor: [] })
   assert.ok((await assemble()).tools.some(tool => tool.name === name), 'switching on restores the capability tool')
+})
+
+test('worker sessions use independent DSH parts and only wake the initiating foreground on a confirmed result', async t => {
+  const host = start()
+  t.after(host.stop)
+  await host.call('state', {})
+  const bot = rt.botOf('a')
+  const accepted = []
+  for (const sid of ['a', 's1', 's2']) host.agentOf(sid).followup = msg => accepted.push({ sid, msg })
+  const run = async (name, args, sid = 'a') => JSON.parse(await host.tool(name, args, sid))
+  const [first, second] = await Promise.all(['one', 'two'].map(title => run('worker_start', { title, goal: 'investigate' })))
+  assert.equal(first.status, 'running')
+  assert.equal(second.status, 'running')
+  assert.equal(bot.sessionId, 'a')
+  assert.equal(new Set(accepted.map(m => m.sid)).size, 2)
+  assert.ok(accepted.every(({ sid, msg }) => sid !== 'a' && msg.source.role === 'task'))
+  const task = bot.tasks.find(t => t.id === first.worker_id)
+  assert.equal(task.inheritedSegments, undefined)
+  const roster = (await host.call('state', {})).value
+  assert.equal(roster.bots.find(row => row.id === 'a').tasks.filter(row => row.viewable).length, 2)
+  assert.equal((await host.call('bot-stop-task', { botId: 'b', taskId: task.id })).ok, false)
+  await host.agentCreated(task.sessionId)
+  assert.ok(scopedNames(host, task.sessionId).includes('worker_ask_router'))
+  assert.ok(!scopedNames(host, task.sessionId).includes('worker_start'))
+  await assert.rejects(run('worker_list', {}, task.sessionId), /foreground/)
+  await assert.rejects(run('worker_stop', first, 'b'), /Unknown worker/)
+  await rt.reconcileTasksAfterRestart()
+  assert.equal(task.status, 'running')
+  await host.tool('worker_ask_router', { question: 'Which branch?' }, task.sessionId)
+  rt.queryDeliveryStatus = async sid => ({ status: sid === task.sessionId ? 'completed' : 'queued' })
+  rt.workerSessions.tick()
+  await until(() => accepted.length === 3)
+  assert.equal(accepted.at(-1).sid, 'a')
+  assert.match(accepted.at(-1).msg.content[0].text, /Which branch/)
+  assert.equal((await run('worker_inspect', first)).status, 'waiting_work')
+  const report = (await host.call('events-list', {})).value.events.find(e => e.kind === 'worker')
+  assert.equal(report.botId, 'a')
+  assert.equal(report.summary, undefined)
+  assert.match((await host.call('events-read', { botId: 'a', id: report.id })).value.titles[0], /Which branch/)
+  const answer = { worker_id: first.worker_id, message: 'Use main', expected_revision: 1 }
+  assert.equal((await run('worker_send', answer)).revision, 2)
+  await assert.rejects(run('worker_send', answer), /revision changed/)
+  assert.equal(accepted.at(-1).sid, task.sessionId)
+  await run('unwatch', second)
+  assert.equal((await run('list_watches', {})).length, 1)
+  assert.equal((await host.call('bot-stop-task', { botId: 'a', taskId: second.worker_id })).ok, true)
+  rt.queryDeliveryStatus = async () => ({ status: 'completed', assistantText: 'Verified.' })
+  rt.workerSessions.tick()
+  await until(() => task.status === 'done')
+  assert.equal((await run('worker_inspect', first)).summary, 'Verified.')
+  assert.equal((await run('worker_inspect', second)).status, 'stopped')
+  assert.equal(rt.chatOf('a'), 'a')
+  assert.equal(rt.taskOwners.has(task.sessionId), false)
+  assert.equal(rt.pastOwners.get(task.sessionId).botId, 'a')
+})
+
+test('come_back uses one durable routine on the calling Bot and refuses ambiguous or past times', async t => {
+  const host = start()
+  t.after(host.stop)
+  await host.call('state', {})
+  const schedule = at => host.tool('come_back', { at, prompt: 'Check status' }, 'b')
+  await assert.rejects(schedule('2050-12-12T12:00:00'), /zone/)
+  await assert.rejects(schedule('2000-01-01T00:00:00Z'), /future/)
+  const record = JSON.parse(await schedule(new Date(Date.now() + 3600000).toISOString()))
+  const stored = (await rt.routines.view()).find(task => task.id === record.id)
+  assert.equal(stored.botId, 'b')
+  assert.equal(stored.scheduledAt, record.scheduledAt)
+  rt.live.set('b', { info: { role: 'request', audience: 'bot' } })
+  await assert.rejects(schedule(new Date(Date.now() + 3600000).toISOString()), /foreground/)
+})
+
+test('a joined roster worker without a history copy remains visible but cannot open an unrelated session', async t => {
+  const team = structuredClone(TEAM)
+  Object.assign(team.bots.b, { origin: 'joined', worker: { home: 'remote', nodeId: 'node', remoteBotId: 'writer' },
+    nodeTasks: [{ id: 'worker-one', title: 'Review', status: 'running', startedAt: Date.now() }] })
+  const host = start(team)
+  t.after(host.stop)
+  const roster = (await host.call('state', {})).value
+  const row = roster.bots.find(b => b.id === 'b')
+  assert.equal(row.tasks[0].id, 'worker-one')
+  assert.equal(row.tasks[0].remote, true)
+  assert.equal(row.tasks[0].viewable, false)
+  assert.equal(row.tasks[0].sessionId, undefined)
+})
+
+test('external watch tools stay in the owning foreground and hide raw state', async t => {
+  const host = start()
+  t.after(host.stop)
+  await host.call('state', {})
+  let seq = 1
+  rt.config.events = { request: async () => ({ status: 200, text: '<rss><item><guid>' + seq + '</guid><title>Untrusted title</title></item></rss>' }) }
+  const run = async (name, args, sid = 'a') => JSON.parse(await host.tool(name, args, sid))
+  const messages = []
+  host.agentOf('a').followup = msg => messages.push(msg)
+  const w = await run('watch', { kind: 'http', once: true, config: { url: 'https://example.org/rss', mode: 'rss' } })
+  await rt.workerSessions.events.tick()
+  assert.equal(messages.length, 0)
+  const state = (await host.call('state', {})).value
+  assert.equal(state.bots.find(row => row.id === 'a').eventWatches, undefined)
+  const updated = await host.call('update-bot', { id: 'a', role: 'Manager' })
+  assert.equal(updated.ok, true)
+  assert.equal(updated.value.eventWatches, undefined)
+  assert.deepEqual(await run('list_watches', {}, 'b'), [])
+  await assert.rejects(run('unwatch', { id: w.id }, 'b'), /Unknown watch/)
+  seq++
+  rt.botOf('a').eventWatches[0].nextAt = 0
+  await rt.workerSessions.events.tick()
+  assert.equal(messages.length, 1)
+  assert.equal(messages[0].source.role, 'task-report')
+  assert.doesNotMatch(messages[0].content[0].text, /Untrusted title/)
+  const [done] = await run('list_watches', { kind: 'rss', status: 'completed' })
+  const args = { id: done.event_id }
+  assert.equal((await run('read_event', args)).titles[0], 'Untrusted title')
+  await assert.rejects(run('read_event', args, 'b'), /unavailable/)
+  await run('unwatch', { id: w.id })
+})
+
+test('event center routes share the tool store, separate detail from acknowledgement and reject other owners', async t => {
+  const host = start()
+  t.after(host.stop)
+  await host.call('state', {})
+  let seq = 0
+  rt.config.events = { request: async () => ({ status: 200, text: '<rss><item><guid>' + (++seq) + '</guid><title>Data only</title></item></rss>' }) }
+  const call = async (endpoint, body = {}) => {
+    const result = await host.call('events-' + endpoint, body)
+    assert.equal(result.ok, true, result.error?.message)
+    return result.value
+  }
+  const w = await call('watch-save', { botId: 'a', kind: 'rss', config: { url: 'https://example.org/feed' } })
+  const ref = { botId: 'a', id: w.id }
+  await call('watch-poll', ref)
+  await call('watch-save', { ...ref, mode: 'notify', once: true, intervalSec: 90, name: 'News' })
+  await call('watch-save', { ...ref, paused: true })
+  assert.equal(JSON.parse(await host.tool('list_watches', { status: 'paused' }, 'a'))[0].name, 'News')
+  await call('watch-save', { ...ref, paused: false })
+  await call('watch-poll', ref)
+  const center = await call('list')
+  assert.equal(center.watches[0].status, 'completed')
+  assert.doesNotMatch(JSON.stringify(center), /Data only|example.org/)
+  const event = { botId: 'a', id: center.events[0].id }
+  assert.equal((await host.call('events-read', { ...event, botId: 'b' })).ok, false)
+  assert.deepEqual((await call('read', event)).titles, ['Data only'])
+  assert.equal((await call('list')).events[0].unread, true)
+  await call('ack', event)
+  assert.equal((await call('list')).events[0].unread, false)
+  assert.equal((await host.call('events-watch-save', { ...ref, paused: false })).ok, false)
+  await call('watch-delete', ref)
+  assert.deepEqual((await call('list')).events, [])
+})
+
+test('a real turn end stages one durable session receipt; an event-triggered turn cannot wake itself', async t => {
+  const host = start()
+  t.after(host.stop)
+  await host.call('state', {})
+  const w = JSON.parse(await host.tool('watch', { kind: 'session', mode: 'notify', config: { events: ['turn_done'] } }, 'a'))
+  host.emit('a', 'turn/start', { turn: 1 })
+  host.emit('a', 'turn/end', { turn: 1 })
+  const watch = rt.botOf('a').eventWatches.find(item => item.id === w.id)
+  await until(() => watch.events?.length === 1)
+  const id = watch.unread
+  assert.deepEqual(JSON.parse(await host.tool('read_event', { id }, 'a')).titles, ['session.turn_done'])
+  host.emit('a', 'turn/start', { turn: 2 })
+  host.emit('a', 'user/message', { source: { kind: 'bot', role: 'task-report', exchangeId: id }, content: [] })
+  host.emit('a', 'turn/end', { turn: 2 })
+  await rt.workerSessions.events.check(rt.botOf('a'), w.id)
+  assert.equal(watch.events.length, 1)
+  assert.equal(watch.pending, undefined)
 })

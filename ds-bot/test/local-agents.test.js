@@ -11,7 +11,7 @@ import { test } from 'node:test'
 import { setTimeout as delay } from 'node:timers/promises'
 import { LocalAgentAdapter } from '../src/host/local-agents/adapter.js'
 import { AcpEngine } from '../src/host/local-agents/acp.js'
-import { stdioBridgePath } from '../src/host/local-agents/mcp-bridge.js'
+import { stdioBridgeEnv, stdioBridgePath } from '../src/host/local-agents/mcp-bridge.js'
 import { CodexEngine, unwrapShellCommand } from '../src/host/local-agents/codex.js'
 import { JsonRpcPeer, wireProcess } from '../src/host/local-agents/jsonrpc.js'
 import { ClaudeEngine } from '../src/host/local-agents/claude.js'
@@ -2594,6 +2594,7 @@ test('flattenSchema removes unions, refs and const', () => {
   const flat = flattenSchema({ type: 'object', $defs: { a: { type: 'string' } }, properties: { p: { $ref: '#/$defs/a' }, q: { const: 'x' }, r: { oneOf: [{ type: 'null' }, { type: 'number' }] } } })
   assert.equal(flat.$defs, undefined)
   assert.equal(flat.properties.p.$ref, undefined)
+  assert.equal(flat.properties.p.type, 'string')
   assert.equal(flat.properties.q.const, undefined)
   assert.equal(flat.properties.r.type, 'number')
 })
@@ -3271,6 +3272,16 @@ test('ClaudeEngine can_use_tool deny sends required message string (#1539)', asy
 })
 
 
+test('stdio MCP replacement environments forward only the Windows directory on Windows (#4931)', () => {
+  const mcp = { url: 'http://localhost', token: 'fixture' }
+  const root = 'D:\\Windows'
+  const env = { SYSTEMROOT: root, PATH: 'unrelated', OTHER: 'not for the bridge' }
+  const expected = { ELECTRON_RUN_AS_NODE: '1', DSBOT_MCP_URL: mcp.url, DSBOT_MCP_TOKEN: mcp.token }
+  assert.deepEqual(stdioBridgeEnv(mcp, 'win32', env), { ...expected, SystemRoot: root, WINDIR: root })
+  assert.deepEqual(stdioBridgeEnv(mcp, 'linux', env), expected)
+  assert.deepEqual(stdioBridgeEnv(mcp, 'win32', {}), expected)
+})
+
 test('stdioBridgePath extracts .asar bridges into a private directory and leaves unpacked files alone', (t) => {
   const dir = mkdtempSync(join(tmpdir(), 'dsb-asar-'))
   t.after(() => rmSync(dir, { recursive: true, force: true }))
@@ -3293,6 +3304,53 @@ test('stdioBridgePath extracts .asar bridges into a private directory and leaves
     assert.equal(statSync(extracted).mode & 0o777, 0o600)
   }
   assert.equal(stdioBridgePath(unpackedSource), unpackedSource)
+})
+
+test('a resume-only ACP agent reopens its saved session and keeps team tools over stdio (#5019)', async t => {
+  const engine = new AcpEngine('local-test', {
+    name: 'Test ACP', kind: 'acp', command: process.execPath,
+    args: [FIXTURES.acp, '--resume-only', '--reject-http-mcp'],
+  }, { findExecutable: name => name })
+  t.after(() => engine.close())
+  const session = await engine.open('s1', {
+    cwd: tmpdir(), resumeId: 'saved', resumeOnly: true,
+    mcp: { url: 'http://127.0.0.1:4321/mcp', token: 'fixture' },
+  })
+  assert.equal(session.acpSessionId, 'saved')
+  assert.equal(session.resumed, true)
+  assert.equal(session.mcpAttached, true)
+  assert.equal(engine.caps.mcpMode, 'stdio')
+})
+
+test('ACP switches method only on method-not-found and keeps the same MCP transport', async () => {
+  const engine = new AcpEngine('local-test', {}, {})
+  engine.caps.resume = true
+  const args = { cwd: tmpdir(), resumeId: 'saved', resumeOnly: true, mcp: { url: 'http://localhost', token: 'fixture' } }
+  const calls = []
+  const peer = { async request(method, params) {
+    calls.push({ method, params })
+    if (method === 'session/load') throw Object.assign(new Error('Method not found'), { code: -32601 })
+    return {}
+  } }
+  assert.equal((await engine.loadSession(peer, args)).loaded, true)
+  assert.deepEqual(calls.map(call => call.method), ['session/load', 'session/resume'])
+  assert.deepEqual(calls[1].params, calls[0].params)
+  calls.length = 0
+  engine.caps.resume = false
+  await assert.rejects(engine.loadSession(peer, { ...args, mcp: undefined }), { code: 'LOCAL_AGENT_SESSION_LOST' })
+  assert.deepEqual(calls.map(call => call.method), ['session/load'])
+  engine.caps.resume = true
+  for (const message of ['Authentication required', 'Request timed out']) {
+    const error = new Error(message)
+    let attempts = 0
+    await assert.rejects(engine.loadSession({ request() { attempts++; throw error } }, args), error)
+    assert.equal(attempts, 1)
+  }
+  const failedResume = { request(method) {
+    if (method === 'session/load') throw Object.assign(new Error('Method not found'), { code: -32601 })
+    throw new Error('Authentication required')
+  } }
+  await assert.rejects(engine.loadSession(failedResume, args), /Authentication required/)
 })
 
 test('ACP session/load falls back to stdio or plain sessions without dropping cliSessionId', async (t) => {

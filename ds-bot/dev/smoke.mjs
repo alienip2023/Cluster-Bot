@@ -195,6 +195,26 @@ await step('user picks a model; Chief greets and asks in its reply', () => api('
     ?? expect(saidText(calls, /先让团队帮你做哪块/), 'expected Chief to ask in its reply')
 })
 
+if (rest.includes('--workers-only')) {
+  await step('two isolated workers report back to one foreground', async () => {
+    const sid = chief().sessionId ?? chief().id
+    await send(chief().id, 'cluster-worker-smoke: launch')
+    const tasks = await waitForCondition(() => {
+      const workers = chief().tasks?.filter(task => task.origin === 'worker') ?? []
+      return workers.length === 2 && workers.every(task => task.notified) && workers
+    }, 'missing worker reports')
+    return { sid, tasks }
+  }, ({ sid, tasks }, calls) => {
+    // A low CHECK_RATIO may legitimately rotate the foreground before delivery.
+    const foreground = new Set([chief().sessionId ?? chief().id, ...(chief().segments ?? []).map(part => part.sessionId)])
+    return expect(foreground.has(sid), 'worker replaced the chat')
+      ?? expect(tasks.every(task => !foreground.has(task.sessionId)) && tasks[0].sessionId !== tasks[1].sessionId, 'workers shared a session')
+      ?? expect(tasks.every(task => task.status === 'done' && task.summary === 'worker-verified-' + task.title), 'worker result mismatch')
+      ?? expect(saidText(calls, /Worker result received/), 'router did not receive a report')
+  })
+  process.exit(failures.length === 0 ? 0 : 1)
+}
+
 await step('Chief creates Writer, who replies', () => send(chief().id, '创建一个叫Writer的bot'), async () => {
   const writer = botNamed('Writer')
   if (!writer) return 'no Writer'

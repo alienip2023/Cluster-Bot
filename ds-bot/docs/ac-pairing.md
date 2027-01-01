@@ -1,11 +1,12 @@
 # Cluster-Bot（ds-bot）与 AC（dsh-ai-cluster）的配套版本
 
-局域网可直连。跨公网时请使用 [VPS 中继模板](https://github.com/alienip2023/dsh-ai-cluster/tree/v0.5.1/deploy/relay-vps)，在主控和节点填写相同的 WSS 地址，并为节点单独注册凭证。不要把 DSH 管理面板或明文 WebSocket 暴露在公网。
+局域网可直连。跨公网时请使用 [VPS 中继模板](https://github.com/alienip2023/dsh-ai-cluster/tree/v0.5.2/deploy/relay-vps)，在主控和节点填写相同的 WSS 地址，并为节点单独注册凭证。不要把 DSH 管理面板或明文 WebSocket 暴露在公网。
 
 主控和每个节点都要装配套的两个插件。ds-bot 读取节点 hello 里的能力（`caps`）和 `acVersion`（AC 0.4.28 起上报）：AC 不够新的节点会在 Bot 列表里被标出「需要升级」（`nodeCompat`），并带上它报告的版本和需要的版本；缺哪项能力，对应功能就退回到节点能做的事，并如实告诉用户，不会悄悄只做一半。
 
 | Cluster-Bot | 需要的 AC（主控和节点） | 这一版新增的依赖 |
 | --- | --- | --- |
+| ds-v4.14.13（4.14.13） | 0.5.2 | 跨节点 Worker、公开源和内部事件分别协商 bot-worker/1、bot-events/1 和 bot-internal-events/1；旧节点不自动接管或改派。 |
 | ds-v4.14.12（4.14.12） | 推荐 0.5.1 | 适配 DSH 0.4.0-rc.1，无新增 AC 依赖。 |
 | ds-v4.14.11（4.14.11） | 推荐 0.5.1 | 手机配对不依赖 AC，单机模式也可使用。 |
 | ds-v4.14.10（4.14.10） | 推荐 0.5.1 | 在两端安装并启用 LLM Fallbacks 0.9.2-fork.2，可从主控同步降级链。 |

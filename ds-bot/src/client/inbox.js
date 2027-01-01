@@ -100,6 +100,10 @@ function resolvePayload(item, bot, roster, hooks) {
 
 // A card asked in a group lives in that group's chat, not in the member's own.
 function openItem(item, actions) {
+  if (item.kind === 'event' && actions.openSettings) {
+    actions.closeInbox?.()
+    return actions.openSettings('events', item.ref)
+  }
   if (item.roomId !== undefined) {
     actions.openSession(item.roomId)
     actions.closeInbox?.()
@@ -184,6 +188,7 @@ function ItemBody({ item, bot, payload, locked, summary, roster, actions, hooks,
   // approval never hides its Always-allow button or scope line and shifts card height.
   const readOnly = Boolean(roster?.readOnly)
   switch (item.kind) {
+    case 'event': return compact('Event center', open)
     case 'approval':
       return payload && bot && payload.roomId === item.roomId
         ? h(ApprovalCard, { approval: payload, bot, room: item.roomId === undefined ? undefined : { id: item.roomId }, actions: guardedActions, readOnly })

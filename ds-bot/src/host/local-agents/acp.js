@@ -10,7 +10,7 @@ import { redactSecretsForLog } from '../../shared/secret-mask.js'
 import { JsonRpcPeer, wireProcess, EventQueue } from './jsonrpc.js'
 import { PROBE_FORCE_KILL_AFTER_MS, cleanEnv, findEngineExecutable, launchOf, probeEnv, runProbeCommand, spawnAgent, terminateChild } from './discover.js'
 import { EFFORT_ORDER, acpMode, ensureSecureSocketDir, isMetaToolCall, sortEfforts } from './engines.js'
-import { stdioBridgePath } from './mcp-bridge.js'
+import { stdioBridgeEnv, stdioBridgePath } from './mcp-bridge.js'
 
 const CLIENT = { name: 'ds-bot', version: '1' }
 // DS Bot's loopback MCP server, which carries the Bot's team tools.
@@ -818,6 +818,8 @@ export class AcpEngine {
         mcpMode: mcpHttp === true ? 'http' : mcpHttp === false ? 'stdio' : undefined,
         mcpSse: mcpCaps?.sse === true,
         close: sessionCaps?.close != null,
+        resume: Boolean(sessionCaps?.resume),
+        loadSession: agentCaps.loadSession ?? agentCaps.load_session,
         image: promptCaps?.image === true,
       }
       return peer
@@ -1233,13 +1235,14 @@ export class AcpEngine {
   // Resumes an ACP session across the same MCP transport fallback ladder as newSession.
   async loadSession(peer, { cwd, mcp, resumeId, resumeOnly = false, checkPinned }) {
     const modes = this.mcpModes(mcp)
+    let method = this.caps.resume && this.caps.loadSession === false ? 'session/resume' : 'session/load'
     let index = 0
     let busyRetries = 0
     while (index < modes.length) {
       const mode = modes[index]
       checkPinned?.()
       try {
-        const reply = await peer.request('session/load', { cwd, mcpServers: serversFor(mcp, mode), sessionId: resumeId }, { timeout: 30_000 })
+        const reply = await peer.request(method, { cwd, mcpServers: serversFor(mcp, mode), sessionId: resumeId }, { timeout: 30_000 })
         if (mcp !== undefined) this.caps.mcpMode = mode
         return { reply, loaded: true, mcpAttached: mcp !== undefined && mode !== 'none' }
       } catch (error) {
@@ -1254,6 +1257,11 @@ export class AcpEngine {
         }
         const text = String(error?.message ?? error)
         if (peer.closeError !== undefined || error?.code === 'LOCAL_AGENT_EXIT' || AUTH_ERROR.test(text) || TIMEOUT_ERROR.test(text)) throw error
+        // An unsupported ACP method says nothing about the bridge or the saved session.
+        if (method === 'session/load' && this.caps.resume && error?.code === -32601) {
+          method = 'session/resume'
+          continue
+        }
         if (++index === modes.length) {
           if (resumeOnly) throw Object.assign(new Error('the saved local agent session could not be resumed'), { code: 'LOCAL_AGENT_SESSION_LOST' })
           const reply = await this.newSession(peer, { cwd, mcp })
@@ -3297,11 +3305,7 @@ function serversFor(mcp, mode = 'http') {
       name: MCP_SERVER,
       command: process.execPath,
       args: [stdioBridgePath()],
-      env: [
-        { name: 'ELECTRON_RUN_AS_NODE', value: '1' },
-        { name: 'DSBOT_MCP_URL', value: mcp.url },
-        { name: 'DSBOT_MCP_TOKEN', value: mcp.token },
-      ],
+      env: Object.entries(stdioBridgeEnv(mcp)).map(([name, value]) => ({ name, value })),
     }]
   }
   return [{ type: 'http', name: MCP_SERVER, url: mcp.url, headers: [{ name: 'Authorization', value: `Bearer ${mcp.token}` }] }]

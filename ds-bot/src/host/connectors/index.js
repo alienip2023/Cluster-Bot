@@ -6,6 +6,7 @@
 import { randomBytes, randomUUID } from 'node:crypto'
 import { createServer } from 'node:http'
 import { readFile } from 'node:fs/promises'
+import { httpsGetPinned } from '../plugins/catalog.js'
 import { homedir, platform } from 'node:os'
 import { join } from 'node:path'
 import { defineTool } from '@deepseek-ai/dsh-tools'
@@ -1209,6 +1210,24 @@ export function install(rt) {
 
   const offFor = id => state.connectors?.[id]?.offFor ?? []
 
+  // A watch is read-only, including when the connector itself is read-only.
+  // No credentials in the watch, the generic request override or a node frame.
+  function githubWatchAccess(botId) {
+    if (!rt.botOf(botId) || options?.api !== GITHUB_API || options.endpoints !== undefined || options.url !== undefined ||
+      offFor('github').includes(botId) || statuses.get('github')?.state === 'needs-sign-in') return
+    return credentialOf('github')?.Authorization
+  }
+  rt.githubWatch = {
+    available: botId => Boolean(githubWatchAccess(botId)),
+    async request(botId, url, params) {
+      const auth = githubWatchAccess(botId)
+      if (!auth || !url.startsWith(GITHUB_API + '/repos/')) throw new Error('GitHub connector unavailable.')
+      const response = await httpsGetPinned(url, { ...params, githubAuthorization: auth })
+      if (auth !== githubWatchAccess(botId)) throw new Error('GitHub access changed.')
+      return response
+    },
+  }
+
   async function publishDsBotIssue(botId, { title, body }) {
     const id = 'github'
     if (options?.api !== GITHUB_API || options.endpoints !== undefined || options.url !== undefined) return undefined
@@ -1599,6 +1618,7 @@ export function install(rt) {
   const mailApi = installMail(rt, { entries: () => entries().find(e => e.id === 'mail'), offFor, secrets: { writeSecret, value: name => rt.secretValue(name) }, reason })
   const mailHasAccounts = () => mailApi.hasAccounts()
   rt.mailView = mailApi.mailView
+  rt.mailWatchSearch = mailApi.watchSearch
   const deleteSecret = async (name) => {
     await rt.loadSecrets()
     if (rt.secretValue(name) !== undefined) await rt.secretEndpoint('secret-delete', { name }).catch(() => {})

@@ -542,6 +542,10 @@ export function install(rt, host) {
     if ((state.connectors?.mail?.offFor ?? []).includes(bot.id)) return 'The mailbox is turned off for you.'
     const account = accountOf(args.account)
     if (account === undefined) return accountList().length === 0 ? 'No mail account is added yet.' : `Name the account: ${accountList().map(a => a.address).join(', ')}`
+    return withMailbox(account, bot, run)
+  }
+
+  const withMailbox = async (account, bot, run) => {
     let session
     try {
       session = await connect(account)
@@ -1767,6 +1771,22 @@ export function install(rt, host) {
   return {
     hasAccounts,
     mailView,
+    async watchSearch(bot, { account: id, folder, from, subject, unreadOnly, limit }) {
+      const account = accounts()[id]
+      const check = () => {
+        if (!account || account.id !== id || accounts()[id] !== account || disposed || rt.botOf(bot.id) !== bot ||
+          rt.readOnly?.() !== undefined || state.connectors?.mail?.offFor?.includes(bot.id)) throw new Error('Mailbox unavailable.')
+      }
+      check()
+      await rt.loadSecrets()
+      check()
+      return withMailbox(account, bot, async session => {
+        check()
+        const rows = await session.search({ folder, from, subject, unread: unreadOnly, limit, restrictFolder: true })
+        check()
+        return rows.map(({ uid, from, subject, date }) => ({ uid, from, subject, date }))
+      })
+    },
     connect,
     async endpoint(name, body) {
       if (disposed) throw new Error('Mail connector is closed')

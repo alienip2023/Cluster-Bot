@@ -24,7 +24,7 @@ import { CanvasView } from './canvas-app.js'
 import { ReaderView } from './reader-app.js'
 import { t } from './i18n.js'
 import { rectsOverlap } from './browser-overlap.js'
-import { TaskReaderView } from './bot-tasks.js'
+import { TaskReaderView, hasTaskPanel } from './bot-tasks.js'
 import { isJoinedRemote } from './joined-errors.js'
 import { browserPaneMode } from './browser-plugin-mode.js'
 import {
@@ -1141,7 +1141,7 @@ export function BotPanel({ pane, leaving, covered, room, overlay, roster, action
       else actions.closePanel?.()
     }
   }
-  const task = pane.view === 'task' && isJoinedRemote(bot) && pane.task?.botId === bot?.id
+  const task = pane.view === 'task' && hasTaskPanel(bot) && pane.task?.botId === bot.id
     ? bot.tasks?.find(item => item.id === pane.task.taskId && item.viewable === true)
     : undefined
   const view = task ? 'task'

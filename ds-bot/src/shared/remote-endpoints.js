@@ -58,6 +58,8 @@ export const TEAM_ENDPOINTS = new Set([
 
 // Exact endpoints that belong to the computer even though their names carry no prefix.
 export const COMPUTER_ONLY_ENDPOINTS = new Set([
+  // Local connectors, folder metadata and delivery controls.
+  'events-list', 'events-dlq-replay', 'events-watch-save', 'events-watch-delete', 'events-watch-poll', 'events-read', 'events-ack',
   // Opens the native folder chooser on the computer.
   'folder-pick',
   // Opens the computer's external browser for the ChatGPT sign-in flow.

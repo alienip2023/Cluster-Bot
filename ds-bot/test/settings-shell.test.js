@@ -718,7 +718,7 @@ test('one Settings: DS Bot\'s grouped pages (with Account promoted), then DSH\'s
   assert.equal(labels.filter(label => label === 'Account').length, 1)
   assert.equal(labels.filter(label => label === 'General').length, 1)
   assert.equal(labels.filter(label => label === 'Models').length, 1)
-  assert.equal(labels.filter(label => label === 'Plugins').length, 1)
+  assert.equal(labels.filter(label => label === 'Extensions').length, 1)
   assert.equal(labels[0], 'Overview')
 })
 
@@ -810,7 +810,7 @@ test('a model provider opens one level into Models, with a way back; DS Bot edit
 test('DSH\'s Plugins page is Plugins → Engine plugins, with a way back', () => {
   const page = dialog({ page: 'plugins', id: 'dsh' })
   assert.ok(page.drawn.some(([name, only]) => name === 'settings.section' && only === 'plugins'))
-  const [back] = walk(page.tree, node => node.type === 'button' && node.props['aria-label'] === 'Back to Plugins')
+  const [back] = walk(page.tree, node => node.type === 'button' && node.props['aria-label'] === 'Back to Extensions')
   back.props.onClick()
   assert.deepEqual(page.calls, [['plugins']])
   // Legacy deep links `('dsh', 'plugins')` from scheduling & onboarding also land on Engine plugins.

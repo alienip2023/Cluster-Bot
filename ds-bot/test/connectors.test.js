@@ -92,12 +92,16 @@ test('approved DS Bot bug reports honor GitHub access and post only to the fixed
   await call(ctx, 'connector-connect', { id: 'github', token })
   const github = rt.state.connectors.github
   github.offFor = ['m1']
+  assert.equal(rt.githubWatch.available('m1'), false)
   assert.equal(await rt.publishDsBotIssue('m1', draft), undefined)
   github.offFor = []
   github.readOnly = true
+  assert.equal(rt.githubWatch.available('m1'), true)
+  await assert.rejects(rt.githubWatch.request('m1', 'https://example.org/repos/a/b', {}), /unavailable/)
   assert.equal(await rt.publishDsBotIssue('m1', draft), undefined)
   github.readOnly = false
   rt.connectorsInternals.statuses.set('github', { state: 'needs-sign-in' })
+  assert.equal(rt.githubWatch.available('m1'), false)
   assert.equal(await rt.publishDsBotIssue('m1', draft), undefined)
   rt.connectorsInternals.statuses.delete('github')
   assert.equal(writes.length, 0)
@@ -129,6 +133,7 @@ test('bug reports never send GitHub connector credentials with an endpoint overr
     const connection = await call(ctx, 'connector-connect', { id: 'github', token: fresh() })
     assert.equal(connection.ok, true)
     const callsBeforePublish = fetch.mock.callCount()
+    assert.equal(rt.githubWatch.available('m1'), false)
     assert.equal(await rt.publishDsBotIssue('m1', { title: 'Reload fails', body: 'Steps to reproduce' }), undefined)
     assert.equal(fetch.mock.callCount(), callsBeforePublish)
   }

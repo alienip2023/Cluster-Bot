@@ -730,6 +730,8 @@ export interface HostRuntime {
   freshMemoryView: any
   /** @owner src/host/tasks.js */
   getConnectedApp: any
+  /** @owner src/host/connectors/index.js */
+  githubWatch: any
   /** @owner src/host/goals.js */
   goalAdminCleared: any
   /** @owner src/host/goals.js */
@@ -1162,6 +1164,8 @@ export interface HostRuntime {
   logRoom: any
   /** @owner src/host/connectors/index.js */
   mailView: any
+  /** @owner src/host/connectors/index.js */
+  mailWatchSearch: any
   /** @owner src/host/store.js */
   mainThreadOf: any
   /** @owner src/host/groups.js */
@@ -2202,6 +2206,8 @@ export interface HostRuntime {
   workAsker: any
   /** @owner src/host/folders.js */
   workDirOf: any
+  /** @owner src/host/worker-sessions.js */
+  workerSessions: any
   /** @owner src/host/folders.js */
   workFolder: any
   /** @owner src/host/dsh-adapter.js */

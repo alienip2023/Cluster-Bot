@@ -155,6 +155,13 @@ export function createBotActionReceiver(rt) {
     const bot = localBot(String(remoteBotId ?? ''))
     if (bot === undefined) return refuse('bot-not-on-roster')
     try {
+      if (action === 'event-probe' && rt.workerSessions?.events) {
+        try { return { ok: true, snapshot: await rt.workerSessions.events.receive(bot, params) } }
+        catch { return refuse('event-probe-failed') }
+      }
+      if (action?.startsWith('worker-') && rt.workerSessions) {
+        return { ok: true, worker: await rt.workerSessions.receive(bot, action, params) }
+      }
       if (action === 'card-answer') return await answerCard(bot, params)
       if (action === 'task-stop') {
         if (await taskOf(bot, params.taskId) === undefined) return refuse('task-unknown')
@@ -170,7 +177,7 @@ export function createBotActionReceiver(rt) {
       }
       if (action === 'task-send') {
         if (await taskOf(bot, params.taskId) === undefined) return refuse('task-unknown')
-        await rt.deliverToTask(params.taskId, { text: String(params.text ?? '') })
+        await rt.deliverToTask(params.taskId, { ...(params.taskId.startsWith('worker-') ? { botId: bot.id } : {}), text: String(params.text ?? '') })
         return { ok: true }
       }
       return refuse('action-unknown')
@@ -207,8 +214,9 @@ function remoteCard(rt, cardId) {
   }
   return undefined
 }
-function remoteTask(rt, taskId) {
+function remoteTask(rt, taskId, botId) {
   for (const bot of remoteBots(rt)) {
+    if (botId && bot.id !== botId) continue
     const task = (bot.nodeTasks ?? []).find(item => item.id === taskId)
     if (task !== undefined) return { bot, task }
   }
@@ -229,14 +237,14 @@ export async function sendBotAction(rt, bot, action, params, { timeoutMs = ACTIO
   const result = await new Promise((resolve, reject) => {
     let timer
     const onResult = (payload) => {
-      if (payload?.requestId !== requestId || (payload.nodeId && payload.nodeId !== nodeId)) return
+      if (payload?.requestId !== requestId || ((action === 'event-probe' || payload.nodeId) && payload.nodeId !== nodeId)) return
       clearTimeout(timer)
       registry.off?.('botActionResult', onResult)
       resolve(payload)
     }
     timer = setTimeout(() => {
       registry.off?.('botActionResult', onResult)
-      reject(Object.assign(new Error(REASONS['bot-action-timeout']), { code: 'bot/refused' }))
+      reject(Object.assign(new Error(REASONS['bot-action-timeout']), { code: 'bot/refused', uncertain: true }))
     }, timeoutMs)
     timer.unref?.()
     registry.on?.('botActionResult', onResult)
@@ -347,7 +355,7 @@ export function installHub(rt) {
     return result.detail === 'stopped'
   })
   extendCardRoute(rt.deliverToTask, deliverToTask => async function (taskId, options = {}, ...rest) {
-    const found = remoteTask(rt, String(taskId ?? ''))
+    const found = remoteTask(rt, String(taskId ?? ''), options.botId)
     if (found === undefined) return deliverToTask.call(this, taskId, options, ...rest)
     await sendBotAction(rt, found.bot, 'task-send', { taskId, text: String(options?.text ?? '') })
     return true

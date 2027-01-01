@@ -73,7 +73,7 @@ test('a nullable union keeps the type of its non-null branch and loses the null 
   assert.deepEqual(plain.properties.tag, { type: 'integer', enum: [1] })
 })
 
-test('refs and const are removed, as the local agent bridge already did', () => {
+test('plain schemas retain the referenced type but no ref, definition or const', () => {
   const plain = plainToolSchema({
     type: 'object',
     $defs: { name: { type: 'string' } },
@@ -83,8 +83,35 @@ test('refs and const are removed, as the local agent bridge already did', () => 
     },
   })
   assert.equal(plain.$defs, undefined)
-  assert.deepEqual(plain.properties.name, {})
+  assert.deepEqual(plain.properties.name, { type: 'string' })
   assert.deepEqual(plain.properties.kind, {})
+})
+
+test('nullable connector references keep field metadata and nested requirements (#4985)', () => {
+  const input = {
+    definitions: {
+      Page: {
+        description: 'Generic page', properties: { order: { enum: ['asc', 'desc', null] } },
+        required: ['order'],
+      },
+    },
+    properties: {
+      result: {
+        description: 'Requested page',
+        anyOf: [{ oneOf: [{ $ref: '#/definitions/missing' }] }, { type: 'null' }, { $ref: '#/definitions/Page' }],
+        properties: { limit: { type: 'integer' } }, required: ['limit'],
+      },
+    },
+  }
+  const original = structuredClone(input)
+  const plain = plainToolSchema(input)
+  assert.deepEqual(plain.properties.result, {
+    type: 'object', description: 'Requested page',
+    properties: { order: { type: 'string', enum: ['asc', 'desc'] }, limit: { type: 'integer' } },
+    required: ['order', 'limit'],
+  })
+  assert.deepEqual(input, original)
+  assert.deepEqual(plainToolSchema(plain), plain)
 })
 
 test('a schema already plain comes out equal, so the tool list is left as it was', () => {
@@ -522,6 +549,8 @@ test('plainToolSchema strips recursive $defs/$ref/$dynamicRef from Notion-style 
   assert.deepEqual(findSchemaRefKeywords(plain), [])
   assert.equal(plain.type, 'object')
   assert.equal(plain.properties.data_source_id.type, 'string')
-  assert.deepEqual(plain.properties.filter, {})
-  assert.deepEqual(plain.properties.sorts, { type: 'array', items: {} })
+  assert.deepEqual(plain.properties.filter.properties.property, { type: 'string' })
+  assert.deepEqual(plain.properties.filter.properties.and.items, {})
+  assert.deepEqual(plain.properties.filter.properties.or.items, {})
+  assert.deepEqual(plain.properties.sorts.items, { type: 'object', properties: { property: { type: 'string' } } })
 })

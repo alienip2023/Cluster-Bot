@@ -409,13 +409,13 @@ export function connectGmail(account, deps = {}) {
       deps.signal?.removeEventListener?.('abort', onDepsAbort)
       closeController.abort(closeError())
     },
-    async search({ folder, from, to, subject, text, since, before, unread, limit = 20 }) {
+    async search({ folder, from, to, subject, text, since, before, unread, limit = 20, restrictFolder = false }) {
       const q = [
         from ? `from:${from}` : '', to ? `to:${to}` : '', subject ? `subject:${subject}` : '',
         text ?? '', since ? `after:${Math.floor(new Date(since).getTime() / 1000)}` : '', before ? `before:${Math.floor(new Date(before).getTime() / 1000)}` : '',
         unread ? 'is:unread' : '', folder && folder !== 'INBOX' ? `in:${folder}` : '',
       ].filter(Boolean).join(' ')
-      const list = await send(`/messages?${new URLSearchParams({ q, maxResults: String(limit) })}`)
+      const list = await send(`/messages?${new URLSearchParams({ q, maxResults: String(limit), ...(restrictFolder && folder === 'INBOX' ? { labelIds: 'INBOX' } : {}) })}`)
       const rows = []
       for (const ref of list.messages ?? []) {
         const full = await send(`/messages/${ref.id}?format=metadata&metadataHeaders=Subject&metadataHeaders=From&metadataHeaders=To&metadataHeaders=Date`)

@@ -132,6 +132,19 @@ test('a quiet node Bot row names where it runs', () => {
   assert.equal(textOf(line), 'Running on desk-1')
 })
 
+test('a local worker badge opens the same deck without navigating to a node', async () => {
+  const bot = { id: 'writer', name: 'Writer', sessionId: 'chat', tasks: [{ id: 'worker-local', status: 'running' }] }
+  const calls = []
+  const tree = renderSidebar({ bots: [bot], actions: {
+    ...noopActions,
+    openSession: id => calls.push(['chat', id]),
+    openTaskDeck: id => calls.push(['deck', id]),
+  } })
+  const [badge] = walk(tree, item => classes(item).includes('bt-task-pill'))
+  await badge.props.onClick({ stopPropagation() {} })
+  assert.deepEqual(calls, [['chat', bot.id], ['deck', bot.id]])
+})
+
 test('the node task badge opens the task deck only after navigation succeeds', async () => {
   for (const result of [true, false]) {
     const joined = node({ tasks: [{ id: 'compile', status: 'running' }] })

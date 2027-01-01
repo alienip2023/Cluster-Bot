@@ -39,9 +39,9 @@ import { localAgentAccountRoutes } from './local-agents/index.js'
 import { xaiPlanRoutes } from './xai-plan.js'
 import { scheduleScriptRoutes } from './script-schedules.js'
 import { inboxRoutes } from './inbox.js'
+import { eventRoutes } from './event-watches.js'
 import { taskCopyEntry } from './conv-replica.js'
 import { botMarketRoutes } from './bot-market.js'
-
 export function mapDefaultModel(model) {
   if (typeof model === 'string') return model
   if (model?.provider && model?.model) return `${model.provider}/${model.model}`
@@ -691,9 +691,9 @@ export function install(rt) {
     if (work.status === 'waiting' || openWaits.length > 0) return 'waiting_work'
     return 'running'
   }
-
+  const botProfile = ({ eventWatches: _eventWatches, remoteWorkers: _remoteWorkers, ...bot }) => bot
   const readOnlyTasksForBot = (bot) => {
-    const base = [...(rt.taskViewOf?.(bot) ?? [])]
+    const base = joinedShadow(bot) ? nodeTaskRows(rt, bot) : [...(rt.taskViewOf?.(bot) ?? [])]
     const seen = new Set(base.map(item => item.id))
     for (const taskId of Object.keys(rt.state?.replicas?.[bot.id]?.tasks ?? {})) {
       const copy = taskCopyEntry(rt, bot.id, taskId)
@@ -928,7 +928,7 @@ export function install(rt) {
     // `sessionId` is the Bot's current own-chat part; `parts` its earlier ones.
     // `waiting`: the Bot holds its greeting until the user picks its model or fixes
     // what failed it. `blocked`: the facts of a failure only the user can fix (turns.js).
-    bots: Object.values(state.bots).map(({ segments, kickoff, agentPresetDefault, agentPresetDefaultPending, tasks: _rawTasks, ...bot }) => {
+    bots: Object.values(state.bots).map(botProfile).map(({ segments, kickoff, agentPresetDefault, agentPresetDefaultPending, tasks: _rawTasks, ...bot }) => {
       // Directory peers have no local Session. Only joined mirrors can have a local chat.
       if (bot.origin === 'peer') return { ...bot, sessionId: null, parts: [] }
       const partId = rt.chatOf(bot.id)
@@ -1141,7 +1141,6 @@ export function install(rt) {
     prefixRoutes: PREFIX_CHANNEL_ROUTES,
   })
   const registerChannelRoutes = (domain, routes) => registry.register(domain, routes)
-
   // Explicit single-place composition of domain route tables (#3140 Step 2).
   const unwrapStagedResult = (res) => {
     if (res?.ok === true) return res.value
@@ -1179,6 +1178,7 @@ export function install(rt) {
   registerChannelRoutes('xai-plan', xaiPlanRoutes(rt))
   registerChannelRoutes('script-schedules', scheduleScriptRoutes(rt))
   registerChannelRoutes('inbox', inboxRoutes(rt))
+  registerChannelRoutes('events', eventRoutes(rt))
   registerChannelRoutes('memory-hub', Object.fromEntries([
     ['memory-hub-scopes', true],
     ['memory-hub-view', true],
@@ -1848,7 +1848,7 @@ export function install(rt) {
             return result.ok ? ok(result) : fail(result.error, 'bot/refused')
           }
           try {
-            return ok(await rt.updateBot(body.id, body))
+            return ok(botProfile(await rt.updateBot(body.id, body)))
           } catch (error) {
             if (error?.code === 'E_BOT_MODEL_MANAGED_BY_HUB') return fail(error.message, 'bot/managed-model')
             throw error
@@ -2628,8 +2628,15 @@ export function install(rt) {
           return ok(rt.steerQueued?.(sessionId, ids) ?? { steered: 0 })
         }
         case 'bot-stop-task':
-        case 'bot-task-send':
-          return fail('Per-Bot background task sessions were retired (#2808).', 'bot/unsupported')
+        case 'bot-task-send': {
+          await rt.load()
+          const bot = rt.botOf(body.botId)
+          const taskId = String(body.taskId ?? '')
+          if (!bot || !taskId.startsWith('worker-') || (!bot.tasks?.some(t => t.id === taskId && t.origin === 'worker') && !rt.nodeTaskOf?.(bot, taskId))) {
+            return fail('Per-Bot background task sessions were retired (#2808).', 'bot/unsupported')
+          }
+          return ok(endpoint === 'bot-stop-task' ? await rt.stopTask(bot.id, taskId) : await rt.deliverToTask(taskId, { botId: bot.id, text: body.text }))
+        }
         case 'bot-task-read': {
           await rt.load()
           const bot = rt.botOf(String(body.botId ?? ''))
@@ -3919,4 +3926,13 @@ export function install(rt) {
       return Promise.all([rt.btwDispose?.(), rt.sideDispose?.()])
     }
   }, 'ds-bot: load state')
+}
+
+// A roster heartbeat carries live state; the optional replica only adds
+// history. Never replace a running worker with its stale "standing" copy.
+function nodeTaskRows(rt, bot) {
+  return (bot.nodeTasks ?? []).map(task => {
+    const copy = taskCopyEntry(rt, bot.id, task.id)
+    return { ...task, remote: true, viewable: Boolean(copy), ...(copy ? { sessionId: copy.sessionId } : {}) }
+  })
 }

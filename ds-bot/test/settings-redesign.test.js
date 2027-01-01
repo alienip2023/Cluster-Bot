@@ -494,7 +494,7 @@ test('SettingsDialog opens on Overview, lists 10 nav groups, and switches discre
     const nav = findAll(home, n => n.type === 'nav' && n.props?.className === 'bt-settings-nav')[0]
     const labels = findAll(nav, n => n.props?.className === 'bt-settings-label').map(textOf)
     // This fork adds a Bot Market group after Team.
-    assert.deepEqual(labels, ['Overview', 'General', 'Appearance', 'Models', 'Team', 'Bot Market', 'Connect', 'Tools', 'Plugins', 'Usage', 'About Cluster-Bot'])
+    assert.deepEqual(labels, ['Overview', 'General', 'Appearance', 'Models', 'Team', 'Bot Market', 'Connect', 'Tools', 'Extensions', 'Usage', 'About Cluster-Bot'])
     // Team shows its count; About shows an update when one is out.
     assert.equal(textOf(findAll(nav, n => n.props?.className === 'bt-settings-count')[0]), '2')
     assert.equal(textOf(findAll(nav, n => n.props?.className === 'bt-settings-chip')[0]), 'Update')
@@ -525,6 +525,7 @@ test('SettingsDialog opens on Overview, lists 10 nav groups, and switches discre
       ['bots', 'Team', 'Bots'],
       ['groups', 'Team', 'Group chats'],
       ['schedules', 'Team', 'Scheduled tasks'],
+      ['events', 'Team', 'Event center'],
       ['connectors', 'Connect', 'Connectors'],
       ['im', 'Connect', 'IM'],
       ['phone', 'Connect', 'Phone'],
@@ -554,7 +555,7 @@ test('SettingsDialog opens on Overview, lists 10 nav groups, and switches discre
 
     // Team renders Bots, Group chats, and Scheduled tasks stacked without duplicate outer headings on Groups/Schedules.
     const teamParts = findAll(renderPage('bots'), n => n.props?.className === 'bt-set-part')
-    assert.deepEqual(teamParts.map(n => n.props['data-part']), ['bots', 'groups', 'schedules'])
+    assert.deepEqual(teamParts.map(n => n.props['data-part']), ['bots', 'groups', 'schedules', 'events'])
     for (const part of teamParts) {
       assert.equal(findAll(part, n => n.props?.className === 'bt-part-head').length, 0, `part "${part.props['data-part']}" uses its own heading without duplicate outer title`)
     }
@@ -589,7 +590,7 @@ test('SettingsDialog opens on Overview, lists 10 nav groups, and switches discre
     }
     const plugTree = renderPage('dsh', 'plugins:web-search', { dsh: dshStub })
     assert.equal(textOf(findAll(plugTree, n => n.type === 'h2')[0]), 'Engine plugins')
-    assert.equal(findAll(plugTree, n => n.type === 'button' && n.props?.['aria-label'] === 'Back to Plugins').length, 1)
+    assert.equal(findAll(plugTree, n => n.type === 'button' && n.props?.['aria-label'] === 'Back to Extensions').length, 1)
     const sectionCall = slotCalls.find(c => c.name === 'settings.section')
     assert.equal(sectionCall.opts.only, 'plugins')
     assert.equal(sectionCall.props.subTarget, 'web-search')
@@ -636,7 +637,7 @@ test('SettingsDialog opens on Overview, lists 10 nav groups, and switches discre
 
     desktopSlotCalls.length = 0
     const diagTree = renderPage('plugins', 'diagnostics:shell', { dsh: desktopDshStub })
-    assert.equal(textOf(findAll(diagTree, n => n.type === 'h2')[0]), 'Plugins')
+    assert.equal(textOf(findAll(diagTree, n => n.type === 'h2')[0]), 'Extensions')
     const diagCall = desktopSlotCalls.find(c => c.name === 'settings.section' && c.opts.only === 'engine-diagnostics')
     assert.ok(diagCall, 'Plugins renders engine-diagnostics slot')
     assert.equal(diagCall.props.subTarget, 'shell')
@@ -644,7 +645,7 @@ test('SettingsDialog opens on Overview, lists 10 nav groups, and switches discre
 
     desktopSlotCalls.length = 0
     const legacyDiagTree = renderPage('dsh', 'plugins:agent-loop', { dsh: desktopDshStub })
-    assert.equal(textOf(findAll(legacyDiagTree, n => n.type === 'h2')[0]), 'Plugins')
+    assert.equal(textOf(findAll(legacyDiagTree, n => n.type === 'h2')[0]), 'Extensions')
     const legacyDiagCall = desktopSlotCalls.find(c => c.name === 'settings.section' && c.opts.only === 'engine-diagnostics')
     assert.equal(legacyDiagCall?.props?.subTarget, 'agent-loop')
 
@@ -2478,5 +2479,61 @@ test('SettingsDialog only embeds inline windowPlugins slot on desktop ownWindow,
     } finally {
       desktopHarness.unmount()
     }
+  })
+})
+
+test('Event center separates public readers from local forms, previews text without ack and disables read-only writes', async () => {
+  const code = await loadBundle("export { EventCenter, watchBody } from './src/client/event-center.js'")
+  await withGlobals(async () => {
+    const harness = makeStatefulReact()
+    const mod = { exports: {} }
+    new Function('module', 'exports', 'require', code)(mod, mod.exports, id => (
+      id === '@deepseek-ai/dsh-client-ui-primitives' ? primitivesStub : id === 'react-dom' ? { createPortal: el => el } : harness.React
+    ))
+    const { EventCenter, watchBody } = mod.exports
+    const draft = { botId: 'chief', bot: 'east', kind: 'github', repo: 'a/b', numbers: '3, 7', intervalSec: '300', mode: 'notify' }
+    assert.deepEqual(watchBody(draft, baseRoster).config.prNumbers, [3, 7])
+    assert.equal(watchBody(draft, baseRoster).bot, 'east')
+    assert.equal(watchBody({ ...draft, botId: 'writer' }, baseRoster).bot, undefined)
+    assert.equal(watchBody({ ...draft, private: true }, baseRoster).bot, undefined)
+    const folder = watchBody({ ...draft, kind: 'folder', extensions: 'md,txt' }, baseRoster)
+    assert.deepEqual(folder.config, { path: '.', extensions: ['md', 'txt'] })
+    assert.equal(folder.bot, undefined)
+    const room = watchBody({ ...draft, kind: 'room', roomId: 'r', events: 'message，task_change', maxPerHour: '4' }, baseRoster)
+    assert.deepEqual(room.config, { roomId: 'r', events: ['message', 'task_change'] })
+    assert.equal(room.bot, undefined)
+    assert.equal(room.maxPerHour, 4)
+    assert.deepEqual(watchBody({ ...draft, kind: 'work', bot: '', workId: '#12' }, baseRoster).config, { workRef: '#12' })
+    const session = watchBody({ ...draft, kind: 'session', sourceBot: 'writer', events: 'reply' }, baseRoster)
+    assert.deepEqual(session.config, { events: ['reply'] })
+    assert.equal(session.bot, 'east')
+    const refs = []
+    const event = { botId: 'chief', id: 'evt_1' }
+    const actions = {
+      eventCenter: async () => ({
+        watches: [{ botId: 'chief', id: 'w1', name: 'Invoices', kind: 'mail', status: 'active', mode: 'notify', intervalSec: 300 }],
+        events: [{ ...event, name: 'Invoices', kind: 'mail', at: 20, count: 1, unread: true }],
+        nodes: [{ botId: 'writer', node: 'east', online: false, active: 0, error: 1, paused: 0 }],
+      }),
+      eventRead: async ref => ({ ...ref, titles: ['<b>plain data</b>'] }),
+      eventAck: async ref => refs.push(ref),
+      watchSave: async body => refs.push(body),
+    }
+    const draw = (readOnly = false) => harness.render(harness.React.createElement(EventCenter, { roster: { ...baseRoster, readOnly }, actions }))
+    const btn = (tree, name) => findAll(tree, n => n.type === 'button' && textOf(n) === name)[0]
+    try {
+      draw()
+      await new Promise(resolve => setImmediate(resolve))
+      assert.match(textOf(draw()), /east.*Offline/)
+      await btn(draw(), 'Details').props.onClick()
+      assert.match(textOf(draw()), /<b>plain data<\/b>/)
+      assert.deepEqual(refs, [])
+      await btn(draw(), 'Mark as read').props.onClick()
+      await btn(draw(), 'Pause').props.onClick()
+      assert.deepEqual(refs, [event, { botId: 'chief', id: 'w1', paused: true }])
+      for (const name of ['Add watch', 'Run check now', 'Pause', 'Delete', 'Mark as read']) assert.equal(btn(draw(true), name).props.disabled, true)
+      btn(draw(), 'Add watch').props.onClick()
+      assert.match(textOf(draw()), /Use the local GitHub connector/)
+    } finally { harness.unmount() }
   })
 })

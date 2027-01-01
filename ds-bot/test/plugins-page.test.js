@@ -896,3 +896,23 @@ test('PluginsPage shares the unified engine blocklist, uses ownWindow prop, and 
   assert.match(desktopText, /Live share/, 'desktop keeps already-enabled desktop-unsupported bundles visible so users can disable them')
   assert.match(desktopText, /Auto review/, 'desktop keeps host-backed engine bundles')
 })
+
+test('Extensions searches plugins and connectors together and keeps connector controls read-only', async () => {
+  const roster = { ...DEFAULT_ROSTER, readOnly: 'Read only', connectors: { connectors: [
+    { id: 'notes-app', name: 'Notes connector', category: 'docs', state: 'off', about: 'Documents' },
+  ] } }
+  const { draw } = mountPluginsPage({ roster })
+  draw()
+  await flush()
+  const search = tree => findAll(tree, n => n.type === 'input' && n.props.type === 'search')
+  search(draw())[0].props.onChange({ target: { value: 'notes' } })
+  const both = draw()
+  assert.match(textOf(both), /Notes MCP/)
+  assert.match(textOf(both), /Notes connector/)
+  assert.equal(search(both).length, 1)
+  findAll(both, n => n.type === 'button' && textOf(n) === 'Connectors')[0].props.onClick()
+  const only = draw()
+  assert.doesNotMatch(textOf(only), /Notes MCP/)
+  assert.match(textOf(only), /Notes connector/)
+  assert.equal(findAll(only, n => n.type === 'button' && textOf(n) === 'Custom')[0].props.disabled, true)
+})

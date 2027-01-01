@@ -29,6 +29,7 @@ import {
   isAckLikeText,
   SOURCE_KIND,
   TASK_HIDDEN_TEAM_TOOLS,
+  ROUTER_TOOLS, WORKER_TOOLS,
   TEXT_KEPT,
   VAULT_SHELL_TOOL,
 } from './constants.js'
@@ -3054,6 +3055,8 @@ export function install(rt) {
     if (!rt.isBotSession(id)) return hidden
     const s = scopeOf(id)
     hidden.add(RELAY_ONLY_TOOL)
+    if (!s.isTask || s.preserveTaskPrefix) for (const name of WORKER_TOOLS) hidden.add(name)
+    if (s.isGroup) for (const name of ROUTER_TOOLS) hidden.add(name)
     if (!fileMemoryVisible(id)) for (const name of rt.fileMemoryTools) hidden.add(name)
     if (!rt.canScheduleInGroup?.(id)) hidden.add('group_schedule_create')
     if (!rt.canScriptSchedule?.(id)) hidden.add('schedule_script')
@@ -4182,6 +4185,7 @@ export function install(rt) {
       return `Tool "${exec.name}" is disabled for this Bot: its connector is switched off in Cluster-Bot settings.`
     }
     if (rt.taskOwners?.has(exec.agent?.id)) {
+      if (TASK_HIDDEN_TEAM_TOOLS.includes(exec.name) && rt.taskBySession?.(exec.agent.id)?.task?.origin === 'worker') return 'Workers must report this request back to their router.'
       if (exec.name === 'browser_handoff') return 'Background tasks cannot hand the browser to the user. Report back to your own chat so it can ask the user to take over.'
       if (exec.name === 'plugin_manager') return 'Background tasks cannot manage plugins. Report back to your own chat so it can ask the user.'
       if (SCHEDULE_TARGET_TOOLS.includes(exec.name) || exec.name === 'group_schedule_create' || exec.name === 'schedule_script') return 'Background tasks cannot create or change schedules on a temporary task session. Report back to your own chat so it can manage schedules there.'
@@ -5088,6 +5092,7 @@ export function install(rt) {
       const prevNodeId = bot.worker?.nodeId
       bot.worker = { ...bot.worker, nodeId: target.nodeId, remoteBotId: bot.worker?.remoteBotId ?? bot.id, home: 'remote', online: false }
       bot.homeNodeId = target.nodeId
+      delete bot.nodeWatchCounts
       await rt.save?.()
 
       return [
